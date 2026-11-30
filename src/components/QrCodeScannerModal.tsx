@@ -22,6 +22,7 @@ export interface QrCodeScannerModalProps {
   onScanSuccess: (scannedText: string) => void;
   title?: string;
   subtitle?: string;
+  instructionText?: string;
 }
 
 const QrCodeScannerModal: React.FC<QrCodeScannerModalProps> = ({
@@ -30,6 +31,7 @@ const QrCodeScannerModal: React.FC<QrCodeScannerModalProps> = ({
   onScanSuccess,
   title = 'Scan QR code',
   subtitle = 'Point camera at the Family QR code',
+  instructionText = 'Align the Family QR code inside the frame',
 }) => {
   const insets = useSafeAreaInsets();
   const [hasPermission, setHasPermission] = useState<boolean | null>(null);
@@ -187,7 +189,7 @@ const QrCodeScannerModal: React.FC<QrCodeScannerModalProps> = ({
                 </View>
                 <View style={styles.overlayBottom}>
                   <Text style={styles.scanInstruction}>
-                    Align the Family QR code inside the frame
+                    {instructionText}
                   </Text>
                 </View>
               </View>

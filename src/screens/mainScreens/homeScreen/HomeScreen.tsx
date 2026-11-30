@@ -1492,11 +1492,12 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
       <QrCodeScannerModal
         visible={internalQrScannerVisible}
         onClose={() => setInternalQrScannerVisible(false)}
-        title="Scan QR Code"
-        subtitle="Point camera at a Family or HosynQ QR code"
+        title="Scan Document or QR"
+        subtitle="Point camera at document or QR code"
+        instructionText="Align document or QR code inside the frame"
         onScanSuccess={(scannedText) => {
           setInternalQrScannerVisible(false);
-          console.log('[HomeScreen] Scanned QR Code:', scannedText);
+          console.log('[HomeScreen] Scanned Code:', scannedText);
           showToast(`Scanned: ${scannedText.slice(0, 32)}`);
         }}
       />

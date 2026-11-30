@@ -523,11 +523,12 @@ const MainTabScreen: React.FC<MainTabScreenProps> = ({
       <QrCodeScannerModal
         visible={qrScannerVisible}
         onClose={() => setQrScannerVisible(false)}
-        title="Scan QR code"
-        subtitle="Point camera at the Family QR code"
+        title="Scan Document or QR"
+        subtitle="Point camera at document or QR code"
+        instructionText="Align document or QR code inside the frame"
         onScanSuccess={(scannedText) => {
           setQrScannerVisible(false);
-          console.log('[MainTabScreen] Scanned QR Code:', scannedText);
+          console.log('[MainTabScreen] Scanned Code:', scannedText);
           showToast(`Scanned: ${scannedText.slice(0, 32)}`);
         }}
       />
