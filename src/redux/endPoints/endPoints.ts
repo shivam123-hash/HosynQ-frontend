@@ -196,6 +196,12 @@ const API_ROUTES = {
   VAULT_ITEMS: 'vault/items',
   VAULT_ITEM_BY_ID: (id: string) => `vault/items/${id}`,
 
+  // Home Section Endpoints
+  HOME_NEEDS_ATTENTION: 'home/needs-attention',
+
+  // Reminders Endpoints (Postman Requests #1-#5)
+  REMINDERS: 'reminders',
+  REMINDER_BY_ID: (id: string) => `reminders/${id}`,
   // Home Screen Endpoints (HOME-01 to HOME-14)
   HOME: 'home',
   HOME_BRIEF: 'home/brief',

@@ -18,6 +18,7 @@ import Colors from '../../../units/Colors';
 import { useAppDispatch, useAppSelector } from '../../../redux';
 import {
   fetchTasks,
+  fetchTaskDetailThunk,
   completeTask,
   reopenTask,
 } from '../../../redux/features/tasks/tasksSlice';
@@ -77,7 +78,12 @@ import {
 import { FamilyPulseModal, FamilyHubModal } from '../familyPulse';
 import { CompassModal, CompassScreenMode } from '../compassScreen';
 import {
-  INITIAL_ATTENTION_ITEMS,
+  ReminderDetailModal,
+  mapHomeAttentionToHomeItem,
+} from '../needsAttentionScreen';
+import { RemindersScreen } from '../remindersScreen';
+import { formatReminderScheduleLabel } from '../addFlow/reminderApiHelpers';
+import {
   INITIAL_UPCOMING_EVENTS,
   INITIAL_PENDING_TASKS,
   INITIAL_RECENTLY_DONE,
@@ -146,6 +152,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
   const [internalAddSheetVisible, setInternalAddSheetVisible] = useState(false);
   const [internalEventVisible, setInternalEventVisible] = useState(false);
   const [internalReminderVisible, setInternalReminderVisible] = useState(false);
+  const [internalRemindersListVisible, setInternalRemindersListVisible] = useState(false);
   const [internalScanVisible, setInternalScanVisible] = useState(false);
   const [internalUploadVisible, setInternalUploadVisible] = useState(false);
   const [internalAskVisible, setInternalAskVisible] = useState(false);
@@ -159,6 +166,10 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
   >(undefined);
   const [selectedTaskForDetail, setSelectedTaskForDetail] = useState<TasksScreenTaskItem | null>(null);
   const [selectedEventForDetail, setSelectedEventForDetail] = useState<CalendarEvent | null>(null);
+  const [selectedReminderForDetail, setSelectedReminderForDetail] = useState<{
+    id: string;
+    initial?: ReminderApi | null;
+  } | null>(null);
 
   const toTaskDetailItem = (
     t: Partial<TasksScreenTaskItem> & { title: string }
@@ -188,18 +199,25 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
 
   const showToast = (
     message: string,
-    type: 'success' | 'cancelled' | 'info' = 'success'
+    type: 'success' | 'cancelled' | 'info' = 'success',
+    actions?: { onUndo?: () => void; onView?: () => void }
   ) => {
     setToastConfig({
       visible: true,
       message,
       type,
-      onUndo: () => setToastConfig((p) => ({ ...p, visible: false })),
-      onView: () => setToastConfig((p) => ({ ...p, visible: false })),
+      onUndo: () => {
+        setToastConfig((p) => ({ ...p, visible: false }));
+        actions?.onUndo?.();
+      },
+      onView: () => {
+        setToastConfig((p) => ({ ...p, visible: false }));
+        actions?.onView?.();
+      },
     });
     setTimeout(() => {
       setToastConfig((p) => ({ ...p, visible: false }));
-    }, 4000);
+    }, 4500);
   };
 
   const dispatch = useAppDispatch();
@@ -210,6 +228,8 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
   const tasksState = useAppSelector((state) => state.tasks);
   const calendarState = useAppSelector((state) => state.calendar);
   const notificationsState = useAppSelector((state) => state.notifications);
+  const remindersState = useAppSelector((state) => state.reminders);
+  const needsAttentionState = useAppSelector((state) => state.needsAttention);
 
   const authUser = authState?.user || emailAuthState?.user;
   const fullName =
@@ -252,6 +272,11 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
     homeSections.HEADER?.unreadNotifications ??
     (notificationsState?.unreadCount ?? 0);
 
+  const attentionItems: AttentionItem[] = useMemo(() => {
+    return (needsAttentionState?.items || [])
+      .slice(0, 5)
+      .map(mapHomeAttentionToHomeItem);
+  }, [needsAttentionState?.items]);
   const [attentionItems, setAttentionItems] = useState<AttentionItem[]>(
     isTestEnv ? INITIAL_ATTENTION_ITEMS : []
   );
@@ -269,6 +294,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
   );
   const [suggestion, setSuggestion] = useState(INITIAL_SMART_SUGGESTION);
 
+  // Sync tasks, calendar feed, reminders, vault alerts, and unread count on mount
   // Sync tasks, calendar feed, home feed, and unread count on mount
   useEffect(() => {
     if (isTestEnv) return;
@@ -318,6 +344,15 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
         show: ['EVENTS'],
       })
     );
+    if (!isTestEnv) {
+      dispatch(
+        fetchNeedsAttentionThunk({
+          section: 'ALL',
+          withinDays: 60,
+          limit: 30,
+        })
+      );
+    }
   }, [dispatch, isTestEnv]);
 
   // Sync Needs Attention from Home API
@@ -556,11 +591,13 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
     }
   }, [calendarFamilyMembers.length, dispatch, isTestEnv]);
 
+  // Slide down to refresh Home data including Reminders & Vault alerts
   // Pull to refresh with current coordinates and section refresh
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
     const todayStr = new Date().toISOString().slice(0, 10);
     try {
+      await Promise.all([
       const coords = await getCurrentCoordinates(3500);
       await Promise.allSettled([
         dispatch(
@@ -864,14 +901,82 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
               onScan={onScanPress}
             />
 
-        {/* Needs Attention Alerts */}
+        {/* Needs Attention (Unified API: Reminders, Tasks, Vault, Life Profile, Important Dates) */}
         <NeedsAttentionSection
           items={attentionItems}
+          loading={
+            !isTestEnv &&
+            !needsAttentionState?.hasLoaded &&
+            Boolean(needsAttentionState?.loading)
+          }
           onViewAll={
             onOpenNeedsAttention ||
-            (() => Alert.alert('Needs Attention', 'Showing all 3 urgent alerts.'))
+            (() => navigation?.navigate?.('NeedsAttention'))
           }
           onItemPress={(item) => {
+            const src = String(item.source || '').toUpperCase();
+            const targetId = item.rawId || item.reminderId || item.taskId || item.id;
+            if (src === 'REMINDER' && targetId) {
+              const matched =
+                remindersState?.selectedReminder?.id === targetId
+                  ? remindersState.selectedReminder
+                  : null;
+              setSelectedReminderForDetail({
+                id: targetId,
+                initial: matched,
+              });
+              return;
+            }
+            if (src === 'VAULT') {
+              if (navigation?.navigate) {
+                navigation.navigate('VaultItemDetail', { itemId: targetId });
+              } else {
+                setInternalVaultVisible(true);
+              }
+              return;
+            }
+            if (src === 'LIFE_PROFILE') {
+              if (navigation?.navigate) {
+                navigation.navigate('VaultDocuments');
+              } else {
+                setInternalVaultVisible(true);
+              }
+              return;
+            }
+            if (src === 'IMPORTANT_DATE') {
+              if (onOpenCalendar) {
+                onOpenCalendar();
+              } else if (navigation?.navigate) {
+                navigation.navigate('Home', { initialTab: 'calendar' });
+              }
+              return;
+            }
+            if (src === 'TASK') {
+              const matchedTask =
+                tasks.find(
+                  (t) =>
+                    t.id === targetId ||
+                    t.title.toLowerCase().includes(item.title.toLowerCase())
+                ) || null;
+              if (isUUID(targetId)) {
+                dispatch(fetchTaskDetailThunk({ taskId: targetId }));
+              }
+              const detailTask = toTaskDetailItem(
+                matchedTask || {
+                  id: targetId,
+                  title: item.title,
+                  dueDate: item.on || 'Due soon',
+                  assignee:
+                    item.people?.[0]?.fullName?.split(' ')[0] || 'Family',
+                  category: (String(item.group || 'household').toLowerCase()) as any,
+                  isCompleted: false,
+                  priority: item.type === 'urgent' ? 'high' : 'medium',
+                  notes: item.subtitle,
+                }
+              );
+              setSelectedTaskForDetail(detailTask);
+              return;
+            }
             const matchedEvent = upcomingEvents.find((e) =>
               e.title.toLowerCase().includes(item.title.toLowerCase())
             );
@@ -1092,7 +1197,11 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
         }}
         onSelectReminder={() => {
           setInternalAddSheetVisible(false);
-          setInternalReminderVisible(true);
+          if (navigation && typeof navigation.navigate === 'function') {
+            navigation.navigate('Reminders');
+          } else {
+            setInternalRemindersListVisible(true);
+          }
         }}
         onSelectList={() => {
           setInternalAddSheetVisible(false);
@@ -1152,8 +1261,34 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
       <CreateReminderModal
         visible={internalReminderVisible}
         onClose={() => setInternalReminderVisible(false)}
+        onApiSaved={(created, isEdit) => {
+          const whenLabel = formatReminderScheduleLabel(
+            created.remindOn,
+            created.remindTime
+          );
+          showToast(
+            isEdit
+              ? `Reminder updated for ${whenLabel}`
+              : `Reminder set for ${whenLabel}`,
+            'success',
+            {
+              onView: () =>
+                setSelectedReminderForDetail({
+                  id: created.id,
+                  initial: created,
+                }),
+              onUndo: !isEdit
+                ? () => {
+                    dispatch(deleteReminderThunk(created.id));
+                  }
+                : undefined,
+            }
+          );
+        }}
         onSaveReminder={(reminder: ReminderItem) => {
-          showToast(`Reminder set for ${reminder.whenText.toLowerCase()}`);
+          if (!reminder.id) {
+            showToast(`Reminder set for ${reminder.whenText.toLowerCase()}`);
+          }
         }}
         onConvertToTask={() => {
           setInternalReminderVisible(false);
@@ -1306,6 +1441,34 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
           onCancelEvent={handleCancelEvent}
         />
       )}
+      {/* Reminder Detail Modal (#3, #4, #5) */}
+      {selectedReminderForDetail && (
+        <ReminderDetailModal
+          visible={Boolean(selectedReminderForDetail)}
+          reminderId={selectedReminderForDetail.id}
+          initialReminder={selectedReminderForDetail.initial}
+          onClose={() => setSelectedReminderForDetail(null)}
+          onUpdated={() => {
+            dispatch(
+              fetchNeedsAttentionThunk({
+                section: 'ALL',
+                withinDays: 60,
+                limit: 30,
+              })
+            );
+          }}
+          onDeleted={() => {
+            showToast('Reminder removed', 'cancelled');
+          }}
+        />
+      )}
+
+      {/* Reminders List Screen Fallback */}
+      <RemindersScreen
+        asModal={true}
+        visible={internalRemindersListVisible}
+        onClose={() => setInternalRemindersListVisible(false)}
+      />
     </SafeAreaView>
   );
 };
