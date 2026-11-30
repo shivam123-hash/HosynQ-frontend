@@ -13,7 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Feather from '@react-native-vector-icons/feather';
 import { RFValue } from 'react-native-responsive-fontsize';
 import Colors from '../../../units/Colors';
-import { AppConfirmationModal, ThreeDotsLoader } from '../../../components';
+import { AppConfirmationModal, ThreeDotsLoader, CircleThreeDotsLoader } from '../../../components';
 import { useAppDispatch, useAppSelector } from '../../../redux';
 import {
   getMedicineThunk,
@@ -200,7 +200,7 @@ const MedicineDetailsScreen: React.FC<MedicineDetailsScreenProps> = ({
 
       {isLoading && !medicine ? (
         <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color="#F0913A" />
+          <CircleThreeDotsLoader size={36} dotSize={6} color="#F0913A" />
           <Text style={styles.loadingText}>Loading medicine details...</Text>
         </View>
       ) : (

@@ -20,6 +20,7 @@ import {
   rejectJoinRequestThunk,
 } from '../../../redux/features/family/familySlice';
 import { JoinRequestsSkeleton } from '../../../components/SkeletonLoader';
+import ThreeDotsLoader from '../../../components/ThreeDotsLoader';
 
 export type RequestRole = 'Adult' | 'Admin';
 
@@ -368,7 +369,7 @@ export const JoinRequestsModal: React.FC<JoinRequestsModalProps> = ({
                       accessibilityLabel={`Decline ${item.name}`}
                     >
                       {isRejecting ? (
-                        <ActivityIndicator size="small" color="#FFFFFF" />
+                        <ThreeDotsLoader color="#FFFFFF" size={5} middleSize={7.5} spacing={3} />
                       ) : (
                         <Text style={styles.declineButtonText}>Decline</Text>
                       )}
@@ -383,7 +384,7 @@ export const JoinRequestsModal: React.FC<JoinRequestsModalProps> = ({
                       accessibilityLabel={`Approve ${item.name}`}
                     >
                       {isApproving ? (
-                        <ActivityIndicator size="small" color="#0B1A2F" />
+                        <ThreeDotsLoader color="#0B1A2F" size={5} middleSize={7.5} spacing={3} />
                       ) : (
                         <Text style={styles.approveButtonText}>Approve</Text>
                       )}

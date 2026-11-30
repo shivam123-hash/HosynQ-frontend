@@ -11,6 +11,7 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import Colors from '../units/Colors';
+import ThreeDotsLoader from './ThreeDotsLoader';
 
 export interface CommonBtnProps {
   title: string;
@@ -77,7 +78,7 @@ const CommonBtn: React.FC<CommonBtnProps> = ({
     >
       {loading ? (
         <View style={styles.loaderContainer}>
-          <ActivityIndicator size="small" color={textColor || '#FFFFFF'} />
+          <ThreeDotsLoader color={textColor || '#FFFFFF'} size={6} middleSize={9} spacing={4} />
         </View>
       ) : (
         <View style={styles.content}>

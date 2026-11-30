@@ -13,6 +13,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import Feather from '@react-native-vector-icons/feather';
 import Colors from '../../../units/Colors';
 import AppTopBar from '../../../components/AppTopBar';
+import CircleThreeDotsLoader from '../../../components/CircleThreeDotsLoader';
 import { useAppDispatch, useAppSelector } from '../../../redux';
 import {
   fetchChatThreads,
@@ -360,7 +361,7 @@ export const ChatsScreen: React.FC<ChatsScreenProps> = ({
         <View style={styles.threadsCard}>
           {chatState.threadsLoading && filteredThreads.length === 0 ? (
             <View style={styles.loadingBox}>
-              <ActivityIndicator size="small" color={Colors.primary} />
+              <CircleThreeDotsLoader size={26} dotSize={5} color={Colors.primary} />
             </View>
           ) : (
             filteredThreads.map((thread, index) => {

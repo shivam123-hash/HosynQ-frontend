@@ -35,6 +35,8 @@ import PulseDialog, {
   INITIAL_PULSE_DIALOG_STATE,
   PulseDialogState,
 } from './PulseDialog';
+import ThreeDotsLoader from '../../../components/ThreeDotsLoader';
+import CircleThreeDotsLoader from '../../../components/CircleThreeDotsLoader';
 import {
   extractPulseMembersFromFamilyState,
   isJestTestEnv,
@@ -536,7 +538,7 @@ export const MilestoneDetailModal: React.FC<MilestoneDetailModalProps> = ({
                 accessibilityLabel="Add milestone photo"
               >
                 {pulseState?.uploadingPhoto ? (
-                  <ActivityIndicator size="small" color={Colors.primary} />
+                  <CircleThreeDotsLoader size={20} dotSize={3.5} color={Colors.primary} />
                 ) : (
                   <>
                     <Feather name="plus" size={20} color={Colors.primary} />
@@ -622,7 +624,7 @@ export const MilestoneDetailModal: React.FC<MilestoneDetailModalProps> = ({
                     accessibilityLabel="Save in Life Profile"
                   >
                     {pulseState?.submittingAction ? (
-                      <ActivityIndicator size="small" color={Colors.white} />
+                      <ThreeDotsLoader color={Colors.white} size={6} middleSize={9} spacing={4} />
                     ) : (
                       <Text style={styles.lifeActionBtnText}>
                         {isSavedInLifeProfile

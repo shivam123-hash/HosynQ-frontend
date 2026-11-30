@@ -13,6 +13,7 @@ import Colors from '../units/Colors';
 import Spacing from '../units/Spacing';
 import BorderRadius from '../units/BorderRadius';
 import Typography from '../units/Typography';
+import ThreeDotsLoader from './ThreeDotsLoader';
 
 const { width } = Dimensions.get('window');
 
@@ -215,9 +216,7 @@ const AppDialog: React.FC<AppDialogProps> = ({
             disabled={primaryButtonLoading}
           >
             {primaryButtonLoading ? (
-              <ActivityIndicator
-                color={Colors.white}
-              />
+              <ThreeDotsLoader color={primaryButtonTextColor || Colors.white} size={6} middleSize={9} spacing={4} />
             ) : (
               <Text
                 style={[

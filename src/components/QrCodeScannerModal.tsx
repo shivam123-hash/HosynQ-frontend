@@ -15,6 +15,7 @@ import Feather from '@react-native-vector-icons/feather';
 import { RFValue } from 'react-native-responsive-fontsize';
 import { Camera, CameraType, TorchMode } from 'react-native-camera-kit';
 import Colors from '../units/Colors';
+import CircleThreeDotsLoader from './CircleThreeDotsLoader';
 
 export interface QrCodeScannerModalProps {
   visible: boolean;
@@ -141,7 +142,7 @@ const QrCodeScannerModal: React.FC<QrCodeScannerModalProps> = ({
         <View style={styles.cameraContainer}>
           {hasPermission === null ? (
             <View style={styles.loadingContainer}>
-              <ActivityIndicator size="large" color={Colors.primary} />
+              <CircleThreeDotsLoader size={36} dotSize={6} color={Colors.primary} />
               <Text style={styles.statusText}>Requesting camera permission...</Text>
             </View>
           ) : hasPermission === false ? (

@@ -28,6 +28,7 @@ import {
 import { NeedsAttentionSkeleton } from '../../../components/SkeletonLoader';
 import { CreateReminderModal } from '../addFlow/CreateReminderModal';
 import { ConfirmationToast } from '../addFlow/ConfirmationToast';
+import ThreeDotsLoader from '../../../components/ThreeDotsLoader';
 import { ToastConfig } from '../addFlow/types';
 import ReminderDialog, {
   INITIAL_REMINDER_DIALOG_STATE,
@@ -470,7 +471,7 @@ export const RemindersScreen: React.FC<RemindersScreenProps> = ({
                   activeOpacity={0.8}
                 >
                   {remindersState.loadingMore ? (
-                    <ActivityIndicator size="small" color={Colors.primary} />
+                    <ThreeDotsLoader color={Colors.primary} size={5} middleSize={7.5} spacing={3} />
                   ) : (
                     <Text style={styles.loadMoreText}>Load more reminders</Text>
                   )}

@@ -16,6 +16,7 @@ import Ionicons from '@react-native-vector-icons/ionicons';
 import { RFValue } from 'react-native-responsive-fontsize';
 import Colors from '../../../units/Colors';
 import QRCodeView from '../../../components/QRCodeView';
+import CircleThreeDotsLoader from '../../../components/CircleThreeDotsLoader';
 import { useAppDispatch, useAppSelector } from '../../../redux';
 import { createInvitationThunk } from '../../../redux/features/family/familySlice';
 
@@ -151,7 +152,7 @@ const InviteFamilyBottomSheet: React.FC<InviteFamilyBottomSheetProps> = ({
               <View style={styles.previewHeaderRow}>
                 <Text style={styles.previewLabel}>MESSAGE THEY'LL GET</Text>
                 {inviteLoading && (
-                  <ActivityIndicator size="small" color={Colors.primary} />
+                  <CircleThreeDotsLoader size={16} dotSize={3} color={Colors.primary} />
                 )}
               </View>
               <Text style={styles.previewBody}>{previewMessage}</Text>
@@ -305,7 +306,7 @@ const InviteFamilyBottomSheet: React.FC<InviteFamilyBottomSheetProps> = ({
               <View style={styles.qrWrapper}>
                 {inviteLoading && !inviteUrl ? (
                   <View style={styles.qrLoadingBox}>
-                    <ActivityIndicator size="large" color={Colors.primary} />
+                    <CircleThreeDotsLoader size={36} dotSize={6} color={Colors.primary} />
                     <Text style={styles.qrLoadingText}>Generating QR Code...</Text>
                   </View>
                 ) : (

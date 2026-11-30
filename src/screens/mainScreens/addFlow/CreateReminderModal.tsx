@@ -14,6 +14,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Feather from '@react-native-vector-icons/feather';
 import Colors from '../../../units/Colors';
+import ThreeDotsLoader from '../../../components/ThreeDotsLoader';
 import { useAppDispatch, useAppSelector } from '../../../redux';
 import { getMyFamilyBasicThunk } from '../../../redux/features/family/familySlice';
 import {
@@ -703,7 +704,7 @@ export const CreateReminderModal: React.FC<CreateReminderModalProps> = ({
               accessibilityLabel={isEditing ? 'Save changes' : 'Set reminder'}
             >
               {remindersState.submitting ? (
-                <ActivityIndicator color={Colors.white} />
+                <ThreeDotsLoader color={Colors.white} size={6} middleSize={9} spacing={4} />
               ) : (
                 <Text style={styles.submitBtnText}>
                   {isEditing ? 'Save changes' : 'Set reminder'}

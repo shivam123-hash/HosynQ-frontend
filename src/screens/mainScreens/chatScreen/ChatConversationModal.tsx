@@ -18,6 +18,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Feather from '@react-native-vector-icons/feather';
 import Colors from '../../../units/Colors';
+import CircleThreeDotsLoader from '../../../components/CircleThreeDotsLoader';
 import { useAppDispatch, useAppSelector } from '../../../redux';
 import {
   fetchChatMessages,
@@ -957,7 +958,7 @@ export const ChatConversationModal: React.FC<ChatConversationModalProps> = ({
           {/* Main Message Stream or Empty State */}
           {messagesLoading && messages.length === 0 ? (
             <View style={styles.loadingContainer}>
-              <ActivityIndicator size="large" color={Colors.primary} />
+              <CircleThreeDotsLoader size={36} dotSize={6} color={Colors.primary} />
               <Text style={styles.loadingText}>Loading messages...</Text>
             </View>
           ) : messages.length === 0 ? (
@@ -1034,7 +1035,7 @@ export const ChatConversationModal: React.FC<ChatConversationModalProps> = ({
               ListFooterComponent={
                 pagination?.loadingMore ? (
                   <View style={styles.loadMoreFooter}>
-                    <ActivityIndicator size="small" color={Colors.primary} />
+                    <CircleThreeDotsLoader size={24} dotSize={4.5} color={Colors.primary} />
                   </View>
                 ) : undefined
               }

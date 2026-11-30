@@ -12,6 +12,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Feather from '@react-native-vector-icons/feather';
 import { RFValue } from 'react-native-responsive-fontsize';
 import Colors from '../../../units/Colors';
+import CircleThreeDotsLoader from '../../../components/CircleThreeDotsLoader';
 import { useAppDispatch, useAppSelector } from '../../../redux';
 import {
   getMyFamilyThunk,
@@ -131,8 +132,9 @@ const WaitingForApprovalScreen: React.FC<WaitingForApprovalScreenProps> = ({
           ]}
         >
           {myFamilyLoading ? (
-            <ActivityIndicator
-              size="small"
+            <CircleThreeDotsLoader
+              size={16}
+              dotSize={3}
               color={Colors.primary}
               style={styles.refreshIcon}
             />

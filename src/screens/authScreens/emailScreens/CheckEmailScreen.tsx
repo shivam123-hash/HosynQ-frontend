@@ -16,6 +16,7 @@ import { RFValue } from 'react-native-responsive-fontsize';
 import { useNavigation } from '@react-navigation/native';
 import Colors from '../../../units/Colors';
 import CommonBtn from '../../../components/CommonBtn';
+import CircleThreeDotsLoader from '../../../components/CircleThreeDotsLoader';
 import { useAppDispatch, useAppSelector, loadInitialState } from '../../../redux';
 import {
   pollEmailStatus,
@@ -326,7 +327,7 @@ const CheckEmailScreen: React.FC<CheckEmailScreenProps> = ({
           {/* Real-time Polling Status Indicator */}
           {!isExpired && !isVerified ? (
             <View style={styles.pollingStatusRow}>
-              <ActivityIndicator size="small" color={Colors.primary} style={{ marginRight: 8 }} />
+              <CircleThreeDotsLoader size={18} dotSize={3.5} color={Colors.primary} style={{ marginRight: 8 }} />
               <Text style={styles.pollingText}>
                 Checking email verification every 2s...
               </Text>

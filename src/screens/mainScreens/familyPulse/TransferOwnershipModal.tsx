@@ -15,6 +15,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Feather from '@react-native-vector-icons/feather';
 import { useAppDispatch, useAppSelector, RootState } from '../../../redux/store';
 import { transferOwnershipThunk } from '../../../redux/features/family/familySlice';
+import ThreeDotsLoader from '../../../components/ThreeDotsLoader';
 
 export interface TransferOwnershipModalProps {
   visible?: boolean;
@@ -334,7 +335,7 @@ export const TransferOwnershipModal: React.FC<TransferOwnershipModalProps> = ({
           }
         >
           {isTransferring ? (
-            <ActivityIndicator size="small" color="#FFFFFF" />
+            <ThreeDotsLoader color="#FFFFFF" size={6} middleSize={9} spacing={4} />
           ) : (
             <Text style={styles.transferButtonText}>
               {selectedCandidate

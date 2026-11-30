@@ -87,6 +87,7 @@ import {
 import { RemindersScreen } from '../remindersScreen';
 import { formatReminderScheduleLabel } from '../addFlow/reminderApiHelpers';
 import QrCodeScannerModal from '../../../components/QrCodeScannerModal';
+import CircleThreeDotsLoader from '../../../components/CircleThreeDotsLoader';
 import {
   INITIAL_ATTENTION_ITEMS,
   INITIAL_UPCOMING_EVENTS,
@@ -887,7 +888,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
           />
         }
       >
-        {!homeState.hasLoadedInitial && homeState.loading && !isTestEnv ? (
+        {!homeState.hasLoadedInitial && !isTestEnv ? (
           <HomeScreenSkeleton />
         ) : (
           <>
@@ -1152,7 +1153,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
 
         {homeState.loadingMore && (
           <View style={styles.loadingMoreContainer}>
-            <ActivityIndicator size="small" color={Colors.primary} />
+            <CircleThreeDotsLoader size={26} dotSize={5} color={Colors.primary} />
             <Text style={styles.loadingMoreText}>Loading more...</Text>
           </View>
         )}

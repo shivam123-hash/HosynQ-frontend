@@ -16,6 +16,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Feather from '@react-native-vector-icons/feather';
 import { useAppDispatch, useAppSelector, RootState } from '../../../redux/store';
 import { deleteFamilyThunk } from '../../../redux/features/family/familySlice';
+import ThreeDotsLoader from '../../../components/ThreeDotsLoader';
 
 export interface DeleteFamilyModalProps {
   visible?: boolean;
@@ -299,7 +300,7 @@ export const DeleteFamilyModal: React.FC<DeleteFamilyModalProps> = ({
           accessibilityLabel="Delete this family forever"
         >
           {isDeleting ? (
-            <ActivityIndicator size="small" color="#FFFFFF" />
+            <ThreeDotsLoader color="#FFFFFF" size={6} middleSize={9} spacing={4} />
           ) : (
             <Text style={styles.deleteButtonText}>
               Delete this family forever

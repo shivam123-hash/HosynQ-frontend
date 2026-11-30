@@ -21,6 +21,7 @@ import CommonBtn from '../../components/CommonBtn';
 import CommonInput from '../../components/CommonInput';
 import AppDialog from '../../components/AppDialog';
 import AppDateTimePicker, { formatDate } from '../../components/AppDateTimePicker';
+import ThreeDotsLoader from '../../components/ThreeDotsLoader';
 import { useAppDispatch, useAppSelector } from '../../redux';
 import {
   addFamilyMemberThunk,
@@ -399,7 +400,7 @@ const FamilyCreatedScreen: React.FC<FamilyCreatedScreenProps> = ({
                     disabled={addMemberLoading}
                   >
                     {addMemberLoading ? (
-                      <ActivityIndicator size="small" color="#FFFFFF" />
+                      <ThreeDotsLoader color="#FFFFFF" size={5} middleSize={7.5} spacing={3} />
                     ) : (
                       <Text style={styles.modalAddText}>Add</Text>
                     )}

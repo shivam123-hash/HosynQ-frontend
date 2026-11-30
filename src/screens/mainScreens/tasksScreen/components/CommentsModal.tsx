@@ -18,6 +18,8 @@ import Feather from '@react-native-vector-icons/feather';
 import { TaskComment } from '../types';
 import { tasksServices } from '../../../../services';
 import { Colors, Fonts, Typography } from '../../../../units';
+import ThreeDotsLoader from '../../../../components/ThreeDotsLoader';
+import CircleThreeDotsLoader from '../../../../components/CircleThreeDotsLoader';
 
 export interface CommentsModalProps {
   visible: boolean;
@@ -324,7 +326,7 @@ const CommentsModal: React.FC<CommentsModalProps> = ({
               activeOpacity={0.7}
             >
               {loadingOlder ? (
-                <ActivityIndicator size="small" color={Colors.primary} />
+                <ThreeDotsLoader color={Colors.primary} size={5} middleSize={7.5} spacing={3} />
               ) : (
                 <Text style={styles.loadOlderText}>Load older comments</Text>
               )}
@@ -334,7 +336,7 @@ const CommentsModal: React.FC<CommentsModalProps> = ({
           {/* Comments List / Loading / Empty State */}
           {loading && commentList.length === 0 ? (
             <View style={styles.loadingContainer}>
-              <ActivityIndicator size="small" color={Colors.primary} />
+              <CircleThreeDotsLoader size={26} dotSize={5} color={Colors.primary} />
               <Text style={styles.loadingText}>Loading comments...</Text>
             </View>
           ) : commentList.length === 0 ? (

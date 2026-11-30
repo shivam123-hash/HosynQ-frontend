@@ -22,6 +22,7 @@ import {
 } from '../../../redux/features/pulse/pulseSlice';
 import { isUUID } from '../../../redux/features/lists/listsSlice';
 import { MilestonesSkeleton } from '../../../components/SkeletonLoader';
+import ThreeDotsLoader from '../../../components/ThreeDotsLoader';
 import Colors from '../../../units/Colors';
 import { FamilyMemberPulse, MilestoneItem } from './types';
 import PulseModalContainer from './PulseModalContainer';
@@ -421,7 +422,7 @@ export const MilestonesModal: React.FC<MilestonesModalProps> = ({
               activeOpacity={0.8}
             >
               {pulseState?.loadingMilestones ? (
-                <ActivityIndicator size="small" color={Colors.primary} />
+                <ThreeDotsLoader color={Colors.primary} size={5} middleSize={7.5} spacing={3} />
               ) : (
                 <Text style={styles.loadMoreText}>Load earlier milestones</Text>
               )}

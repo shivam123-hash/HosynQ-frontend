@@ -21,6 +21,7 @@ import {
 } from '../../../redux/features/pulse/pulseSlice';
 import { isUUID } from '../../../redux/features/lists/listsSlice';
 import { PollResultsSkeleton } from '../../../components/SkeletonLoader';
+import ThreeDotsLoader from '../../../components/ThreeDotsLoader';
 import Colors from '../../../units/Colors';
 import { PollItem } from './types';
 import {
@@ -462,7 +463,7 @@ export const PollResultsModal: React.FC<PollResultsModalProps> = ({
                   activeOpacity={0.75}
                 >
                   {closingPoll ? (
-                    <ActivityIndicator size="small" color={Colors.primary} />
+                    <ThreeDotsLoader color={Colors.primary} size={5} middleSize={7.5} spacing={3} />
                   ) : (
                     <>
                       <Feather name="lock" size={16} color={Colors.primary} style={{ marginRight: 8 }} />

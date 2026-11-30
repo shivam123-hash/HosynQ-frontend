@@ -18,6 +18,7 @@ import {
   transferOwnershipThunk,
   getMyFamilyThunk,
 } from '../../../redux/features/family/familySlice';
+import ThreeDotsLoader from '../../../components/ThreeDotsLoader';
 import type { FamilyMemberItem, MemberRole } from './MembersModal';
 
 export interface ChangeRoleModalProps {
@@ -343,7 +344,7 @@ export const ChangeRoleModal: React.FC<ChangeRoleModalProps> = ({
           }
         >
           {isSaving ? (
-            <ActivityIndicator size="small" color="#FFFFFF" />
+            <ThreeDotsLoader color="#FFFFFF" size={6} middleSize={9} spacing={4} />
           ) : (
             <Text style={styles.saveButtonText}>
               {selectedRole === 'Owner'

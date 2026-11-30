@@ -18,6 +18,7 @@ import {
 } from '../../../redux/features/vault/vaultSlice';
 import { VaultItemApi } from '../../../services/vaultServices';
 import { VaultListSkeleton } from '../../../components/SkeletonLoader';
+import ThreeDotsLoader from '../../../components/ThreeDotsLoader';
 import AddEditVaultItemModal from './AddEditVaultItemModal';
 import VaultDialog, {
   INITIAL_VAULT_DIALOG_STATE,
@@ -310,9 +311,11 @@ export const WarrantiesBillsScreen: React.FC<WarrantiesBillsScreenProps> = ({
                               disabled={payingItemId === bill.id}
                             >
                               {payingItemId === bill.id ? (
-                                <ActivityIndicator
-                                  size="small"
+                                <ThreeDotsLoader
                                   color="#F0923A"
+                                  size={4}
+                                  middleSize={6}
+                                  spacing={2.5}
                                 />
                               ) : (
                                 <Text style={styles.payText}>Pay</Text>

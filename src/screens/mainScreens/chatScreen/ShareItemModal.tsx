@@ -12,6 +12,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Feather from '@react-native-vector-icons/feather';
 import Colors from '../../../units/Colors';
+import CircleThreeDotsLoader from '../../../components/CircleThreeDotsLoader';
 import chatServices from '../../../services/chatServices';
 import { useAppSelector } from '../../../redux';
 import { SelectableShareItem, SharedItemData } from './types';
@@ -346,7 +347,7 @@ export const ShareItemModal: React.FC<ShareItemModalProps> = ({
           >
             {loading && currentTabItems.length === 0 ? (
               <View style={styles.loadingBox}>
-                <ActivityIndicator size="small" color={Colors.primary} />
+                <CircleThreeDotsLoader size={26} dotSize={5} color={Colors.primary} />
                 <Text style={styles.loadingText}>Loading {activeTab}...</Text>
               </View>
             ) : filteredItems.length === 0 ? (

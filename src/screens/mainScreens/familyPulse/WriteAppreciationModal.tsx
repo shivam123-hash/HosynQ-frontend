@@ -16,6 +16,7 @@ import { useAppDispatch, useAppSelector } from '../../../redux';
 import { createAppreciationThunk } from '../../../redux/features/pulse/pulseSlice';
 import { isUUID } from '../../../redux/features/lists/listsSlice';
 import Colors from '../../../units/Colors';
+import ThreeDotsLoader from '../../../components/ThreeDotsLoader';
 import { FamilyMemberPulse } from './types';
 import {
   extractPulseMembersFromFamilyState,
@@ -308,7 +309,7 @@ export const WriteAppreciationModal: React.FC<WriteAppreciationModalProps> = ({
                 accessibilityLabel="Post appreciation"
               >
                 {pulseState.submittingAction ? (
-                  <ActivityIndicator color={Colors.white} />
+                  <ThreeDotsLoader color={Colors.white} size={6} middleSize={9} spacing={4} />
                 ) : (
                   <Text style={styles.postBtnText}>Post appreciation</Text>
                 )}

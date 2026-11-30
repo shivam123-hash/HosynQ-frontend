@@ -16,6 +16,7 @@ import { useAppDispatch, useAppSelector } from '../../../redux';
 import { schedulePollEventThunk } from '../../../redux/features/pulse/pulseSlice';
 import { isUUID } from '../../../redux/features/lists/listsSlice';
 import Colors from '../../../units/Colors';
+import ThreeDotsLoader from '../../../components/ThreeDotsLoader';
 import DueDateTimeModal from '../tasksScreen/components/DueDateTimeModal';
 import { FamilyMemberPulse } from './types';
 import {
@@ -339,7 +340,7 @@ export const SchedulePollEventModal: React.FC<SchedulePollEventModalProps> = ({
             activeOpacity={0.85}
           >
             {saving ? (
-              <ActivityIndicator color={Colors.white} />
+              <ThreeDotsLoader color={Colors.white} size={6} middleSize={9} spacing={4} />
             ) : (
               <Text style={styles.saveBtnText}>Add to family calendar</Text>
             )}

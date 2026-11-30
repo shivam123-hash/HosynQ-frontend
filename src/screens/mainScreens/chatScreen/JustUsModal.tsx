@@ -16,6 +16,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Feather from '@react-native-vector-icons/feather';
 import Colors from '../../../units/Colors';
+import CircleThreeDotsLoader from '../../../components/CircleThreeDotsLoader';
 import { useAppDispatch, useAppSelector } from '../../../redux';
 import {
   fetchChatMessages,
@@ -790,7 +791,7 @@ export const JustUsModal: React.FC<JustUsModalProps> = ({
                         <Text style={styles.adultRole}>{adult.role}</Text>
                       </View>
                       {isStarting ? (
-                        <ActivityIndicator size="small" color={Colors.accentPurple} />
+                        <CircleThreeDotsLoader size={20} dotSize={3.5} color={Colors.accentPurple} />
                       ) : (
                         <Feather name="chevron-right" size={20} color={Colors.textSecondary} />
                       )}
@@ -818,7 +819,7 @@ export const JustUsModal: React.FC<JustUsModalProps> = ({
 
               {messagesLoading && messages.length === 0 ? (
                 <View style={styles.loadingBox}>
-                  <ActivityIndicator size="large" color={Colors.accentPurple} />
+                  <CircleThreeDotsLoader size={36} dotSize={6} color={Colors.accentPurple} />
                   <Text style={styles.loadingText}>Loading encrypted messages...</Text>
                 </View>
               ) : (
@@ -836,7 +837,7 @@ export const JustUsModal: React.FC<JustUsModalProps> = ({
                   ListFooterComponent={
                     pagination?.loadingMore ? (
                       <View style={styles.loadMoreFooter}>
-                        <ActivityIndicator size="small" color={Colors.accentPurple} />
+                        <CircleThreeDotsLoader size={24} dotSize={4.5} color={Colors.accentPurple} />
                       </View>
                     ) : undefined
                   }

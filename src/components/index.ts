@@ -4,6 +4,7 @@ import CommonDropdown, { CommonDropdownProps, DropdownOption } from './CommonDro
 import KeyboardAvoidingWrapper, { KeyboardAvoidingWrapperProps } from './KeyboardAvoidingWrapper';
 import AppTopBar, { AppTopBarProps } from './AppTopBar';
 import ThreeDotsLoader, { ThreeDotsLoaderProps } from './ThreeDotsLoader';
+import CircleThreeDotsLoader, { CircleThreeDotsLoaderProps } from './CircleThreeDotsLoader';
 import QRCodeView, { QRCodeViewProps } from './QRCodeView';
 import AppDateTimePicker, {
   AppDateTimePickerProps,
@@ -39,6 +40,7 @@ export {
   KeyboardAvoidingWrapper,
   AppTopBar,
   ThreeDotsLoader,
+  CircleThreeDotsLoader,
   QRCodeView,
   AppDateTimePicker,
   AppCalendarDatePickerModal,
@@ -65,6 +67,7 @@ export type {
   KeyboardAvoidingWrapperProps,
   AppTopBarProps,
   ThreeDotsLoaderProps,
+  CircleThreeDotsLoaderProps,
   QRCodeViewProps,
   AppDateTimePickerProps,
   DateTimePickerMode,
@@ -90,6 +93,7 @@ export default {
   KeyboardAvoidingWrapper,
   AppTopBar,
   ThreeDotsLoader,
+  CircleThreeDotsLoader,
   QRCodeView,
   AppDateTimePicker,
   AppDialog,

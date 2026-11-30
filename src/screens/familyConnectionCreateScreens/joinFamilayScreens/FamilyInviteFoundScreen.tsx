@@ -13,6 +13,7 @@ import Feather from '@react-native-vector-icons/feather';
 import { RFValue } from 'react-native-responsive-fontsize';
 import Colors from '../../../units/Colors';
 import CommonBtn from '../../../components/CommonBtn';
+import CircleThreeDotsLoader from '../../../components/CircleThreeDotsLoader';
 import { useAppDispatch, useAppSelector } from '../../../redux';
 import {
   previewInvitationThunk,
@@ -135,7 +136,7 @@ const FamilyInviteFoundScreen: React.FC<FamilyInviteFoundScreenProps> = ({
 
           {previewLoading ? (
             <View style={styles.loadingRow}>
-              <ActivityIndicator size="small" color={Colors.primary} />
+              <CircleThreeDotsLoader size={20} dotSize={3.5} color={Colors.primary} />
               <Text style={styles.loadingText}>Loading family details...</Text>
             </View>
           ) : (

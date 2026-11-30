@@ -21,6 +21,7 @@ import {
 import { isUUID } from '../../../redux/features/lists/listsSlice';
 import { ReminderApi } from '../../../services/remindersServices';
 import { ReminderDetailSkeleton } from '../../../components/SkeletonLoader';
+import ThreeDotsLoader from '../../../components/ThreeDotsLoader';
 import AppOptionsMenu from '../common/AppOptionsMenu';
 import {
   CreateReminderModal,
@@ -403,7 +404,7 @@ export const ReminderDetailModal: React.FC<ReminderDetailModalProps> = ({
               accessibilityLabel={reminder.done ? 'Undo done' : 'Mark as done'}
             >
               {remindersState.submitting ? (
-                <ActivityIndicator color="#FFFFFF" />
+                <ThreeDotsLoader color="#FFFFFF" size={6} middleSize={9} spacing={4} />
               ) : (
                 <Text style={styles.doneBtnText}>
                   {reminder.done ? 'Undo done' : 'Mark as done'}

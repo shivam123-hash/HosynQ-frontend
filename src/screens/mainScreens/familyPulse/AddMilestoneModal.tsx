@@ -22,6 +22,7 @@ import {
 } from '../../../redux/features/pulse/pulseSlice';
 import { PulseMilestoneType } from '../../../services/pulseServices';
 import Colors from '../../../units/Colors';
+import ThreeDotsLoader from '../../../components/ThreeDotsLoader';
 import DueDateTimeModal from '../tasksScreen/components/DueDateTimeModal';
 import { FamilyMemberPulse } from './types';
 import {
@@ -653,7 +654,7 @@ export const AddMilestoneModal: React.FC<AddMilestoneModalProps> = ({
             activeOpacity={0.85}
           >
             {saving ? (
-              <ActivityIndicator color={Colors.white} />
+              <ThreeDotsLoader color={Colors.white} size={6} middleSize={9} spacing={4} />
             ) : (
               <Text style={styles.saveButtonText}>Save milestone</Text>
             )}

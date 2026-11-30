@@ -35,6 +35,8 @@ import VaultDialog, {
   INITIAL_VAULT_DIALOG_STATE,
   VaultDialogState,
 } from './VaultDialog';
+import ThreeDotsLoader from '../../../components/ThreeDotsLoader';
+import CircleThreeDotsLoader from '../../../components/CircleThreeDotsLoader';
 import {
   extractVaultMembersFromFamilyState,
   filterValidFamilyMemberIds,
@@ -650,7 +652,7 @@ export const AddEditVaultItemModal: React.FC<AddEditVaultItemModalProps> = ({
             <View style={styles.scanHeaderRow}>
               <View style={styles.scanIconCircle}>
                 {vaultState.scanningDocument ? (
-                  <ActivityIndicator size="small" color="#F0923A" />
+                  <CircleThreeDotsLoader size={20} dotSize={3.5} color="#F0923A" />
                 ) : (
                   <Feather name="camera" size={18} color="#F0923A" />
                 )}
@@ -1073,7 +1075,7 @@ export const AddEditVaultItemModal: React.FC<AddEditVaultItemModalProps> = ({
           accessibilityLabel="Save Vault item"
         >
           {vaultState.submitting ? (
-            <ActivityIndicator color="#FFFFFF" />
+            <ThreeDotsLoader color="#FFFFFF" size={6} middleSize={9} spacing={4} />
           ) : (
             <Text style={styles.saveBtnText}>
               {renewMode ? 'Confirm renewal' : isEditing ? 'Save changes' : 'Save to Vault'}

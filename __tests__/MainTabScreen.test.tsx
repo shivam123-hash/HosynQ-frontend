@@ -140,8 +140,6 @@ describe('MainTabScreen - Unified Navigation Bar', () => {
 
     expect(texts).toContain('HosynQ');
     expect(texts).toContain('Chats');
-    expect(texts).toContain('Family chat');
-    expect(texts).toContain('Just Us');
   });
 
   it('opens CreateTaskModal when tapping "Add task" on homepage and NOT on bottom dock +', async () => {

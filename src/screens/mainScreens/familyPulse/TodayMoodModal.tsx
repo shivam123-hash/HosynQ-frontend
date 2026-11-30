@@ -13,6 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Feather from '@react-native-vector-icons/feather';
 import Colors from '../../../units/Colors';
 import PulseModalContainer from './PulseModalContainer';
+import CircleThreeDotsLoader from '../../../components/CircleThreeDotsLoader';
 import { MoodType } from './types';
 
 export interface TodayMoodModalProps {
@@ -160,8 +161,9 @@ export const TodayMoodModal: React.FC<TodayMoodModalProps> = ({
               {/* Confirmation status row */}
               <View style={styles.statusRow}>
                 {saving ? (
-                  <ActivityIndicator
-                    size="small"
+                  <CircleThreeDotsLoader
+                    size={20}
+                    dotSize={3.5}
                     color={Colors.primary}
                     style={styles.statusIcon}
                   />

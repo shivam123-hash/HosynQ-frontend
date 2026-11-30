@@ -22,6 +22,7 @@ import {
   VaultItemApi,
 } from '../../../services/vaultServices';
 import { VaultHomeSkeleton } from '../../../components/SkeletonLoader';
+import CircleThreeDotsLoader from '../../../components/CircleThreeDotsLoader';
 import AddEditVaultItemModal from './AddEditVaultItemModal';
 import {
   extractVaultMembersFromFamilyState,
@@ -377,7 +378,7 @@ export const FamilyVaultScreen: React.FC<FamilyVaultScreenProps> = ({
                 <View style={styles.searchResultsCard}>
                   {vaultState.loadingItems ? (
                     <View style={styles.searchStateRow}>
-                      <ActivityIndicator size="small" color="#F0923A" />
+                      <CircleThreeDotsLoader size={20} dotSize={3.5} color="#F0923A" />
                       <Text style={styles.searchStateText}>Searching vault...</Text>
                     </View>
                   ) : searchResults.length === 0 ? (

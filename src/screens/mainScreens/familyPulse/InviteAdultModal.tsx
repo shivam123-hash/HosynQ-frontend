@@ -21,6 +21,8 @@ import {
   inviteAdultMemberThunk,
   createInvitationThunk,
 } from '../../../redux/features/family/familySlice';
+import ThreeDotsLoader from '../../../components/ThreeDotsLoader';
+import CircleThreeDotsLoader from '../../../components/CircleThreeDotsLoader';
 
 export type InviteRole = 'Adult' | 'Admin';
 export type InviteMethod = 'mobile' | 'email';
@@ -374,7 +376,7 @@ export const InviteAdultModal: React.FC<InviteAdultModalProps> = ({
         >
           <View style={styles.linkIconBox}>
             {isGeneratingLink ? (
-              <ActivityIndicator size="small" color="#F0913A" />
+              <CircleThreeDotsLoader size={18} dotSize={3.5} color="#F0913A" />
             ) : (
               <Ionicons name="link-outline" size={20} color="#F0913A" />
             )}
@@ -405,7 +407,7 @@ export const InviteAdultModal: React.FC<InviteAdultModalProps> = ({
           accessibilityLabel="Send invite"
         >
           {isSubmitting ? (
-            <ActivityIndicator size="small" color="#FFFFFF" />
+            <ThreeDotsLoader color="#FFFFFF" size={6} middleSize={9} spacing={4} />
           ) : (
             <Text style={styles.sendButtonText}>Send invite</Text>
           )}

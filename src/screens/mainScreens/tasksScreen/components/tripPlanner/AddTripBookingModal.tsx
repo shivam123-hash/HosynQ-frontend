@@ -17,6 +17,7 @@ import { BOOKING_KIND_OPTIONS } from './tripConstants';
 import { addDaysIso, formatShortDateLabel, toIsoDateString } from './tripApiHelpers';
 import TripDialog, { INITIAL_TRIP_DIALOG_STATE, TripDialogState } from './TripDialog';
 import { Colors, Fonts, Typography } from '../../../../../units';
+import ThreeDotsLoader from '../../../../../components/ThreeDotsLoader';
 
 export interface AddTripBookingModalProps {
   visible: boolean;
@@ -314,7 +315,7 @@ export const AddTripBookingModal: React.FC<AddTripBookingModalProps> = ({
             accessibilityLabel="Save booking"
           >
             {saving ? (
-              <ActivityIndicator color={Colors.white} />
+              <ThreeDotsLoader color={Colors.white} size={6} middleSize={9} spacing={4} />
             ) : (
               <Text style={styles.saveBtnText}>
                 {initialValues?.id ? 'Save changes' : 'Add booking'}

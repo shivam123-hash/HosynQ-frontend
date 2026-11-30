@@ -24,6 +24,7 @@ import {
   AppCalendarDatePickerModal,
   formatDate,
   parseDateTimeString,
+  ThreeDotsLoader,
 } from '../../../components';
 
 export type ChildRelationship = 'Daughter' | 'Son' | 'Grandchild' | 'Other';
@@ -400,7 +401,7 @@ export const AddChildModal: React.FC<AddChildModalProps> = ({
           accessibilityLabel="Add child"
         >
           {isSubmitting ? (
-            <ActivityIndicator size="small" color="#0B1A2F" />
+            <ThreeDotsLoader color="#0B1A2F" size={6} middleSize={9} spacing={4} />
           ) : (
             <Text style={styles.addChildButtonText}>Add child</Text>
           )}

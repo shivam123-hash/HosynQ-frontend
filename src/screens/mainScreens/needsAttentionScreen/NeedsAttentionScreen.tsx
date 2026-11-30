@@ -27,6 +27,7 @@ import {
 } from '../../../services/homeServices';
 import { ReminderApi } from '../../../services/remindersServices';
 import { NeedsAttentionSkeleton } from '../../../components/SkeletonLoader';
+import ThreeDotsLoader from '../../../components/ThreeDotsLoader';
 import ReminderDialog, {
   INITIAL_REMINDER_DIALOG_STATE,
   ReminderDialogState,
@@ -383,7 +384,7 @@ const NeedsAttentionScreen: React.FC<NeedsAttentionScreenProps> = ({
                   activeOpacity={0.8}
                 >
                   {needsAttentionState.loadingMore ? (
-                    <ActivityIndicator size="small" color="#F0923A" />
+                    <ThreeDotsLoader color="#F0923A" size={5} middleSize={7.5} spacing={3} />
                   ) : (
                     <Text style={styles.loadMoreText}>Load more</Text>
                   )}

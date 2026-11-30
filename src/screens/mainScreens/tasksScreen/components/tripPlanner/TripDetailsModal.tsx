@@ -37,6 +37,7 @@ import {
 } from './tripApiHelpers';
 import TripDialog, { INITIAL_TRIP_DIALOG_STATE, TripDialogState } from './TripDialog';
 import { Colors, Fonts, Typography } from '../../../../../units';
+import ThreeDotsLoader from '../../../../../components/ThreeDotsLoader';
 
 const SHORT_MONTHS_UPPER = [
   'JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN',
@@ -529,7 +530,7 @@ export const TripDetailsModal: React.FC<TripDetailsModalProps> = ({
             accessibilityLabel="Save trip"
           >
             {saving || tripsState.actionLoading ? (
-              <ActivityIndicator color={Colors.white} />
+              <ThreeDotsLoader color={Colors.white} size={6} middleSize={9} spacing={4} />
             ) : (
               <Text style={styles.bottomButtonText}>Save trip</Text>
             )}

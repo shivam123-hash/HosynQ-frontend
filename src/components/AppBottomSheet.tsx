@@ -16,6 +16,7 @@ import Colors from '../units/Colors';
 import Spacing from '../units/Spacing';
 import BorderRadius from '../units/BorderRadius';
 import Typography from '../units/Typography';
+import ThreeDotsLoader from './ThreeDotsLoader';
 
 const { height: screenHeight } = Dimensions.get('window');
 
@@ -120,7 +121,7 @@ const AppBottomSheet: React.FC<AppBottomSheetProps> = ({
               disabled={primaryButtonLoading}
             >
               {primaryButtonLoading ? (
-                <ActivityIndicator color={Colors.white} />
+                <ThreeDotsLoader color={Colors.white} size={6} middleSize={9} spacing={4} />
               ) : (
                 <Text style={styles.actionBtnText}>{primaryButtonText}</Text>
               )}
