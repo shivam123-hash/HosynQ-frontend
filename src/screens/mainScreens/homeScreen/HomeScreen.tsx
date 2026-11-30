@@ -14,7 +14,7 @@ import {
 import { isJestTestEnv } from '../familyPulse/pulseApiHelpers';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
-import Colors from '../../../units/Colors';
+import { Colors, Fonts } from '../../../units';
 import { useAppDispatch, useAppSelector } from '../../../redux';
 import {
   fetchTasks,
@@ -40,6 +40,7 @@ import { BriefPeriod } from '../../../services/homeServices';
 import { getCurrentCoordinates } from '../../../services/locationService';
 import { isUUID } from '../tasksScreen/taskApiHelpers';
 import { mapApiTaskToUiTask } from '../tasksScreen/TasksScreen';
+import { format24HourTo12Hour } from '../addFlow/reminderApiHelpers';
 import {
   buildCreateEventPayload,
   buildUpdateEventPayload,
@@ -423,36 +424,63 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
     }
   }, [apiTasks, homeSections.PENDING_TASKS, tasksState?.tasks, tasksState?.loading]);
 
-  // Sync calendar events from Redux feed or Home API UPCOMING_TODAY
+  // Sync calendar events from Home API UPCOMING_TODAY or today-filtered Redux feed
   const apiCalendarEvents = calendarState?.feed?.events;
   useEffect(() => {
     const upcomingData = homeSections.UPCOMING_TODAY;
-    const sourceEvents =
-      upcomingData?.events && Array.isArray(upcomingData.events) && upcomingData.events.length > 0
-        ? upcomingData.events
-        : apiCalendarEvents;
+    let sourceEvents: any[] | null = null;
 
-    if (sourceEvents) {
+    if (upcomingData && Array.isArray(upcomingData.events)) {
+      // Home API UPCOMING_TODAY is the authoritative source for today's events
+      sourceEvents = upcomingData.events;
+    } else if (apiCalendarEvents && Array.isArray(apiCalendarEvents)) {
+      // Fallback only if homeSections.UPCOMING_TODAY is not yet loaded, and strictly filter today's events
+      const todayIso = new Date().toISOString().slice(0, 10);
+      sourceEvents = apiCalendarEvents.filter((e: any) => {
+        const start = e.startsOn || e.date || e.start || e.startDate;
+        return typeof start === 'string' && start.startsWith(todayIso);
+      });
+    }
+
+    if (sourceEvents !== null) {
       if (isTestEnv && sourceEvents.length === 0) {
         return;
       }
       const mapped: EventItem[] = sourceEvents.map((e: any, idx: number) => {
         const rawId = e.id || e.eventId || e._id;
         const eventId = rawId ? String(rawId) : `event-${idx}-${Date.now()}`;
-        const timeStr = e.startTime || '15:00';
-        const [h, m] = timeStr.split(':');
-        const hour = parseInt(h, 10);
-        const period = hour >= 12 ? 'PM' : 'AM';
-        const hour12 = hour % 12 || 12;
-        const time12 = `${hour12}:${m || '00'}`;
-        const goingList = e.going || [];
-        const attendeesStr = goingList.map((g: any) => g.fullName).join(', ') || 'Everyone';
+
+        // Parse time cleanly
+        let time12 = '10:00';
+        let period: 'AM' | 'PM' = 'AM';
+        if (e.time && typeof e.time === 'string' && e.period) {
+          time12 = e.time;
+          period = e.period;
+        } else if (e.startsOn && typeof e.startsOn === 'string' && e.startsOn.includes('T')) {
+          const formatted = format24HourTo12Hour(e.startsOn.slice(11, 16));
+          const [t, p] = formatted.split(' ');
+          time12 = t || '10:00';
+          period = (p as 'AM' | 'PM') || 'AM';
+        } else if (e.startTime) {
+          const [h, m] = String(e.startTime).split(':');
+          const hour = parseInt(h, 10);
+          period = hour >= 12 ? 'PM' : 'AM';
+          const hour12 = hour % 12 || 12;
+          time12 = `${hour12}:${m || '00'}`;
+        }
+
+        const goingList = Array.isArray(e.going) ? e.going : [];
+        const attendeesStr =
+          e.attendees ||
+          (goingList.length > 0
+            ? goingList.map((g: any) => g.fullName || g.name).join(', ')
+            : 'Everyone');
 
         return {
           id: eventId,
           title: e.title || 'Untitled Event',
           time: time12,
-          period: period as 'AM' | 'PM',
+          period: period,
           location: e.location || 'Home',
           attendees: attendeesStr,
           category: (e.category?.toLowerCase() === 'personal' ? 'Personal' : 'Family') as any,
@@ -1524,7 +1552,7 @@ const styles = StyleSheet.create({
   },
   loadingMoreText: {
     fontSize: 12,
-    fontFamily: 'Roboto-Regular',
+    fontFamily: Fonts.regular,
     color: '#8A97AB',
   },
 });

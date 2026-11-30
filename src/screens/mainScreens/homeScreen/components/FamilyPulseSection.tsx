@@ -1,7 +1,7 @@
 import React, { memo, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import Feather from '@react-native-vector-icons/feather';
-import Colors from '../../../../units/Colors';
+import { Colors, Fonts } from '../../../../units';
 import { FamilyMemberStatus, SmartSuggestion } from '../types';
 
 export interface FamilyPulseSectionProps {
@@ -231,7 +231,7 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 18,
     lineHeight: 24,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     color: '#FFFFFF',
   },
   openBtn: {
@@ -246,8 +246,8 @@ const styles = StyleSheet.create({
   openText: {
     fontSize: 12,
     lineHeight: 16,
-    fontFamily: 'Roboto-Medium',
-    color: '#F0913A',
+    fontFamily: Fonts.medium,
+    color: Colors.primary,
   },
   safeBanner: {
     flexDirection: 'row',
@@ -262,7 +262,7 @@ const styles = StyleSheet.create({
   safeBannerText: {
     fontSize: 14,
     lineHeight: 18,
-    fontFamily: 'Roboto-Medium',
+    fontFamily: Fonts.medium,
     color: '#6FD9A6',
   },
   familyBox: {
@@ -272,7 +272,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#0F1D33',
     borderRadius: 16,
     borderWidth: 1.5,
-    borderColor: '#1F3352',
+    borderColor: Colors.borderBold || '#1F3352',
     paddingVertical: 12,
     paddingHorizontal: 14,
   },
@@ -294,8 +294,8 @@ const styles = StyleSheet.create({
   },
   familyAvatarText: {
     fontSize: 18,
-    fontFamily: 'Roboto-Bold',
-    color: '#F0913A',
+    fontFamily: Fonts.bold,
+    color: Colors.primary,
   },
   familyInfo: {
     flex: 1,
@@ -303,13 +303,13 @@ const styles = StyleSheet.create({
   },
   familyBoxName: {
     fontSize: 15,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     color: '#FFFFFF',
     marginBottom: 2,
   },
   familyBoxMeta: {
     fontSize: 12,
-    fontFamily: 'Roboto-Regular',
+    fontFamily: Fonts.regular,
     color: '#8A97AB',
   },
   familyBoxRight: {
@@ -325,7 +325,7 @@ const styles = StyleSheet.create({
     flex: 1,
     borderRadius: 16,
     borderWidth: 1.5,
-    borderColor: '#1F3352',
+    borderColor: Colors.borderBold || '#1F3352',
     backgroundColor: 'transparent',
     paddingVertical: 10,
     paddingHorizontal: 14,
@@ -336,14 +336,14 @@ const styles = StyleSheet.create({
   metricLabel: {
     fontSize: 11,
     lineHeight: 14,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     color: '#8A97AB',
     letterSpacing: 1.2,
   },
   metricValue: {
     fontSize: 14,
     lineHeight: 18,
-    fontFamily: 'Roboto-SemiBold',
+    fontFamily: Fonts.semiBold,
     color: '#FFFFFF',
   },
   birthdayBanner: {
@@ -361,7 +361,7 @@ const styles = StyleSheet.create({
   birthdayText: {
     fontSize: 13.5,
     lineHeight: 18,
-    fontFamily: 'Roboto-Medium',
+    fontFamily: Fonts.medium,
     color: '#F6C08E',
     flex: 1,
   },
@@ -369,7 +369,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#0B1A2F',
     borderRadius: 18,
     borderWidth: 1.5,
-    borderColor: '#1F3352',
+    borderColor: Colors.borderBold || '#1F3352',
     padding: 16,
     gap: 14,
   },
@@ -378,7 +378,7 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   sparkleIcon: {
-    color: '#F0913A',
+    color: Colors.primary,
     fontSize: 16,
     lineHeight: 20,
     marginTop: 1,
@@ -387,7 +387,7 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 13.5,
     lineHeight: 20,
-    fontFamily: 'Roboto-Regular',
+    fontFamily: Fonts.regular,
     letterSpacing: 0.15,
     color: '#E6EBF2',
   },
@@ -399,7 +399,7 @@ const styles = StyleSheet.create({
   },
   confirmBtn: {
     height: 38,
-    backgroundColor: '#F0913A',
+    backgroundColor: Colors.primary,
     borderRadius: 20,
     paddingHorizontal: 18,
     justifyContent: 'center',
@@ -407,8 +407,8 @@ const styles = StyleSheet.create({
   },
   confirmBtnText: {
     fontSize: 13,
-    fontFamily: 'Roboto-Bold',
-    color: '#0B1A2F',
+    fontFamily: Fonts.bold,
+    color: Colors.background || '#0B1A2F',
   },
   editBtn: {
     height: 38,
@@ -422,7 +422,7 @@ const styles = StyleSheet.create({
   },
   editBtnText: {
     fontSize: 13,
-    fontFamily: 'Roboto-Medium',
+    fontFamily: Fonts.medium,
     color: '#C9D1DC',
   },
   ignoreBtn: {
@@ -433,7 +433,7 @@ const styles = StyleSheet.create({
   },
   ignoreBtnText: {
     fontSize: 13,
-    fontFamily: 'Roboto-Medium',
+    fontFamily: Fonts.medium,
     color: '#8A97AB',
   },
   feedbackStateRow: {
@@ -449,17 +449,17 @@ const styles = StyleSheet.create({
   },
   feedbackSuccessText: {
     fontSize: 13,
-    fontFamily: 'Roboto-Medium',
+    fontFamily: Fonts.medium,
     color: '#4CC38A',
   },
   feedbackIgnoredText: {
     fontSize: 13,
-    fontFamily: 'Roboto-Regular',
+    fontFamily: Fonts.regular,
     color: '#8A97AB',
   },
   undoText: {
     fontSize: 13,
-    fontFamily: 'Roboto-Bold',
-    color: '#F0913A',
+    fontFamily: Fonts.bold,
+    color: Colors.primary,
   },
 });

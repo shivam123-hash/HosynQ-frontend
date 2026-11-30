@@ -1,5 +1,6 @@
 import React, { memo } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
+import { Colors, Fonts } from '../../../../units';
 
 export interface HomeGreetingProps {
   dateString?: string;
@@ -34,13 +35,13 @@ const styles = StyleSheet.create({
   dateText: {
     fontSize: 13,
     lineHeight: 18,
-    fontFamily: 'Roboto-Regular',
+    fontFamily: Fonts.regular,
     color: '#8A97AB',
   },
   greetingText: {
     fontSize: 22,
     lineHeight: 30,
-    fontFamily: 'Roboto-Medium',
+    fontFamily: Fonts.bold,
     color: '#CAD4DF',
   },
 });

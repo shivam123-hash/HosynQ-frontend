@@ -1,6 +1,7 @@
 import React, { memo, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import Feather from '@react-native-vector-icons/feather';
+import { Colors, Fonts } from '../../../../units';
 import { TaskItem, TaskFilterCategory } from '../types';
 
 export interface PendingTasksSectionProps {
@@ -103,7 +104,9 @@ const PendingTasksSection: React.FC<PendingTasksSectionProps> = ({
       <View style={styles.headerRow}>
         <View style={styles.titleContainer}>
           <Text style={styles.title}>Pending tasks</Text>
-          <Text style={styles.taskCounter}>{tasks.length}</Text>
+          <View style={styles.counterBadge}>
+            <Text style={styles.taskCounter}>{tasks.length}</Text>
+          </View>
         </View>
 
         <TouchableOpacity
@@ -265,20 +268,31 @@ const styles = StyleSheet.create({
   },
   titleContainer: {
     flexDirection: 'row',
-    alignItems: 'baseline',
-    gap: 6,
+    alignItems: 'center',
+    gap: 8,
   },
   title: {
     fontSize: 18,
     lineHeight: 24,
-    fontFamily: 'Roboto-SemiBold',
+    fontFamily: Fonts.bold,
     color: '#CAD4DF',
   },
+  counterBadge: {
+    minWidth: 24,
+    height: 22,
+    paddingHorizontal: 7,
+    borderRadius: 11,
+    backgroundColor: '#1E324D',
+    borderWidth: 1,
+    borderColor: '#2D4468',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
   taskCounter: {
-    fontSize: 15,
-    lineHeight: 20,
-    fontFamily: 'Roboto-Medium',
-    color: '#8A97AB',
+    fontSize: 12,
+    lineHeight: 16,
+    fontFamily: Fonts.bold,
+    color: Colors.primary,
   },
   allTasksBtn: {
     height: 32,
@@ -292,8 +306,8 @@ const styles = StyleSheet.create({
   allTasksText: {
     fontSize: 12,
     lineHeight: 16,
-    fontFamily: 'Roboto-Medium',
-    color: '#F0913A',
+    fontFamily: Fonts.medium,
+    color: Colors.primary,
   },
   filterPillsRow: {
     flexDirection: 'row',
@@ -309,9 +323,9 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   activeFilterPill: {
-    backgroundColor: '#F0913A',
+    backgroundColor: Colors.primary,
     borderWidth: 1.5,
-    borderColor: '#F0913A',
+    borderColor: Colors.primary,
   },
   inactiveFilterPill: {
     backgroundColor: 'transparent',
@@ -324,23 +338,23 @@ const styles = StyleSheet.create({
     borderRadius: 3.5,
   },
   filterPillText: {
-    fontFamily: 'Roboto',
+    fontFamily: Fonts.medium,
     fontSize: 12,
     lineHeight: 16,
   },
   activeFilterPillText: {
-    color: '#0B1A2F',
-    fontFamily: 'Roboto-Bold',
+    color: Colors.background || '#0B1A2F',
+    fontFamily: Fonts.bold,
   },
   inactiveFilterPillText: {
     color: '#C9D1DC',
-    fontFamily: 'Roboto-Regular',
+    fontFamily: Fonts.regular,
   },
   taskCard: {
-    backgroundColor: '#122440',
+    backgroundColor: Colors.cardBackground || '#122440',
     borderRadius: 20,
     borderWidth: 1,
-    borderColor: '#1F3352',
+    borderColor: Colors.borderBold || '#1F3352',
     overflow: 'hidden',
   },
   emptyContainer: {
@@ -352,12 +366,12 @@ const styles = StyleSheet.create({
   },
   emptyTitle: {
     fontSize: 15,
-    fontFamily: 'Roboto-SemiBold',
+    fontFamily: Fonts.semiBold,
     color: '#CAD4DF',
   },
   emptySubtitle: {
     fontSize: 13,
-    fontFamily: 'Roboto-Regular',
+    fontFamily: Fonts.regular,
     color: '#8A97AB',
   },
   categoryGroup: {
@@ -365,7 +379,7 @@ const styles = StyleSheet.create({
   },
   groupDivider: {
     borderTopWidth: 1,
-    borderTopColor: '#1F3352',
+    borderTopColor: Colors.borderBold || '#1F3352',
   },
   categoryHeaderRow: {
     flexDirection: 'row',
@@ -383,7 +397,7 @@ const styles = StyleSheet.create({
   categoryHeaderText: {
     fontSize: 11.5,
     lineHeight: 16,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     color: '#7E8F9F',
     letterSpacing: 1.2,
   },
@@ -396,7 +410,7 @@ const styles = StyleSheet.create({
   },
   rowDivider: {
     borderBottomWidth: 1,
-    borderBottomColor: '#1F3352',
+    borderBottomColor: Colors.borderBold || '#1F3352',
   },
   checkboxTouch: {
     justifyContent: 'center',
@@ -423,7 +437,7 @@ const styles = StyleSheet.create({
   taskTitle: {
     fontSize: 13.5,
     lineHeight: 18,
-    fontFamily: 'Roboto-Medium',
+    fontFamily: Fonts.medium,
     color: '#CAD4DF',
   },
   taskTitleCompleted: {
@@ -431,17 +445,17 @@ const styles = StyleSheet.create({
     color: '#6E7C92',
   },
   taskSubtitle: {
-    fontFamily: 'Roboto',
+    fontFamily: Fonts.regular,
     fontSize: 12,
     lineHeight: 16,
   },
   normalDate: {
     color: '#7E8F9F',
-    fontFamily: 'Roboto-Regular',
+    fontFamily: Fonts.regular,
   },
   overdueDate: {
-    color: '#F0913A',
-    fontFamily: 'Roboto-Medium',
+    color: Colors.primary,
+    fontFamily: Fonts.medium,
   },
   priorityDot: {
     width: 8,
@@ -449,7 +463,7 @@ const styles = StyleSheet.create({
     borderRadius: 4,
   },
   dotHousehold: {
-    backgroundColor: '#F0913A',
+    backgroundColor: Colors.primary,
   },
   dotFinance: {
     backgroundColor: '#F06A6A',
@@ -462,7 +476,7 @@ const styles = StyleSheet.create({
   },
   collapsibleWrapper: {
     borderTopWidth: 1,
-    borderTopColor: '#1F3352',
+    borderTopColor: Colors.borderBold || '#1F3352',
   },
   collapsibleHeaderRow: {
     flexDirection: 'row',
@@ -480,7 +494,7 @@ const styles = StyleSheet.create({
   collapsibleTitle: {
     fontSize: 13.5,
     lineHeight: 18,
-    fontFamily: 'Roboto-Regular',
+    fontFamily: Fonts.regular,
     color: '#CAD4DF',
   },
   collapsibleRight: {
@@ -491,7 +505,7 @@ const styles = StyleSheet.create({
   collapsibleCount: {
     fontSize: 13,
     lineHeight: 18,
-    fontFamily: 'Roboto-Regular',
+    fontFamily: Fonts.regular,
     color: '#7E8F9F',
   },
 });

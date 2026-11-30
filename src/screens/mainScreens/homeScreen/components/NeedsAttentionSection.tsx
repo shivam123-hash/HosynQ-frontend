@@ -1,6 +1,7 @@
 import React, { memo } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import Feather from '@react-native-vector-icons/feather';
+import { Colors, Fonts } from '../../../../units';
 import { AttentionItem } from '../types';
 import { NeedsAttentionSectionSkeleton } from '../../../../components/SkeletonLoader';
 
@@ -158,7 +159,7 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 18,
     lineHeight: 24,
-    fontFamily: 'Roboto-SemiBold',
+    fontFamily: Fonts.bold,
     color: '#CAD4DF',
   },
   viewAllBtn: {
@@ -173,14 +174,14 @@ const styles = StyleSheet.create({
   viewAllText: {
     fontSize: 12,
     lineHeight: 16,
-    fontFamily: 'Roboto-Medium',
-    color: '#F0913A',
+    fontFamily: Fonts.medium,
+    color: Colors.primary,
   },
   card: {
-    backgroundColor: '#122440',
+    backgroundColor: Colors.cardBackground || '#122440',
     borderRadius: 20,
     borderWidth: 1,
-    borderColor: '#1F3352',
+    borderColor: Colors.borderBold || '#1F3352',
     overflow: 'hidden',
   },
   itemRow: {
@@ -192,7 +193,7 @@ const styles = StyleSheet.create({
   },
   rowBorder: {
     borderTopWidth: 1,
-    borderTopColor: '#1F3352',
+    borderTopColor: Colors.borderBold || '#1F3352',
   },
   iconCircle: {
     width: 38,
@@ -223,13 +224,13 @@ const styles = StyleSheet.create({
   itemTitle: {
     fontSize: 15,
     lineHeight: 20,
-    fontFamily: 'Roboto-Medium',
+    fontFamily: Fonts.medium,
     color: '#CAD4DF',
   },
   itemSubtitle: {
     fontSize: 13,
     lineHeight: 18,
-    fontFamily: 'Roboto-Regular',
+    fontFamily: Fonts.regular,
   },
   overdueSubtitle: {
     color: '#F07A5A',

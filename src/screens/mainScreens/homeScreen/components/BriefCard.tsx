@@ -1,6 +1,7 @@
 import React, { memo, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { RFValue } from 'react-native-responsive-fontsize';
+import { Colors, Fonts } from '../../../../units';
 import { BriefTimeframe } from '../types';
 
 export interface BriefCardProps {
@@ -151,8 +152,8 @@ const styles = StyleSheet.create({
   sectionTag: {
     fontSize: RFValue(11),
     lineHeight: RFValue(15),
-    fontFamily: 'Roboto-Bold',
-    color: '#F0913A',
+    fontFamily: Fonts.bold,
+    color: Colors.primary,
     letterSpacing: 0.8,
   },
   periodRow: {
@@ -169,9 +170,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   activeChip: {
-    backgroundColor: '#F0913A',
+    backgroundColor: Colors.primary,
     borderWidth: 1,
-    borderColor: '#F0913A',
+    borderColor: Colors.primary,
   },
   inactiveChip: {
     backgroundColor: 'transparent',
@@ -179,17 +180,17 @@ const styles = StyleSheet.create({
     borderColor: '#3A4556',
   },
   chipLabel: {
-    fontFamily: 'Roboto',
+    fontFamily: Fonts.medium,
     fontSize: RFValue(11),
     lineHeight: RFValue(15),
   },
   activeChipLabel: {
-    color: '#0B1A2F',
-    fontFamily: 'Roboto-SemiBold',
+    color: Colors.background || '#0B1A2F',
+    fontFamily: Fonts.bold,
   },
   inactiveChipLabel: {
     color: '#C9D1DC',
-    fontFamily: 'Roboto-Regular',
+    fontFamily: Fonts.regular,
   },
   briefContentContainer: {
     height: RFValue(68),
@@ -198,17 +199,17 @@ const styles = StyleSheet.create({
   briefContent: {
     fontSize: RFValue(13.5),
     lineHeight: RFValue(22),
-    fontFamily: 'Roboto-Regular',
+    fontFamily: Fonts.regular,
     letterSpacing: 0.2,
     color: '#E6EBF2',
   },
   boldHighlight: {
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     color: '#FFFFFF',
   },
   divider: {
     height: 1,
-    backgroundColor: '#1F3352',
+    backgroundColor: Colors.borderBold || '#1F3352',
     marginTop: 16,
     marginBottom: 12,
   },
@@ -222,7 +223,7 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: RFValue(11.5),
     lineHeight: RFValue(16),
-    fontFamily: 'Roboto-Regular',
+    fontFamily: Fonts.regular,
     color: '#8A97AB',
   },
   readBriefBtn: {
@@ -236,7 +237,7 @@ const styles = StyleSheet.create({
   readBriefText: {
     fontSize: RFValue(11),
     lineHeight: RFValue(15),
-    fontFamily: 'Roboto-Medium',
-    color: '#F0913A',
+    fontFamily: Fonts.medium,
+    color: Colors.primary,
   },
 });

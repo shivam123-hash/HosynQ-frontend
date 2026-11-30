@@ -1,6 +1,7 @@
 import React, { memo } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import Feather from '@react-native-vector-icons/feather';
+import { Colors, Fonts } from '../../../../units';
 import { RecentlyDoneItem } from '../types';
 
 export interface RecentlyDoneSectionProps {
@@ -72,7 +73,7 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 18,
     lineHeight: 24,
-    fontFamily: 'Roboto-SemiBold',
+    fontFamily: Fonts.bold,
     color: '#CAD4DF',
   },
   list: {
@@ -105,7 +106,7 @@ const styles = StyleSheet.create({
   itemTitle: {
     fontSize: 13.5,
     lineHeight: 18,
-    fontFamily: 'Roboto-Regular',
+    fontFamily: Fonts.regular,
     letterSpacing: 0.14,
     textDecorationLine: 'line-through',
     color: '#8A97AB',
@@ -113,7 +114,7 @@ const styles = StyleSheet.create({
   itemMeta: {
     fontSize: 12,
     lineHeight: 16,
-    fontFamily: 'Roboto-Regular',
+    fontFamily: Fonts.regular,
     color: '#6E7C92',
   },
   reopenTouch: {
@@ -123,7 +124,7 @@ const styles = StyleSheet.create({
   reopenText: {
     fontSize: 13,
     lineHeight: 16,
-    fontFamily: 'Roboto-Medium',
-    color: '#F0913A',
+    fontFamily: Fonts.medium,
+    color: Colors.primary,
   },
 });

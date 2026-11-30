@@ -1,5 +1,6 @@
 import React, { memo } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
+import { Colors, Fonts } from '../../../../units';
 import { EventItem } from '../types';
 
 export interface UpcomingEventsSectionProps {
@@ -98,7 +99,7 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 18,
     lineHeight: 24,
-    fontFamily: 'Roboto-SemiBold',
+    fontFamily: Fonts.bold,
     color: '#CAD4DF',
   },
   openCalendarBtn: {
@@ -113,8 +114,8 @@ const styles = StyleSheet.create({
   openCalendarText: {
     fontSize: 12,
     lineHeight: 16,
-    fontFamily: 'Roboto-Medium',
-    color: '#F0913A',
+    fontFamily: Fonts.medium,
+    color: Colors.primary,
   },
   cardsList: {
     gap: 10,
@@ -122,10 +123,10 @@ const styles = StyleSheet.create({
   eventCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#122440',
+    backgroundColor: Colors.cardBackground || '#122440',
     borderRadius: 18,
     borderWidth: 1,
-    borderColor: '#1F3352',
+    borderColor: Colors.borderBold || '#1F3352',
     paddingVertical: 12,
     paddingHorizontal: 16,
     gap: 14,
@@ -139,13 +140,13 @@ const styles = StyleSheet.create({
   timeHour: {
     fontSize: 15,
     lineHeight: 20,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     color: '#CAD4DF',
   },
   timePeriod: {
     fontSize: 12,
     lineHeight: 16,
-    fontFamily: 'Roboto-Medium',
+    fontFamily: Fonts.medium,
     color: '#8A97AB',
   },
   detailsCol: {
@@ -156,13 +157,13 @@ const styles = StyleSheet.create({
   eventTitle: {
     fontSize: 13.5,
     lineHeight: 18,
-    fontFamily: 'Roboto-Medium',
+    fontFamily: Fonts.medium,
     color: '#CAD4DF',
   },
   eventMeta: {
     fontSize: 12,
     lineHeight: 16,
-    fontFamily: 'Roboto-Regular',
+    fontFamily: Fonts.regular,
     color: '#8A97AB',
   },
   tagPill: {
@@ -175,7 +176,7 @@ const styles = StyleSheet.create({
   tagText: {
     fontSize: 11,
     lineHeight: 14,
-    fontFamily: 'Roboto-Medium',
+    fontFamily: Fonts.medium,
   },
   familyTag: {
     borderWidth: 1,
