@@ -39,6 +39,7 @@ import { ReminderApi } from '../../../services/remindersServices';
 import { formatReminderScheduleLabel } from '../addFlow/reminderApiHelpers';
 import { SideMenuModal, LogoutConfirmationModal } from '../menuScreens';
 import { CompassModal } from '../compassScreen';
+import QrCodeScannerModal from '../../../components/QrCodeScannerModal';
 import {
   useAppDispatch,
   useAppSelector,
@@ -101,6 +102,7 @@ const MainTabScreen: React.FC<MainTabScreenProps> = ({
     initial?: ReminderApi | null;
   } | null>(null);
   const [scanModalVisible, setScanModalVisible] = useState(false);
+  const [qrScannerVisible, setQrScannerVisible] = useState(false);
   const [uploadModalVisible, setUploadModalVisible] = useState(false);
   const [askModalVisible, setAskModalVisible] = useState(false);
   const [vaultModalVisible, setVaultModalVisible] = useState(false);
@@ -179,7 +181,7 @@ const MainTabScreen: React.FC<MainTabScreenProps> = ({
             onOpenCalendar={() => setActiveTab('calendar')}
             onAddTaskPress={() => setCreateTaskModalVisible(true)}
             onAddEventPress={() => setCreateEventModalVisible(true)}
-            onScanPress={() => setScanModalVisible(true)}
+            onScanPress={() => setQrScannerVisible(true)}
             onAddPress={() => setAddSheetVisible(true)}
           />
         )}
@@ -515,6 +517,19 @@ const MainTabScreen: React.FC<MainTabScreenProps> = ({
         visible={compassVisible}
         initialScreen="compass"
         onClose={() => setCompassVisible(false)}
+      />
+
+      {/* Real QR Code Camera Scanner Modal */}
+      <QrCodeScannerModal
+        visible={qrScannerVisible}
+        onClose={() => setQrScannerVisible(false)}
+        title="Scan QR code"
+        subtitle="Point camera at the Family QR code"
+        onScanSuccess={(scannedText) => {
+          setQrScannerVisible(false);
+          console.log('[MainTabScreen] Scanned QR Code:', scannedText);
+          showToast(`Scanned: ${scannedText.slice(0, 32)}`);
+        }}
       />
     </View>
   );
