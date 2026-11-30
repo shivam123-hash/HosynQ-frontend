@@ -35,22 +35,38 @@ const BriefCard: React.FC<BriefCardProps> = ({
     const parts = text.split(highlightRegex);
 
     if (parts.length === 1) {
-      return <Text style={styles.briefContent}>{text}</Text>;
+      return (
+        <View style={styles.briefContentContainer}>
+          <Text
+            style={styles.briefContent}
+            numberOfLines={3}
+            ellipsizeMode="tail"
+          >
+            {text}
+          </Text>
+        </View>
+      );
     }
 
     return (
-      <Text style={styles.briefContent}>
-        {parts.map((part, index) => {
-          if (part.match(highlightRegex)) {
-            return (
-              <Text key={index} style={styles.boldHighlight}>
-                {part}
-              </Text>
-            );
-          }
-          return <Text key={index}>{part}</Text>;
-        })}
-      </Text>
+      <View style={styles.briefContentContainer}>
+        <Text
+          style={styles.briefContent}
+          numberOfLines={3}
+          ellipsizeMode="tail"
+        >
+          {parts.map((part, index) => {
+            if (part.match(highlightRegex)) {
+              return (
+                <Text key={index} style={styles.boldHighlight}>
+                  {part}
+                </Text>
+              );
+            }
+            return <Text key={index}>{part}</Text>;
+          })}
+        </Text>
+      </View>
     );
   };
 
@@ -174,6 +190,10 @@ const styles = StyleSheet.create({
   inactiveChipLabel: {
     color: '#C9D1DC',
     fontFamily: 'Roboto-Regular',
+  },
+  briefContentContainer: {
+    height: RFValue(68),
+    justifyContent: 'flex-start',
   },
   briefContent: {
     fontSize: RFValue(13.5),

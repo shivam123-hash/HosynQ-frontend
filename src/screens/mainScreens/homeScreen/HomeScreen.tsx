@@ -86,6 +86,7 @@ import {
 } from '../needsAttentionScreen';
 import { RemindersScreen } from '../remindersScreen';
 import { formatReminderScheduleLabel } from '../addFlow/reminderApiHelpers';
+import QrCodeScannerModal from '../../../components/QrCodeScannerModal';
 import {
   INITIAL_ATTENTION_ITEMS,
   INITIAL_UPCOMING_EVENTS,
@@ -158,6 +159,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
   const [internalReminderVisible, setInternalReminderVisible] = useState(false);
   const [internalRemindersListVisible, setInternalRemindersListVisible] = useState(false);
   const [internalScanVisible, setInternalScanVisible] = useState(false);
+  const [internalQrScannerVisible, setInternalQrScannerVisible] = useState(false);
   const [internalUploadVisible, setInternalUploadVisible] = useState(false);
   const [internalAskVisible, setInternalAskVisible] = useState(false);
   const [internalVaultVisible, setInternalVaultVisible] = useState(false);
@@ -574,16 +576,25 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
   const importantDateText = useMemo(() => {
     const next = importantDateSection?.next;
     if (!next) return null;
+
+    let title = next.title?.trim() || 'Important Date';
+    // If title has multiple words and mentions birthday, shorten to first name (e.g. "Rupesh Sharma's Birthday" -> "Rupesh’s Birthday")
+    const words = title.split(/\s+/);
+    if (words.length > 2 && /birthday/i.test(title)) {
+      const firstName = words[0].replace(/['’]s?$/i, '');
+      title = `${firstName}’s Birthday`;
+    }
+
     if (next.daysLeft === 0) {
-      return `${next.title} is today`;
+      return `${title} · Today`;
     }
     if (next.daysLeft === 1) {
-      return `${next.title} is tomorrow`;
+      return `${title} · Tomorrow`;
     }
     if (next.daysLeft < 0) {
-      return `${next.title} was ${Math.abs(next.daysLeft)}d ago`;
+      return `${title} · ${Math.abs(next.daysLeft)}d ago`;
     }
-    return `${next.title} is in ${next.daysLeft} days`;
+    return `${title} · in ${next.daysLeft}d`;
   }, [importantDateSection]);
 
   useEffect(() => {
@@ -905,7 +916,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
               onAddTask={handleAddTaskPress}
               onAddEvent={onAddEventPress}
               onHeadingHome={handleHeadingHomePress}
-              onScan={onScanPress}
+              onScan={onScanPress || (() => setInternalQrScannerVisible(true))}
             />
 
         {/* Needs Attention (Unified API: Reminders, Tasks, Vault, Life Profile, Important Dates) */}
@@ -1475,6 +1486,19 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
         asModal={true}
         visible={internalRemindersListVisible}
         onClose={() => setInternalRemindersListVisible(false)}
+      />
+
+      {/* QR Code Camera Scanner Modal */}
+      <QrCodeScannerModal
+        visible={internalQrScannerVisible}
+        onClose={() => setInternalQrScannerVisible(false)}
+        title="Scan QR Code"
+        subtitle="Point camera at a Family or HosynQ QR code"
+        onScanSuccess={(scannedText) => {
+          setInternalQrScannerVisible(false);
+          console.log('[HomeScreen] Scanned QR Code:', scannedText);
+          showToast(`Scanned: ${scannedText.slice(0, 32)}`);
+        }}
       />
     </SafeAreaView>
   );
