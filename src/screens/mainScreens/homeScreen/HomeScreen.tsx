@@ -11,6 +11,8 @@ import {
   Text,
   ActivityIndicator,
   TouchableOpacity,
+  AppState,
+  Linking,
 } from 'react-native';
 import Feather from '@react-native-vector-icons/feather';
 import { RFValue } from 'react-native-responsive-fontsize';
@@ -39,8 +41,13 @@ import {
   fetchHomeSectionThunk,
   setActiveBriefPeriod,
 } from '../../../redux/features/home/homeSlice';
+import { giveConsentThunk } from '../../../redux/features/consents/consentsSlice';
 import { BriefPeriod } from '../../../services/homeServices';
-import { getCurrentCoordinates } from '../../../services/locationService';
+import {
+  getCurrentCoordinates,
+  checkLocationPermission,
+  requestLocationPermission,
+} from '../../../services/locationService';
 import { isUUID } from '../tasksScreen/taskApiHelpers';
 import { mapApiTaskToUiTask } from '../tasksScreen/TasksScreen';
 import { format24HourTo12Hour } from '../addFlow/reminderApiHelpers';
@@ -302,41 +309,100 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
   );
   const [suggestion, setSuggestion] = useState(INITIAL_SMART_SUGGESTION);
 
+  // Sync location permission, hit POST /consents (LOCATION) on grant, and refresh home feed
+  const syncLocationAndFeed = useCallback(
+    async (requestIfMissing = false) => {
+      if (isTestEnv) return;
+      const todayStr = new Date().toISOString().slice(0, 10);
+      try {
+        let hasPerm = await checkLocationPermission();
+        if (!hasPerm && requestIfMissing) {
+          hasPerm = await requestLocationPermission();
+        }
+
+        if (hasPerm) {
+          console.log('[HomeScreen] Location permission granted. Giving LOCATION consent...');
+          try {
+            await dispatch(giveConsentThunk({ kind: 'LOCATION' })).unwrap();
+            console.log('[HomeScreen] POST /consents (LOCATION) recorded successfully');
+          } catch (consentErr) {
+            console.log('[HomeScreen] Consent LOCATION recording notice:', consentErr);
+          }
+
+          const coords = await getCurrentCoordinates(2500);
+          console.log('[HomeScreen] Coordinates obtained for weather:', coords);
+          dispatch(
+            fetchHomePageThunk({
+              query: {
+                today: todayStr,
+                withinDays: 7,
+                previewSize: 5,
+                limit: 7,
+                lat: coords?.lat,
+                lng: coords?.lng,
+              },
+            })
+          );
+        } else {
+          console.log('[HomeScreen] Location not granted/denied. Fetching home feed without coords...');
+          dispatch(
+            fetchHomePageThunk({
+              query: {
+                today: todayStr,
+                withinDays: 7,
+                previewSize: 5,
+                limit: 7,
+              },
+            })
+          );
+        }
+      } catch (err) {
+        console.warn('[HomeScreen] syncLocationAndFeed error:', err);
+        dispatch(
+          fetchHomePageThunk({
+            query: {
+              today: todayStr,
+              withinDays: 7,
+              previewSize: 5,
+              limit: 7,
+            },
+          })
+        );
+      }
+    },
+    [dispatch, isTestEnv]
+  );
+
   // Sync tasks, calendar feed, reminders, vault alerts, and unread count on mount
-  // Sync tasks, calendar feed, home feed, and unread count on mount
   useEffect(() => {
     if (isTestEnv) return;
     const todayStr = new Date().toISOString().slice(0, 10);
-    // 1. Initial Home Feed load (Batch 1: limit=7, previewSize=5, withinDays=7)
-    getCurrentCoordinates(1500)
-      .then((coords) => {
-        dispatch(
-          fetchHomePageThunk({
-            query: {
-              today: todayStr,
-              withinDays: 7,
-              previewSize: 5,
-              limit: 7,
-              lat: coords?.lat,
-              lng: coords?.lng,
-            },
-          })
-        );
-      })
-      .catch(() => {
-        dispatch(
-          fetchHomePageThunk({
-            query: {
-              today: todayStr,
-              withinDays: 7,
-              previewSize: 5,
-              limit: 7,
-            },
-          })
-        );
-      });
 
-    // 2. Background sync tasks, unread count & calendar
+    // 1. Initial Home Feed load (prompt permission on first load)
+    syncLocationAndFeed(true);
+
+    // 2. AppState listener: when user returns to app from Phone Settings
+    const appStateSub = AppState.addEventListener('change', async (nextState) => {
+      if (nextState === 'active') {
+        const hasPerm = await checkLocationPermission();
+        if (hasPerm) {
+          console.log('[HomeScreen] App active & location is granted. Refreshing weather...');
+          syncLocationAndFeed(false);
+        }
+      }
+    });
+
+    // 3. Screen focus listener: when navigating back to HomeScreen
+    const navUnsub = navigation?.addListener
+      ? navigation.addListener('focus', async () => {
+          const hasPerm = await checkLocationPermission();
+          if (hasPerm) {
+            syncLocationAndFeed(false);
+          }
+        })
+      : undefined;
+
+    // 4. Background sync tasks, unread count & calendar
     dispatch(
       fetchTasks({
         status: 'PENDING',
@@ -361,7 +427,14 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
         })
       );
     }
-  }, [dispatch, isTestEnv]);
+
+    return () => {
+      appStateSub.remove();
+      if (navUnsub) {
+        navUnsub();
+      }
+    };
+  }, [navigation, syncLocationAndFeed, dispatch, isTestEnv]);
 
   // Sync Needs Attention from Home API or needsAttentionSlice
   useEffect(() => {
@@ -643,7 +716,16 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
     setRefreshing(true);
     const todayStr = new Date().toISOString().slice(0, 10);
     try {
-      const coords = await getCurrentCoordinates(3500);
+      const hasPerm = await checkLocationPermission();
+      let coords = null;
+      if (hasPerm) {
+        try {
+          await dispatch(giveConsentThunk({ kind: 'LOCATION' })).unwrap();
+        } catch {
+          // ignore
+        }
+        coords = await getCurrentCoordinates(3500);
+      }
       await Promise.allSettled([
         dispatch(
           fetchHomePageThunk({
@@ -685,6 +767,29 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
       setRefreshing(false);
     }
   }, [dispatch]);
+
+  const handleWeatherPress = useCallback(async () => {
+    const hasPerm = await checkLocationPermission();
+    if (!hasPerm) {
+      if (Alert?.alert) {
+        Alert.alert(
+          'Location Permission',
+          'HosynQ needs location permission to display your local weather forecast and family status. Would you like to enable it in Settings?',
+          [
+            { text: 'Cancel', style: 'cancel' },
+            {
+              text: 'Open Settings',
+              onPress: () => {
+                Linking.openSettings().catch(() => {});
+              },
+            },
+          ]
+        );
+      }
+    } else {
+      syncLocationAndFeed(false);
+    }
+  }, [syncLocationAndFeed]);
 
   // Infinite scroll: load next sections batch when approaching bottom
   const handleScroll = useCallback(
@@ -1169,6 +1274,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
           weatherText={weatherText}
           importantDateText={importantDateText}
           safeText={safeText}
+          onWeatherPress={handleWeatherPress}
           onOpenPulse={onOpenPulse || (() => setInternalPulseVisible(true))}
           onFamilyPress={() => {
             if (onOpenFamilyHub) {

@@ -16,6 +16,7 @@ export interface FamilyPulseSectionProps {
   onOpenPulse?: () => void;
   onFamilyPress?: () => void;
   onMemberPress?: (member?: FamilyMemberStatus) => void;
+  onWeatherPress?: () => void;
   onConfirmSuggestion?: () => void;
   onEditSuggestion?: () => void;
   onIgnoreSuggestion?: () => void;
@@ -33,6 +34,7 @@ const FamilyPulseSection: React.FC<FamilyPulseSectionProps> = ({
   onOpenPulse,
   onFamilyPress,
   onMemberPress,
+  onWeatherPress,
   onConfirmSuggestion,
   onEditSuggestion,
   onIgnoreSuggestion,
@@ -121,12 +123,17 @@ const FamilyPulseSection: React.FC<FamilyPulseSectionProps> = ({
               {todayMetricsText || '0 events, 0 tasks'}
             </Text>
           </View>
-          <View style={styles.metricCard}>
+          <TouchableOpacity
+            style={styles.metricCard}
+            activeOpacity={onWeatherPress ? 0.7 : 1}
+            onPress={onWeatherPress}
+            disabled={!onWeatherPress}
+          >
             <Text style={styles.metricLabel}>WEATHER</Text>
             <Text style={styles.metricValue} numberOfLines={1}>
               {weatherText || 'Weather unavailable'}
             </Text>
-          </View>
+          </TouchableOpacity>
         </View>
 
         {/* Birthday / Important Date Alert Banner */}

@@ -1,5 +1,6 @@
 import { Platform, PermissionsAndroid } from 'react-native';
 import Geolocation from '@react-native-community/geolocation';
+import { queryAllPermissions, isPermissionGranted } from '../utils/permissions';
 
 export interface Coordinates {
   lat: number;
@@ -7,6 +8,33 @@ export interface Coordinates {
 }
 
 let lastKnownCoords: Coordinates | null = null;
+
+export const checkLocationPermission = async (): Promise<boolean> => {
+  if (Platform.OS === 'android') {
+    try {
+      const fine = await PermissionsAndroid.check(
+        PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION
+      );
+      const coarse = await PermissionsAndroid.check(
+        PermissionsAndroid.PERMISSIONS.ACCESS_COARSE_LOCATION
+      );
+      return fine || coarse;
+    } catch {
+      return false;
+    }
+  }
+
+  if (Platform.OS === 'ios') {
+    try {
+      const perms = await queryAllPermissions();
+      return isPermissionGranted(perms.location);
+    } catch {
+      return false;
+    }
+  }
+
+  return false;
+};
 
 export const requestLocationPermission = async (): Promise<boolean> => {
   if (Platform.OS === 'ios') {
@@ -31,7 +59,12 @@ export const requestLocationPermission = async (): Promise<boolean> => {
           buttonPositive: 'OK',
         }
       );
-      return granted === PermissionsAndroid.RESULTS.GRANTED;
+      return (
+        granted === PermissionsAndroid.RESULTS.GRANTED ||
+        (await PermissionsAndroid.check(
+          PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION
+        ))
+      );
     } catch (err) {
       console.warn('[locationService] Android permission request error:', err);
       return false;
