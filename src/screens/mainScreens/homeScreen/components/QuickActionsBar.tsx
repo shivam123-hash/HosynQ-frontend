@@ -2,6 +2,7 @@ import React, { memo } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import Feather from '@react-native-vector-icons/feather';
 import Ionicons from '@react-native-vector-icons/ionicons';
+import { Colors, Fonts } from '../../../../units';
 
 export interface QuickActionsBarProps {
   onAddTask?: () => void;
@@ -97,10 +98,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   label: {
-    fontSize: 12,
-    lineHeight: 16,
-    fontFamily: 'Roboto-Medium',
-    color: '#C9D1DC',
+    fontSize: 11.5,
+    lineHeight: 15,
+    fontFamily: Fonts.medium,
+    color: '#CAD4DF',
     textAlign: 'center',
   },
 });

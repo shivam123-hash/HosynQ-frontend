@@ -150,11 +150,11 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   sectionTag: {
-    fontSize: RFValue(11),
-    lineHeight: RFValue(15),
+    fontSize: 11,
+    lineHeight: 14,
     fontFamily: Fonts.bold,
     color: Colors.primary,
-    letterSpacing: 0.8,
+    letterSpacing: 1.0,
   },
   periodRow: {
     flexDirection: 'row',
@@ -181,8 +181,8 @@ const styles = StyleSheet.create({
   },
   chipLabel: {
     fontFamily: Fonts.medium,
-    fontSize: RFValue(11),
-    lineHeight: RFValue(15),
+    fontSize: 11,
+    lineHeight: 15,
   },
   activeChipLabel: {
     color: Colors.background || '#0B1A2F',
@@ -193,14 +193,14 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.regular,
   },
   briefContentContainer: {
-    height: RFValue(68),
+    height: 70,
     justifyContent: 'flex-start',
   },
   briefContent: {
-    fontSize: RFValue(13.5),
-    lineHeight: RFValue(22),
+    fontSize: 14.5,
+    lineHeight: 22,
     fontFamily: Fonts.regular,
-    letterSpacing: 0.2,
+    letterSpacing: 0.15,
     color: '#E6EBF2',
   },
   boldHighlight: {
@@ -210,7 +210,7 @@ const styles = StyleSheet.create({
   divider: {
     height: 1,
     backgroundColor: Colors.borderBold || '#1F3352',
-    marginTop: 16,
+    marginTop: 14,
     marginBottom: 12,
   },
   footerRow: {
@@ -221,22 +221,22 @@ const styles = StyleSheet.create({
   },
   metaText: {
     flex: 1,
-    fontSize: RFValue(11.5),
-    lineHeight: RFValue(16),
+    fontSize: 11.5,
+    lineHeight: 16,
     fontFamily: Fonts.regular,
     color: '#8A97AB',
   },
   readBriefBtn: {
     paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingVertical: 5,
     backgroundColor: 'rgba(240, 144, 52, 0.16)',
     borderRadius: 20,
     alignItems: 'center',
     justifyContent: 'center',
   },
   readBriefText: {
-    fontSize: RFValue(11),
-    lineHeight: RFValue(15),
+    fontSize: 11.5,
+    lineHeight: 15,
     fontFamily: Fonts.medium,
     color: Colors.primary,
   },

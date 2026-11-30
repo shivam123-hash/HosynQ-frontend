@@ -302,7 +302,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   familyBoxName: {
-    fontSize: 15,
+    fontSize: 14.5,
     fontFamily: Fonts.bold,
     color: '#FFFFFF',
     marginBottom: 2,
@@ -338,10 +338,10 @@ const styles = StyleSheet.create({
     lineHeight: 14,
     fontFamily: Fonts.bold,
     color: '#8A97AB',
-    letterSpacing: 1.2,
+    letterSpacing: 1.0,
   },
   metricValue: {
-    fontSize: 14,
+    fontSize: 13.5,
     lineHeight: 18,
     fontFamily: Fonts.semiBold,
     color: '#FFFFFF',
@@ -359,7 +359,7 @@ const styles = StyleSheet.create({
     height: 44,
   },
   birthdayText: {
-    fontSize: 13.5,
+    fontSize: 13,
     lineHeight: 18,
     fontFamily: Fonts.medium,
     color: '#F6C08E',
@@ -406,7 +406,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   confirmBtnText: {
-    fontSize: 13,
+    fontSize: 12.5,
     fontFamily: Fonts.bold,
     color: Colors.background || '#0B1A2F',
   },
@@ -421,7 +421,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   editBtnText: {
-    fontSize: 13,
+    fontSize: 12.5,
     fontFamily: Fonts.medium,
     color: '#C9D1DC',
   },
@@ -432,7 +432,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   ignoreBtnText: {
-    fontSize: 13,
+    fontSize: 12.5,
     fontFamily: Fonts.medium,
     color: '#8A97AB',
   },

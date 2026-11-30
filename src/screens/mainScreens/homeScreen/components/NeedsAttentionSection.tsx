@@ -222,14 +222,14 @@ const styles = StyleSheet.create({
     gap: 3,
   },
   itemTitle: {
-    fontSize: 15,
-    lineHeight: 20,
+    fontSize: 14,
+    lineHeight: 19,
     fontFamily: Fonts.medium,
     color: '#CAD4DF',
   },
   itemSubtitle: {
-    fontSize: 13,
-    lineHeight: 18,
+    fontSize: 12,
+    lineHeight: 16,
     fontFamily: Fonts.regular,
   },
   overdueSubtitle: {

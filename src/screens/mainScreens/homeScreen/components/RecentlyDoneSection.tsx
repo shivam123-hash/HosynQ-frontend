@@ -112,8 +112,8 @@ const styles = StyleSheet.create({
     color: '#8A97AB',
   },
   itemMeta: {
-    fontSize: 12,
-    lineHeight: 16,
+    fontSize: 11.5,
+    lineHeight: 15,
     fontFamily: Fonts.regular,
     color: '#6E7C92',
   },
@@ -122,7 +122,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 6,
   },
   reopenText: {
-    fontSize: 13,
+    fontSize: 12,
     lineHeight: 16,
     fontFamily: Fonts.medium,
     color: Colors.primary,
