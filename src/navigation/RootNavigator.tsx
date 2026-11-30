@@ -42,6 +42,7 @@ import {
 } from '../screens/mainScreens/familyVault';
 import {
   MyProfileScreen,
+  EditProfileScreen,
   NotificationPreferencesScreen,
   PrivacyConsentScreen,
   ConsentLedgerScreen,
@@ -75,6 +76,17 @@ import {
   PoliciesScreen,
   AboutUsScreen,
 } from '../screens/mainScreens/menuScreens';
+import {
+  useAppDispatch,
+  useAppSelector,
+  logout,
+  clearDeletionState,
+  resetFamilyState,
+  resetLifeProfileState,
+  resetConsentsState,
+  resetDataRequestsState,
+} from '../redux';
+import { clearUserData } from '../units/AsyncStorageManager';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
@@ -89,6 +101,16 @@ const RootNavigator: React.FC<RootNavigatorProps> = ({
   authInitialRouteName = 'Onboarding',
   initialMemberId,
 }) => {
+  const dispatch = useAppDispatch();
+  const authUser = useAppSelector((state) => state.auth?.user);
+
+  const performLocalSessionReset = async () => {
+    await clearUserData();
+    dispatch(resetFamilyState());
+    dispatch(resetLifeProfileState());
+    dispatch(resetConsentsState());
+    dispatch(resetDataRequestsState());
+  };
   return (
     <Stack.Navigator
       initialRouteName={initialRouteName}
@@ -324,6 +346,7 @@ const RootNavigator: React.FC<RootNavigatorProps> = ({
       </Stack.Screen>
       <Stack.Screen name="MemberProfile">
         {(props) => {
+          const memberId = props.route.params?.memberId;
           const memberName = props.route.params?.memberName || 'Aarav';
           const isHealthConsentGranted = props.route.params?.isHealthConsentGranted || false;
           return (
@@ -337,31 +360,31 @@ const RootNavigator: React.FC<RootNavigatorProps> = ({
                 }
               }}
               onEditProfile={() => {
-                props.navigation.navigate('MemberPersonalInfo', { memberName });
+                props.navigation.navigate('MemberPersonalInfo', { memberId, memberName });
               }}
               onNavigateSection={(sectionKey) => {
                 switch (sectionKey) {
                   case 'A':
-                    props.navigation.navigate('MemberPersonalInfo', { memberName });
+                    props.navigation.navigate('MemberPersonalInfo', { memberId, memberName });
                     break;
                   case 'B':
-                    props.navigation.navigate('MemberEducation', { memberName });
+                    props.navigation.navigate('MemberEducation', { memberId, memberName });
                     break;
                   case 'C':
-                    props.navigation.navigate('MemberImportantDocuments', { memberName });
+                    props.navigation.navigate('MemberImportantDocuments', { memberId, memberName });
                     break;
                   case 'D':
                     if (isHealthConsentGranted) {
-                      props.navigation.navigate('MemberHealthProfile', { memberName });
+                      props.navigation.navigate('MemberHealthProfile', { memberId, memberName });
                     } else {
-                      props.navigation.navigate('SensitiveDataConsent', { memberName });
+                      props.navigation.navigate('SensitiveDataConsent', { memberId, memberName });
                     }
                     break;
                   case 'E':
-                    props.navigation.navigate('MemberVaccination', { memberName });
+                    props.navigation.navigate('MemberVaccination', { memberId, memberName });
                     break;
                   case 'F':
-                    props.navigation.navigate('MemberInterestsActivities', { memberName });
+                    props.navigation.navigate('MemberInterestsActivities', { memberId, memberName });
                     break;
                 }
               }}
@@ -371,26 +394,29 @@ const RootNavigator: React.FC<RootNavigatorProps> = ({
       </Stack.Screen>
       <Stack.Screen name="SensitiveDataConsent">
         {(props) => {
+          const memberId = props.route.params?.memberId;
           const memberName = props.route.params?.memberName || 'Aarav';
           return (
             <SensitiveDataConsentScreen
               {...props}
+              memberId={memberId}
               memberName={memberName}
+              onPrivacyNoticePress={() => props.navigation.navigate('PrivacyNotice')}
               onClose={() => {
                 if (props.navigation.canGoBack()) {
                   props.navigation.goBack();
                 } else {
-                  props.navigation.navigate('MemberProfile', { memberName });
+                  props.navigation.navigate('MemberProfile', { memberId, memberName });
                 }
               }}
               onAgree={() => {
-                props.navigation.navigate('MemberHealthProfile', { memberName });
+                props.navigation.navigate('MemberHealthProfile', { memberId, memberName });
               }}
               onNotNow={() => {
                 if (props.navigation.canGoBack()) {
                   props.navigation.goBack();
                 } else {
-                  props.navigation.navigate('MemberProfile', { memberName });
+                  props.navigation.navigate('MemberProfile', { memberId, memberName });
                 }
               }}
             />
@@ -609,10 +635,26 @@ const RootNavigator: React.FC<RootNavigatorProps> = ({
         {(props) => (
           <MyProfileScreen
             onBack={() => props.navigation.goBack()}
-            onEdit={() => {}}
-            onOpenLifeProfile={() =>
-              props.navigation.navigate('Profile', { screen: 'Step1' })
+            onEdit={() => props.navigation.navigate('EditProfile')}
+            onEditField={(field) => {
+              if (field === 'name' || field === 'dob' || field === 'relationship') {
+                props.navigation.navigate('EditProfile', { focusField: field });
+              }
+            }}
+            onOpenLifeProfile={(memberId) =>
+              props.navigation.navigate('Profile', {
+                screen: 'MyLifeProfile',
+                params: memberId ? { memberId } : undefined,
+              })
             }
+          />
+        )}
+      </Stack.Screen>
+      <Stack.Screen name="EditProfile">
+        {(props) => (
+          <EditProfileScreen
+            focusField={props.route.params?.focusField}
+            onBack={() => props.navigation.goBack()}
           />
         )}
       </Stack.Screen>
@@ -651,6 +693,7 @@ const RootNavigator: React.FC<RootNavigatorProps> = ({
         {(props) => (
           <DataRequestsScreen
             onBack={() => props.navigation.goBack()}
+            onDeleteAccount={() => props.navigation.navigate('DeleteAccount')}
             onRequestDetail={(requestId) =>
               props.navigation.navigate('RequestStatus', { requestId })
             }
@@ -662,7 +705,6 @@ const RootNavigator: React.FC<RootNavigatorProps> = ({
           <RequestStatusScreen
             onBack={() => props.navigation.goBack()}
             requestId={props.route.params?.requestId}
-            onCancelRequest={() => props.navigation.goBack()}
           />
         )}
       </Stack.Screen>
@@ -831,8 +873,30 @@ const RootNavigator: React.FC<RootNavigatorProps> = ({
         {(props) => (
           <AccountScreen
             onBack={() => props.navigation.goBack()}
-            onDeleteAccount={() => props.navigation.navigate('DeleteAccount')}
-            onLogout={() => props.navigation.navigate('Auth')}
+            onSelectFamily={() => {
+              if (authUser?.family) {
+                props.navigation.navigate('Members');
+              } else {
+                props.navigation.navigate('Home');
+              }
+            }}
+            onDeleteAccount={() => {
+              dispatch(clearDeletionState());
+              props.navigation.navigate('DeleteAccount');
+            }}
+            onLogout={async () => {
+              try {
+                await dispatch(logout());
+              } catch (err) {
+                console.log('[Account Logout] Error:', err);
+              } finally {
+                await performLocalSessionReset();
+                props.navigation.reset({
+                  index: 0,
+                  routes: [{ name: 'Auth', params: { screen: 'Onboarding' } }],
+                });
+              }
+            }}
           />
         )}
       </Stack.Screen>
@@ -840,7 +904,18 @@ const RootNavigator: React.FC<RootNavigatorProps> = ({
         {(props) => (
           <DeleteAccountScreen
             onBack={() => props.navigation.goBack()}
-            onContinue={() => props.navigation.navigate('ConfirmDeletion')}
+            onTransferOwnership={() =>
+              props.navigation.navigate('TransferOwnership')
+            }
+            onDeleteFamily={() => props.navigation.navigate('DeleteFamily')}
+            onDeletionStarted={(challenge) =>
+              props.navigation.navigate('ConfirmDeletion', {
+                method: challenge.method,
+                sentTo: challenge.sentTo,
+                expiresInMinutes: challenge.expiresInMinutes,
+                devCode: challenge.code,
+              })
+            }
             onKeepAccount={() => props.navigation.goBack()}
           />
         )}
@@ -848,15 +923,40 @@ const RootNavigator: React.FC<RootNavigatorProps> = ({
       <Stack.Screen name="ConfirmDeletion">
         {(props) => (
           <ConfirmDeletionScreen
+            method={props.route.params?.method}
+            sentTo={props.route.params?.sentTo}
+            devCode={props.route.params?.devCode}
             onBack={() => props.navigation.goBack()}
-            onConfirmDelete={() => props.navigation.navigate('AccountDeleted')}
+            onDeletionConfirmed={async (res) => {
+              await performLocalSessionReset();
+              props.navigation.reset({
+                index: 0,
+                routes: [
+                  {
+                    name: 'AccountDeleted',
+                    params: {
+                      deletionScheduledFor: res?.deletionScheduledFor,
+                      gracePeriodDays: 30,
+                    },
+                  },
+                ],
+              });
+            }}
           />
         )}
       </Stack.Screen>
       <Stack.Screen name="AccountDeleted">
         {(props) => (
           <AccountDeletedScreen
-            onBackToWelcome={() => props.navigation.navigate('Auth')}
+            deletionScheduledFor={props.route.params?.deletionScheduledFor}
+            gracePeriodDays={props.route.params?.gracePeriodDays}
+            onBackToWelcome={async () => {
+              await performLocalSessionReset();
+              props.navigation.reset({
+                index: 0,
+                routes: [{ name: 'Auth', params: { screen: 'Onboarding' } }],
+              });
+            }}
           />
         )}
       </Stack.Screen>

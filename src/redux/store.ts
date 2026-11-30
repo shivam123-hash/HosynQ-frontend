@@ -17,6 +17,8 @@ import remindersReducer from './features/reminders/remindersSlice';
 import needsAttentionReducer from './features/home/needsAttentionSlice';
 import chatReducer from './features/chat/chatSlice';
 import homeReducer from './features/home/homeSlice';
+import consentsReducer from './features/consents/consentsSlice';
+import dataRequestsReducer from './features/dataRequests/dataRequestsSlice';
 import { setStore } from './storeRegistry';
 
 export const store = configureStore({
@@ -38,6 +40,8 @@ export const store = configureStore({
     needsAttention: needsAttentionReducer,
     chat: chatReducer,
     home: homeReducer,
+    consents: consentsReducer,
+    dataRequests: dataRequestsReducer,
   },
   middleware: (getDefaultMiddleware) =>
     getDefaultMiddleware({

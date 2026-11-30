@@ -14,6 +14,7 @@ import Feather from '@react-native-vector-icons/feather';
 import { RFValue } from 'react-native-responsive-fontsize';
 import ImagePicker from 'react-native-image-crop-picker';
 import Colors from '../units/Colors';
+import { ensurePermission } from '../utils/permissions';
 
 export interface SelectedImage {
   path: string;
@@ -57,6 +58,13 @@ const AppImagePickerBottomSheet: React.FC<AppImagePickerBottomSheetProps> = ({
   onClose,
 }) => {
   const handleTakePhoto = async () => {
+    const allowed = await ensurePermission('camera', {
+      title: 'Camera Permission Required',
+      message:
+        'HosynQ needs access to your Camera to take a photo. Please allow Camera access in Settings.',
+    });
+    if (!allowed) return;
+
     try {
       const image = await ImagePicker.openCamera({
         width,
@@ -108,6 +116,13 @@ const AppImagePickerBottomSheet: React.FC<AppImagePickerBottomSheetProps> = ({
   };
 
   const handleFromGallery = async () => {
+    const allowed = await ensurePermission('photos', {
+      title: 'Photo Library Permission Required',
+      message:
+        'HosynQ needs access to your Photos to choose an image. Please allow Photos access in Settings.',
+    });
+    if (!allowed) return;
+
     try {
       const image = await ImagePicker.openPicker({
         width,

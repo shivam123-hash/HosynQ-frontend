@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -6,16 +6,57 @@ import {
   TouchableOpacity,
   ScrollView,
   StatusBar,
+  AppState,
+  AppStateStatus,
+  Linking,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Feather from '@react-native-vector-icons/feather';
+import {
+  PermKey,
+  PermState,
+  PermStatus,
+  queryAllPermissions,
+  requestSinglePermission,
+} from '../../../utils/permissions';
+
+// ─── Permission badge mapping ─────────────────────────────────────────────────
+
+function statusToBadge(status: PermStatus, key: PermKey): string {
+  switch (status) {
+    case 'always':
+      return 'Always';
+    case 'when_in_use':
+      return 'While using';
+    case 'allowed':
+      return key === 'location' ? 'Always' : 'Allowed';
+    case 'limited':
+      return 'Selected photos';
+    case 'not_asked':
+      return 'Not asked';
+    case 'denied':
+      return 'Denied';
+  }
+}
+
+function statusToBadgeType(
+  status: PermStatus
+): 'allowed' | 'limited' | 'denied' | 'not_asked' {
+  if (status === 'allowed' || status === 'always' || status === 'when_in_use') {
+    return 'allowed';
+  }
+  if (status === 'limited') return 'limited';
+  if (status === 'denied') return 'denied';
+  return 'not_asked';
+}
+
+// ─── Screen ───────────────────────────────────────────────────────────────────
 
 export interface PrivacyConsentScreenProps {
   onBack?: () => void;
   onConsentLedger?: () => void;
   onPrivacyNotice?: () => void;
   onDataRequests?: () => void;
-  onWhoCanSeeWhat?: () => void;
   onPermissionPress?: (permission: string) => void;
 }
 
@@ -24,10 +65,69 @@ export const PrivacyConsentScreen: React.FC<PrivacyConsentScreenProps> = ({
   onConsentLedger,
   onPrivacyNotice,
   onDataRequests,
-  onWhoCanSeeWhat,
   onPermissionPress,
 }) => {
   const insets = useSafeAreaInsets();
+  const appState = useRef<AppStateStatus>((AppState.currentState ?? 'active') as AppStateStatus);
+
+  const [perms, setPerms] = useState<PermState>({
+    location: 'not_asked',
+    camera: 'not_asked',
+    photos: 'not_asked',
+    notifications: 'not_asked',
+    microphone: 'not_asked',
+  });
+
+  const refresh = useCallback(async () => {
+    const next = await queryAllPermissions();
+    setPerms(next);
+  }, []);
+
+  useEffect(() => {
+    refresh();
+    const sub = AppState.addEventListener('change', (next: AppStateStatus) => {
+      if (
+        appState.current.match(/inactive|background/) &&
+        next === 'active'
+      ) {
+        refresh();
+      }
+      appState.current = next;
+    });
+    return () => sub.remove();
+  }, [refresh]);
+
+  const handlePermissionTap = async (key: PermKey) => {
+    onPermissionPress?.(key);
+    const currentStatus = perms[key];
+
+    if (currentStatus === 'not_asked') {
+      const next = await requestSinglePermission(key);
+      await refresh();
+      if (next === 'denied') {
+        try {
+          await Linking.openSettings();
+        } catch {}
+      }
+      return;
+    }
+
+    try {
+      await Linking.openSettings();
+    } catch {}
+  };
+
+  const permRows: Array<{
+    key: keyof PermState;
+    icon: string;
+    title: string;
+  }> = [
+    { key: 'location', icon: 'map-pin', title: 'Location' },
+    { key: 'camera', icon: 'camera', title: 'Camera' },
+    { key: 'photos', icon: 'image', title: 'Photos' },
+    { key: 'notifications', icon: 'bell', title: 'Notifications' },
+    { key: 'microphone', icon: 'mic', title: 'Microphone' },
+  ];
 
   return (
     <View style={[styles.container, { paddingTop: Math.max(insets.top, 20) + 8 }]}>
@@ -120,78 +220,67 @@ export const PrivacyConsentScreen: React.FC<PrivacyConsentScreenProps> = ({
             </View>
             <Feather name="chevron-right" size={18} color="#5D6C83" />
           </TouchableOpacity>
-
-          <View style={styles.divider} />
-
-          <TouchableOpacity
-            style={styles.navRow}
-            onPress={onWhoCanSeeWhat}
-            activeOpacity={0.7}
-            accessibilityRole="button"
-            accessibilityLabel="Who can see what"
-          >
-            <View style={[styles.iconBox, { borderColor: '#A78BFA' }]}>
-              <Feather name="eye" size={18} color="#A78BFA" />
-            </View>
-            <View style={styles.navInfo}>
-              <Text style={styles.navTitle}>Who can see what</Text>
-              <Text style={styles.navSubtitle}>
-                Life Profile and Vault access
-              </Text>
-            </View>
-            <Feather name="chevron-right" size={18} color="#5D6C83" />
-          </TouchableOpacity>
         </View>
 
         {/* Section: PERMISSIONS ON THIS PHONE */}
         <Text style={styles.sectionHeading}>PERMISSIONS ON THIS PHONE</Text>
+        <Text style={styles.sectionSubheading}>
+          Tap any permission to manage it in your device settings.
+        </Text>
+
         <View style={styles.card}>
-          <PermissionRow
-            icon="map-pin"
-            title="Location"
-            badge="Always"
-            badgeType="allowed"
-            onPress={() => onPermissionPress?.('location')}
-          />
-          <View style={styles.divider} />
-
-          <PermissionRow
-            icon="camera"
-            title="Camera"
-            badge="Allowed"
-            badgeType="allowed"
-            onPress={() => onPermissionPress?.('camera')}
-          />
-          <View style={styles.divider} />
-
-          <PermissionRow
-            icon="image"
-            title="Photos"
-            badge="Selected photos"
-            badgeType="muted"
-            onPress={() => onPermissionPress?.('photos')}
-          />
-          <View style={styles.divider} />
-
-          <PermissionRow
-            icon="bell"
-            title="Notifications"
-            badge="Allowed"
-            badgeType="allowed"
-            onPress={() => onPermissionPress?.('notifications')}
-          />
-          <View style={styles.divider} />
-
-          <PermissionRow
-            icon="mic"
-            title="Microphone"
-            badge="Not asked"
-            badgeType="muted"
-            onPress={() => onPermissionPress?.('microphone')}
-          />
+          {permRows.map((row, index) => {
+            const status = perms[row.key];
+            const badge = statusToBadge(status, row.key);
+            const badgeType = statusToBadgeType(status);
+            return (
+              <React.Fragment key={row.key}>
+                {index > 0 && <View style={styles.divider} />}
+                <TouchableOpacity
+                  style={styles.permRow}
+                  onPress={() => handlePermissionTap(row.key)}
+                  activeOpacity={0.7}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${row.title}, ${badge}. Tap to open settings.`}
+                >
+                  <View style={styles.permIconBox}>
+                    <Feather name={row.icon as any} size={18} color="#8A97AB" />
+                  </View>
+                  <Text style={styles.permTitle}>{row.title}</Text>
+                  <View
+                    style={[
+                      styles.badge,
+                      badgeType === 'allowed' && styles.badgeAllowed,
+                      badgeType === 'limited' && styles.badgeLimited,
+                      badgeType === 'denied' && styles.badgeDenied,
+                      badgeType === 'not_asked' && styles.badgeNotAsked,
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.badgeText,
+                        badgeType === 'allowed' && styles.badgeAllowedText,
+                        badgeType === 'limited' && styles.badgeLimitedText,
+                        badgeType === 'denied' && styles.badgeDeniedText,
+                        badgeType === 'not_asked' && styles.badgeNotAskedText,
+                      ]}
+                    >
+                      {badge}
+                    </Text>
+                  </View>
+                  <Feather
+                    name="chevron-right"
+                    size={18}
+                    color="#5D6C83"
+                    style={{ marginLeft: 8 }}
+                  />
+                </TouchableOpacity>
+              </React.Fragment>
+            );
+          })}
         </View>
 
-        {/* Withdrawal Info Banner */}
+        {/* Info Banner */}
         <View style={styles.infoBanner}>
           <Feather name="info" size={18} color="#8A97AB" style={{ marginRight: 12, marginTop: 2 }} />
           <Text style={styles.infoBannerText}>
@@ -202,51 +291,6 @@ export const PrivacyConsentScreen: React.FC<PrivacyConsentScreenProps> = ({
     </View>
   );
 };
-
-interface PermissionRowProps {
-  icon: string;
-  title: string;
-  badge: string;
-  badgeType?: 'allowed' | 'muted';
-  onPress?: () => void;
-}
-
-const PermissionRow: React.FC<PermissionRowProps> = ({
-  icon,
-  title,
-  badge,
-  badgeType = 'allowed',
-  onPress,
-}) => (
-  <TouchableOpacity
-    style={styles.permRow}
-    onPress={onPress}
-    activeOpacity={0.7}
-    accessibilityRole="button"
-    accessibilityLabel={`${title}, ${badge}`}
-  >
-    <View style={styles.permIconBox}>
-      <Feather name={icon as any} size={18} color="#8A97AB" />
-    </View>
-    <Text style={styles.permTitle}>{title}</Text>
-    <View
-      style={[
-        styles.badge,
-        badgeType === 'allowed' ? styles.badgeAllowed : styles.badgeMuted,
-      ]}
-    >
-      <Text
-        style={[
-          styles.badgeText,
-          badgeType === 'allowed' ? styles.badgeAllowedText : styles.badgeMutedText,
-        ]}
-      >
-        {badge}
-      </Text>
-    </View>
-    <Feather name="chevron-right" size={18} color="#5D6C83" style={{ marginLeft: 8 }} />
-  </TouchableOpacity>
-);
 
 const styles = StyleSheet.create({
   container: {
@@ -334,6 +378,11 @@ const styles = StyleSheet.create({
     color: '#8A97AB',
     letterSpacing: 1.2,
     textTransform: 'uppercase',
+    marginBottom: 6,
+  },
+  sectionSubheading: {
+    fontSize: 12.5,
+    color: '#5D6C83',
     marginBottom: 12,
   },
   permRow: {
@@ -374,11 +423,29 @@ const styles = StyleSheet.create({
     fontFamily: 'Roboto-SemiBold',
     color: '#6FDAA6',
   },
-  badgeMuted: {
+  badgeLimited: {
     borderColor: '#38485C',
     backgroundColor: 'transparent',
   },
-  badgeMutedText: {
+  badgeLimitedText: {
+    fontSize: 12,
+    fontFamily: 'Roboto-SemiBold',
+    color: '#CCD7E6',
+  },
+  badgeDenied: {
+    borderColor: '#E06C75',
+    backgroundColor: 'transparent',
+  },
+  badgeDeniedText: {
+    fontSize: 12,
+    fontFamily: 'Roboto-SemiBold',
+    color: '#E06C75',
+  },
+  badgeNotAsked: {
+    borderColor: '#38485C',
+    backgroundColor: 'transparent',
+  },
+  badgeNotAskedText: {
     fontSize: 12,
     fontFamily: 'Roboto-SemiBold',
     color: '#CCD7E6',

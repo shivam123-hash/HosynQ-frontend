@@ -873,6 +873,166 @@ export default {
   ReminderDetailSkeleton,
 };
 
+/** Skeleton representation of MyProfileScreen (MNU-02) */
+export const MyProfileSkeleton: React.FC = () => {
+  return (
+    <View style={styles.myProfileSkeletonContainer}>
+      {/* Avatar & Header */}
+      <View style={styles.myProfileAvatarSection}>
+        <SkeletonBox width={84} height={84} borderRadius={42} style={{ marginBottom: 14 }} />
+        <SkeletonBox width={150} height={20} borderRadius={6} style={{ marginBottom: 8 }} />
+        <SkeletonBox width={190} height={14} borderRadius={5} />
+      </View>
+
+      {/* Profile Fields Card */}
+      <View style={styles.myProfileCardSkeleton}>
+        {[1, 2, 3, 4, 5].map((idx) => (
+          <View
+            key={idx}
+            style={[
+              styles.myProfileRowSkeleton,
+              idx < 5 && styles.myProfileRowDivider,
+            ]}
+          >
+            <SkeletonBox width={24} height={24} borderRadius={6} />
+            <View style={{ flex: 1, marginLeft: 14 }}>
+              <SkeletonBox width={80} height={11} borderRadius={4} style={{ marginBottom: 6 }} />
+              <SkeletonBox width="65%" height={15} borderRadius={5} />
+            </View>
+          </View>
+        ))}
+      </View>
+
+      {/* Life Profile Entry Card */}
+      <View style={styles.myProfileLifeCardSkeleton}>
+        <SkeletonBox width={44} height={44} borderRadius={14} />
+        <View style={{ flex: 1, marginLeft: 14 }}>
+          <SkeletonBox width={130} height={15} borderRadius={5} style={{ marginBottom: 6 }} />
+          <SkeletonBox width="78%" height={12} borderRadius={4} />
+        </View>
+      </View>
+    </View>
+  );
+};
+
+/** Skeleton representation of ConsentLedgerScreen (MNU-05) */
+export const ConsentLedgerSkeleton: React.FC = () => {
+  return (
+    <View style={styles.myProfileCardSkeleton}>
+      {[1, 2, 3, 4].map((idx) => (
+        <View
+          key={idx}
+          style={[
+            styles.myProfileRowSkeleton,
+            idx < 4 && styles.myProfileRowDivider,
+          ]}
+        >
+          <View style={{ flex: 1, marginRight: 14 }}>
+            <SkeletonBox width="70%" height={15} borderRadius={5} style={{ marginBottom: 7 }} />
+            <SkeletonBox width="48%" height={12} borderRadius={4} />
+          </View>
+          <SkeletonBox width={74} height={28} borderRadius={14} />
+        </View>
+      ))}
+    </View>
+  );
+};
+
+/** Skeleton representation of DataRequestsScreen YOUR REQUESTS list (MNU-07) */
+export const DataRequestsSkeleton: React.FC = () => {
+  return (
+    <View style={styles.myProfileCardSkeleton}>
+      {[1, 2, 3].map((idx) => (
+        <View
+          key={idx}
+          style={[
+            styles.myProfileRowSkeleton,
+            idx < 3 && styles.myProfileRowDivider,
+          ]}
+        >
+          <SkeletonBox width={42} height={42} borderRadius={14} />
+          <View style={{ flex: 1, marginLeft: 14, marginRight: 10 }}>
+            <SkeletonBox width="65%" height={15} borderRadius={5} style={{ marginBottom: 6 }} />
+            <SkeletonBox width="45%" height={12} borderRadius={4} />
+          </View>
+          <SkeletonBox width={68} height={24} borderRadius={12} />
+        </View>
+      ))}
+    </View>
+  );
+};
+
+/** Skeleton representation of RequestStatusScreen (MNU-08) */
+export const RequestStatusSkeleton: React.FC = () => {
+  return (
+    <View style={{ paddingTop: 8 }}>
+      <SkeletonBox width={88} height={26} borderRadius={14} style={{ marginBottom: 14 }} />
+      <SkeletonBox width="75%" height={28} borderRadius={6} style={{ marginBottom: 8 }} />
+      <SkeletonBox width={180} height={14} borderRadius={4} style={{ marginBottom: 24 }} />
+
+      <View style={styles.myProfileCardSkeleton}>
+        {[1, 2, 3, 4].map((idx) => (
+          <View
+            key={idx}
+            style={[
+              styles.myProfileRowSkeleton,
+              idx < 4 && styles.myProfileRowDivider,
+            ]}
+          >
+            <SkeletonBox width={22} height={22} borderRadius={11} />
+            <View style={{ flex: 1, marginLeft: 16 }}>
+              <SkeletonBox width="58%" height={15} borderRadius={5} style={{ marginBottom: 6 }} />
+              <SkeletonBox width="42%" height={12} borderRadius={4} />
+            </View>
+          </View>
+        ))}
+      </View>
+    </View>
+  );
+};
+
+/** Skeleton representation of AccountScreen (MNU-29) */
+export const AccountSkeleton: React.FC = () => {
+  return (
+    <View style={{ paddingTop: 10 }}>
+      <View style={styles.myProfileCardSkeleton}>
+        {[1, 2, 3, 4].map((idx) => (
+          <View
+            key={idx}
+            style={[
+              styles.myProfileRowSkeleton,
+              idx < 4 && styles.myProfileRowDivider,
+            ]}
+          >
+            <SkeletonBox width={20} height={20} borderRadius={6} />
+            <View style={{ flex: 1, marginLeft: 14 }}>
+              <SkeletonBox width={90} height={11} borderRadius={4} style={{ marginBottom: 6 }} />
+              <SkeletonBox width="62%" height={15} borderRadius={5} />
+            </View>
+          </View>
+        ))}
+      </View>
+
+      <View style={[styles.myProfileCardSkeleton, { marginTop: 16 }]}>
+        {[1, 2].map((idx) => (
+          <View
+            key={idx}
+            style={[
+              styles.myProfileRowSkeleton,
+              idx < 2 && styles.myProfileRowDivider,
+            ]}
+          >
+            <SkeletonBox width={40} height={40} borderRadius={12} />
+            <View style={{ flex: 1, marginLeft: 14 }}>
+              <SkeletonBox width="45%" height={16} borderRadius={5} />
+            </View>
+          </View>
+        ))}
+      </View>
+    </View>
+  );
+};
+
 const styles = StyleSheet.create({
   boxBase: {
     backgroundColor: '#263C5B',
@@ -1188,5 +1348,40 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     borderBottomWidth: 1,
     borderBottomColor: '#1D324F',
+  },
+  myProfileSkeletonContainer: {
+    paddingHorizontal: 20,
+    paddingTop: 12,
+  },
+  myProfileAvatarSection: {
+    alignItems: 'center',
+    marginBottom: 28,
+  },
+  myProfileCardSkeleton: {
+    backgroundColor: '#122440',
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: '#1F3352',
+    overflow: 'hidden',
+    marginBottom: 18,
+  },
+  myProfileRowSkeleton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingVertical: 15,
+  },
+  myProfileRowDivider: {
+    borderBottomWidth: 1,
+    borderBottomColor: '#1F3352',
+  },
+  myProfileLifeCardSkeleton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#122440',
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: '#1F3352',
+    padding: 16,
   },
 });

@@ -6,15 +6,20 @@ import {
   StyleSheet,
   StatusBar,
   ScrollView,
+  ActivityIndicator,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Feather from '@react-native-vector-icons/feather';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../../../navigation/types';
+import { AppDialog } from '../../../components';
+import { giveConsentThunk } from '../../../redux/features/consents/consentsSlice';
+import { useOptionalRedux } from '../menuScreens/profileHelpers';
 
 export type SensitiveDataConsentScreenProps = Partial<
   NativeStackScreenProps<RootStackParamList, 'SensitiveDataConsent'>
 > & {
+  memberId?: string;
   memberName?: string;
   onClose?: () => void;
   onAgree?: () => void;
@@ -25,6 +30,7 @@ export type SensitiveDataConsentScreenProps = Partial<
 export const SensitiveDataConsentScreen: React.FC<SensitiveDataConsentScreenProps> = ({
   navigation,
   route,
+  memberId,
   memberName = 'Aarav',
   onClose,
   onAgree,
@@ -32,8 +38,12 @@ export const SensitiveDataConsentScreen: React.FC<SensitiveDataConsentScreenProp
   onNotNow,
 }) => {
   const insets = useSafeAreaInsets();
+  const { dispatch } = useOptionalRedux();
   const [agreed, setAgreed] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
+  const resolvedMemberId = memberId || route?.params?.memberId;
   const displayName = route?.params?.memberName || memberName;
 
   const handleClose = () => {
@@ -46,11 +56,38 @@ export const SensitiveDataConsentScreen: React.FC<SensitiveDataConsentScreenProp
     }
   };
 
-  const handleAgree = () => {
+  const handleAgree = async () => {
+    if (submitting) return;
+    if (dispatch && resolvedMemberId) {
+      setSubmitting(true);
+      setErrorMessage(null);
+      try {
+        await dispatch(
+          giveConsentThunk({
+            kind: 'HEALTH_AND_ID',
+            memberId: resolvedMemberId,
+          })
+        ).unwrap();
+      } catch (err: any) {
+        setSubmitting(false);
+        setErrorMessage(
+          typeof err === 'string'
+            ? err
+            : 'Unable to record consent right now. Please try again.'
+        );
+        return;
+      } finally {
+        setSubmitting(false);
+      }
+    }
+
     if (onAgree) {
       onAgree();
     } else if (navigation && typeof navigation.navigate === 'function') {
-      navigation.navigate('MemberHealthProfile', { memberName: displayName });
+      navigation.navigate('MemberHealthProfile', {
+        memberId: resolvedMemberId,
+        memberName: displayName,
+      });
     }
   };
 
@@ -177,19 +214,27 @@ export const SensitiveDataConsentScreen: React.FC<SensitiveDataConsentScreenProp
         ]}
       >
         <TouchableOpacity
-          style={[styles.agreeButton, !agreed && styles.agreeButtonDisabled]}
-          disabled={!agreed}
+          style={[
+            styles.agreeButton,
+            (!agreed || submitting) && styles.agreeButtonDisabled,
+          ]}
+          disabled={!agreed || submitting}
           onPress={handleAgree}
           activeOpacity={0.85}
           accessibilityRole="button"
           accessibilityLabel="Agree and continue"
         >
-          <Text style={styles.agreeButtonText}>Agree and continue</Text>
+          {submitting ? (
+            <ActivityIndicator size="small" color="#FFFFFF" />
+          ) : (
+            <Text style={styles.agreeButtonText}>Agree and continue</Text>
+          )}
         </TouchableOpacity>
 
         <TouchableOpacity
           style={styles.notNowButton}
           onPress={handleNotNow}
+          disabled={submitting}
           activeOpacity={0.7}
           accessibilityRole="button"
           accessibilityLabel="Not now"
@@ -197,6 +242,17 @@ export const SensitiveDataConsentScreen: React.FC<SensitiveDataConsentScreenProp
           <Text style={styles.notNowButtonText}>Not now</Text>
         </TouchableOpacity>
       </View>
+
+      <AppDialog
+        asModal={false}
+        visible={Boolean(errorMessage)}
+        type="warning"
+        title="Could not save consent"
+        description={errorMessage || ''}
+        primaryButtonText="OK"
+        onPrimaryPress={() => setErrorMessage(null)}
+        onClose={() => setErrorMessage(null)}
+      />
     </View>
   );
 };

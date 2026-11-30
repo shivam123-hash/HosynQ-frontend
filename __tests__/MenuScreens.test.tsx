@@ -1,6 +1,6 @@
 import React from 'react';
 import ReactTestRenderer from 'react-test-renderer';
-import { Text } from 'react-native';
+import { Text, TouchableOpacity, TextInput, NativeModules, Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import {
   SideMenuModal,
@@ -37,6 +37,7 @@ import {
   ConfirmDeletionScreen,
   AccountDeletedScreen,
   HelpSupportScreen,
+  HELP_FAQ_ARTICLES,
   ContactSupportScreen,
   PoliciesScreen,
   AboutUsScreen,
@@ -158,13 +159,25 @@ describe('Menu & Settings Screens (MNU-01 to MNU-12)', () => {
     expect(texts).toContain('10:00 PM to 7:00 AM');
   });
 
-  it('renders PrivacyConsentScreen (MNU-04) with ledger, notice, requests, and phone permissions', () => {
+  it('renders PrivacyConsentScreen (MNU-04) with ledger, notice, requests, and phone permissions', async () => {
     const onConsentLedger = jest.fn();
     const onPrivacyNotice = jest.fn();
     const onDataRequests = jest.fn();
+    const prevOS = Platform.OS;
+    Platform.OS = 'ios';
+    NativeModules.HosynQPermissions = {
+      getPermissionsStatus: jest.fn().mockResolvedValue({
+        location: 'always',
+        camera: 'allowed',
+        photos: 'limited',
+        notifications: 'denied',
+        microphone: 'not_asked',
+      }),
+      requestPermission: jest.fn().mockResolvedValue('allowed'),
+    };
 
     let renderer: ReactTestRenderer.ReactTestRenderer;
-    ReactTestRenderer.act(() => {
+    await ReactTestRenderer.act(async () => {
       renderer = renderWithSafeArea(
         <PrivacyConsentScreen
           onConsentLedger={onConsentLedger}
@@ -172,6 +185,7 @@ describe('Menu & Settings Screens (MNU-01 to MNU-12)', () => {
           onDataRequests={onDataRequests}
         />
       );
+      await Promise.resolve();
     });
 
     const texts = getAllTexts(renderer!);
@@ -179,10 +193,21 @@ describe('Menu & Settings Screens (MNU-01 to MNU-12)', () => {
     expect(texts).toContain('Consent ledger');
     expect(texts).toContain('Privacy notice');
     expect(texts).toContain('Data requests');
-    expect(texts).toContain('Who can see what');
+    expect(texts).not.toContain('Who can see what');
     expect(texts).toContain('PERMISSIONS ON THIS PHONE');
+    expect(texts).toContain('Location');
+    expect(texts).toContain('Camera');
+    expect(texts).toContain('Photos');
+    expect(texts).toContain('Notifications');
+    expect(texts).toContain('Microphone');
     expect(texts).toContain('Always');
     expect(texts).toContain('Allowed');
+    expect(texts).toContain('Selected photos');
+    expect(texts).toContain('Denied');
+    expect(texts).toContain('Not asked');
+
+    Platform.OS = prevOS;
+    delete NativeModules.HosynQPermissions;
   });
 
   it('renders ConsentLedgerScreen (MNU-05) with consents and filters', () => {
@@ -531,8 +556,7 @@ describe('Menu & Settings Screens (MNU-01 to MNU-12)', () => {
     expect(texts).toContain('+91 98••• ••123');
     expect(texts).toContain('Email');
     expect(texts).toContain('priya.sharma@example.com');
-    expect(texts).toContain('App language');
-    expect(texts).toContain('English');
+    expect(texts).not.toContain('App language');
     expect(texts).toContain('Family');
     expect(texts).toContain('The Sharma Family · Owner');
     expect(texts).toContain('Log out');
@@ -615,7 +639,7 @@ describe('Menu & Settings Screens (MNU-01 to MNU-12)', () => {
     expect(texts).toContain('Back to welcome');
   });
 
-  it('renders MNU-34 HelpSupportScreen with popular topics and categories', () => {
+  it('renders MNU-34 HelpSupportScreen with popular topics and contact support', () => {
     const onContactMock = jest.fn();
     let renderer: ReactTestRenderer.ReactTestRenderer;
     ReactTestRenderer.act(() => {
@@ -628,13 +652,68 @@ describe('Menu & Settings Screens (MNU-01 to MNU-12)', () => {
     expect(texts).toContain('POPULAR');
     expect(texts).toContain('How do I invite my family?');
     expect(texts).toContain('How does the AI brief work?');
-    expect(texts).toContain('BROWSE');
-    expect(texts).toContain('Tasks and lists');
-    expect(texts).toContain('Calendar');
-    expect(texts).toContain('Compass and location');
-    expect(texts).toContain('Subscription and billing');
+    expect(texts).not.toContain('BROWSE');
+    expect(texts).not.toContain('Tasks and lists');
     expect(texts).toContain('Contact support');
     expect(texts).toContain('We usually reply within 24 hours');
+  });
+
+  it('expands each popular FAQ inline in HelpSupportScreen and toggles smoothly', () => {
+    const onContactMock = jest.fn();
+    const onSelectFaqMock = jest.fn();
+    let renderer: ReactTestRenderer.ReactTestRenderer;
+    ReactTestRenderer.act(() => {
+      renderer = renderWithSafeArea(
+        <HelpSupportScreen
+          onContactSupport={onContactMock}
+          onSelectFaq={onSelectFaqMock}
+        />
+      );
+    });
+
+    for (const faq of HELP_FAQ_ARTICLES) {
+      const faqBtn = renderer!.root
+        .findAllByType(TouchableOpacity)
+        .find((b) => b.props.accessibilityLabel === faq.question);
+      expect(faqBtn).toBeTruthy();
+      expect(faqBtn?.props.accessibilityState?.expanded).toBe(false);
+
+      ReactTestRenderer.act(() => {
+        faqBtn!.props.onPress();
+      });
+
+      const texts = getAllTexts(renderer!);
+      expect(onSelectFaqMock).toHaveBeenCalledWith(faq.question);
+      expect(texts).not.toContain('Help article');
+      expect(texts).toContain(faq.summary);
+      for (const step of faq.steps) {
+        expect(texts).toContain(step);
+      }
+      expect(texts).toContain(faq.tip);
+
+      // Tap again to collapse inline
+      const expandedBtn = renderer!.root
+        .findAllByType(TouchableOpacity)
+        .find((b) => b.props.accessibilityLabel === faq.question);
+      expect(expandedBtn?.props.accessibilityState?.expanded).toBe(true);
+
+      ReactTestRenderer.act(() => {
+        expandedBtn?.props.onPress();
+      });
+
+      const collapsedTexts = getAllTexts(renderer!);
+      expect(collapsedTexts).not.toContain(faq.summary);
+    }
+
+    // Verify search filters topics
+    const searchInput = renderer!.root.findByType(TextInput);
+    ReactTestRenderer.act(() => {
+      searchInput.props.onChangeText('Premium');
+    });
+    const filteredTexts = getAllTexts(renderer!);
+    expect(filteredTexts).toContain('MATCHING TOPICS');
+    expect(filteredTexts).toContain('How do I cancel Premium?');
+    expect(filteredTexts).not.toContain('How do I invite my family?');
   });
 
   it('renders MNU-35 ContactSupportScreen with category chips and send button', () => {

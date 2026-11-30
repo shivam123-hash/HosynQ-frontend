@@ -193,6 +193,9 @@ export type RootStackParamList = {
   VaultScans: undefined;
   VaultItemDetail: { item?: any; itemId?: string } | undefined;
   MyProfile: undefined;
+  EditProfile:
+    | { focusField?: 'name' | 'dob' | 'relationship' }
+    | undefined;
   NotificationPreferences: undefined;
   PrivacyConsent: undefined;
   ConsentLedger: undefined;
@@ -219,8 +222,20 @@ export type RootStackParamList = {
   InvoiceDetail: { invoiceId?: string } | undefined;
   Account: undefined;
   DeleteAccount: undefined;
-  ConfirmDeletion: undefined;
-  AccountDeleted: undefined;
+  ConfirmDeletion:
+    | {
+        method?: 'PHONE' | 'EMAIL';
+        sentTo?: string;
+        expiresInMinutes?: number;
+        devCode?: string;
+      }
+    | undefined;
+  AccountDeleted:
+    | {
+        deletionScheduledFor?: string;
+        gracePeriodDays?: number;
+      }
+    | undefined;
   HelpSupport: undefined;
   ContactSupport: undefined;
   Policies: undefined;

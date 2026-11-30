@@ -1,26 +1,34 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   TouchableOpacity,
   ScrollView,
+  RefreshControl,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Feather from '@react-native-vector-icons/feather';
+import { AppDialog } from '../../../components';
+import { AccountSkeleton } from '../../../components/SkeletonLoader';
+import { AuthMeUser } from '../../../services/authServices';
+import { getProfile } from '../../../redux/features/mobileFlow/authSlice';
+import {
+  mapFamilyAccountRole,
+  maskPhoneNumber,
+  useOptionalRedux,
+} from './profileHelpers';
 import { LogoutConfirmationModal } from './LogoutConfirmationModal';
 
 export interface AccountScreenProps {
   onBack?: () => void;
   onEditMobile?: () => void;
   onEditEmail?: () => void;
-  onSelectLanguage?: () => void;
   onSelectFamily?: () => void;
-  onLogout?: () => void;
+  onLogout?: () => Promise<void> | void;
   onDeleteAccount?: () => void;
   mobileNumber?: string;
   email?: string;
-  language?: string;
   familyName?: string;
   familyRole?: string;
   accountId?: string;
@@ -30,19 +38,128 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
   onBack,
   onEditMobile,
   onEditEmail,
-  onSelectLanguage,
   onSelectFamily,
   onLogout,
   onDeleteAccount,
-  mobileNumber = '+91 98••• ••123',
-  email = 'priya.sharma@example.com',
-  language = 'English',
-  familyName = 'The Sharma Family',
-  familyRole = 'Owner',
-  accountId = 'HSQ-U-30981',
+  mobileNumber: mobileNumberProp,
+  email: emailProp,
+  familyName: familyNameProp,
+  familyRole: familyRoleProp,
+  accountId: accountIdProp,
 }) => {
   const insets = useSafeAreaInsets();
+  const { state: reduxState, dispatch, hasStore } = useOptionalRedux();
+
+  const authUser = (reduxState?.auth?.user as AuthMeUser | null) ?? null;
+  const profileLoading = reduxState?.auth?.profileLoading ?? false;
+
+  const [refreshing, setRefreshing] = useState(false);
   const [showLogoutModal, setShowLogoutModal] = useState(false);
+  const [infoDialog, setInfoDialog] = useState<{
+    visible: boolean;
+    title: string;
+    description: string;
+  }>({
+    visible: false,
+    title: '',
+    description: '',
+  });
+
+  useEffect(() => {
+    if (dispatch) {
+      dispatch(getProfile());
+    }
+  }, [dispatch]);
+
+  const handleRefresh = useCallback(async () => {
+    if (!dispatch) return;
+    setRefreshing(true);
+    try {
+      await dispatch(getProfile());
+    } finally {
+      setRefreshing(false);
+    }
+  }, [dispatch]);
+
+  const useStandaloneFallback = !hasStore;
+
+  const hideSensitiveNumbers = authUser?.hideSensitiveNumbers ?? true;
+  const mobileNumber =
+    mobileNumberProp ??
+    (authUser?.phoneNumber
+      ? maskPhoneNumber(authUser.phoneNumber, hideSensitiveNumbers)
+      : useStandaloneFallback
+      ? '+91 98••• ••123'
+      : 'Not added');
+
+  const email =
+    emailProp ??
+    (authUser?.email
+      ? authUser.email
+      : useStandaloneFallback
+      ? 'priya.sharma@example.com'
+      : 'Not added');
+
+  const resolvedFamilyName =
+    familyNameProp ??
+    authUser?.family?.name ??
+    (useStandaloneFallback ? 'The Sharma Family' : '');
+  const resolvedFamilyRole =
+    familyRoleProp ??
+    (authUser?.family?.myRole
+      ? mapFamilyAccountRole(authUser.family.myRole)
+      : useStandaloneFallback
+      ? 'Owner'
+      : '');
+
+  const familyDisplay =
+    resolvedFamilyName && resolvedFamilyRole
+      ? `${resolvedFamilyName} · ${resolvedFamilyRole}`
+      : resolvedFamilyName || resolvedFamilyRole || 'No family yet';
+
+  const accountId =
+    accountIdProp ??
+    authUser?.accountCode ??
+    (authUser?.id
+      ? `HSQ-U-${String(authUser.id).slice(0, 8).toUpperCase()}`
+      : useStandaloneFallback
+      ? 'HSQ-U-30981'
+      : '—');
+
+  const handleMobilePress = () => {
+    if (onEditMobile) {
+      onEditMobile();
+      return;
+    }
+    setInfoDialog({
+      visible: true,
+      title: 'Mobile number',
+      description: authUser?.phoneNumber
+        ? authUser.phoneVerifiedAt
+          ? 'Your mobile number is verified and linked to OTP sign-in.'
+          : 'Your mobile number is on file for this account.'
+        : 'No mobile number is currently linked to this account.',
+    });
+  };
+
+  const handleEmailPress = () => {
+    if (onEditEmail) {
+      onEditEmail();
+      return;
+    }
+    setInfoDialog({
+      visible: true,
+      title: 'Email address',
+      description: authUser?.email
+        ? authUser.emailVerifiedAt
+          ? 'Your email address is verified for account recovery and exports.'
+          : 'Your email address is attached to this account.'
+        : 'No email address is currently linked to this account.',
+    });
+  };
+
+  const showInitialSkeleton =
+    hasStore && profileLoading && !authUser && !mobileNumberProp;
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
@@ -71,145 +188,147 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
             { paddingBottom: insets.bottom + 32 },
           ]}
           showsVerticalScrollIndicator={false}
+          refreshControl={
+            dispatch ? (
+              <RefreshControl
+                refreshing={refreshing}
+                onRefresh={handleRefresh}
+                tintColor="#F0913A"
+                colors={['#F0913A']}
+              />
+            ) : undefined
+          }
         >
-          {/* Info Card */}
-          <View style={styles.card}>
-            <TouchableOpacity
-              style={styles.infoRow}
-              onPress={onEditMobile}
-              activeOpacity={0.7}
-              accessibilityRole="button"
-              accessibilityLabel={`Mobile number ${mobileNumber}`}
-            >
-              <View style={styles.infoLeft}>
-                <Feather
-                  name="phone"
-                  size={18}
-                  color="#8A97AB"
-                  style={styles.rowIcon}
-                />
-                <View style={styles.textColumn}>
-                  <Text style={styles.rowLabel}>Mobile number</Text>
-                  <Text style={styles.rowValue}>{mobileNumber}</Text>
-                </View>
+          {showInitialSkeleton ? (
+            <AccountSkeleton />
+          ) : (
+            <>
+              {/* Info Card */}
+              <View style={styles.card}>
+                <TouchableOpacity
+                  style={styles.infoRow}
+                  onPress={handleMobilePress}
+                  activeOpacity={0.7}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Mobile number ${mobileNumber}`}
+                >
+                  <View style={styles.infoLeft}>
+                    <Feather
+                      name="phone"
+                      size={18}
+                      color="#8A97AB"
+                      style={styles.rowIcon}
+                    />
+                    <View style={styles.textColumn}>
+                      <Text style={styles.rowLabel}>Mobile number</Text>
+                      <Text style={styles.rowValue}>{mobileNumber}</Text>
+                    </View>
+                  </View>
+                  <Feather name="chevron-right" size={18} color="#5A6880" />
+                </TouchableOpacity>
+
+                <View style={styles.divider} />
+
+                <TouchableOpacity
+                  style={styles.infoRow}
+                  onPress={handleEmailPress}
+                  activeOpacity={0.7}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Email ${email}`}
+                >
+                  <View style={styles.infoLeft}>
+                    <Feather
+                      name="mail"
+                      size={18}
+                      color="#8A97AB"
+                      style={styles.rowIcon}
+                    />
+                    <View style={styles.textColumn}>
+                      <Text style={styles.rowLabel}>Email</Text>
+                      <Text style={styles.rowValue}>{email}</Text>
+                    </View>
+                  </View>
+                  <Feather name="chevron-right" size={18} color="#5A6880" />
+                </TouchableOpacity>
+
+                <View style={styles.divider} />
+
+                <TouchableOpacity
+                  style={styles.infoRow}
+                  onPress={() => {
+                    if (onSelectFamily) {
+                      onSelectFamily();
+                    } else {
+                      setInfoDialog({
+                        visible: true,
+                        title: 'Family membership',
+                        description: authUser?.family
+                          ? `You belong to ${resolvedFamilyName} (${resolvedFamilyRole}).`
+                          : 'You are not in a family group yet.',
+                      });
+                    }
+                  }}
+                  activeOpacity={0.7}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Family ${familyDisplay}`}
+                >
+                  <View style={styles.infoLeft}>
+                    <Feather
+                      name="users"
+                      size={18}
+                      color="#8A97AB"
+                      style={styles.rowIcon}
+                    />
+                    <View style={styles.textColumn}>
+                      <Text style={styles.rowLabel}>Family</Text>
+                      <Text style={styles.rowValue}>{familyDisplay}</Text>
+                    </View>
+                  </View>
+                  <Feather name="chevron-right" size={18} color="#5A6880" />
+                </TouchableOpacity>
               </View>
-              <Feather name="chevron-right" size={18} color="#5A6880" />
-            </TouchableOpacity>
 
-            <View style={styles.divider} />
+              {/* Actions Card */}
+              <View style={[styles.card, styles.actionsCard]}>
+                <TouchableOpacity
+                  style={styles.actionRow}
+                  onPress={() => setShowLogoutModal(true)}
+                  activeOpacity={0.7}
+                  accessibilityRole="button"
+                  accessibilityLabel="Log out"
+                >
+                  <View style={styles.actionLeft}>
+                    <View style={[styles.iconBox, styles.logoutIconBox]}>
+                      <Feather name="log-out" size={18} color="#F0913A" />
+                    </View>
+                    <Text style={styles.actionTitle}>Log out</Text>
+                  </View>
+                  <Feather name="chevron-right" size={18} color="#5A6880" />
+                </TouchableOpacity>
 
-            <TouchableOpacity
-              style={styles.infoRow}
-              onPress={onEditEmail}
-              activeOpacity={0.7}
-              accessibilityRole="button"
-              accessibilityLabel={`Email ${email}`}
-            >
-              <View style={styles.infoLeft}>
-                <Feather
-                  name="mail"
-                  size={18}
-                  color="#8A97AB"
-                  style={styles.rowIcon}
-                />
-                <View style={styles.textColumn}>
-                  <Text style={styles.rowLabel}>Email</Text>
-                  <Text style={styles.rowValue}>{email}</Text>
-                </View>
+                <View style={styles.divider} />
+
+                <TouchableOpacity
+                  style={styles.actionRow}
+                  onPress={onDeleteAccount}
+                  activeOpacity={0.7}
+                  accessibilityRole="button"
+                  accessibilityLabel="Delete account"
+                >
+                  <View style={styles.actionLeft}>
+                    <View style={[styles.iconBox, styles.deleteIconBox]}>
+                      <Feather name="trash-2" size={18} color="#F06A6A" />
+                    </View>
+                    <Text style={styles.deleteTitle}>Delete account</Text>
+                  </View>
+                  <Feather name="chevron-right" size={18} color="#5A6880" />
+                </TouchableOpacity>
               </View>
-              <Feather name="chevron-right" size={18} color="#5A6880" />
-            </TouchableOpacity>
 
-            <View style={styles.divider} />
-
-            <TouchableOpacity
-              style={styles.infoRow}
-              onPress={onSelectLanguage}
-              activeOpacity={0.7}
-              accessibilityRole="button"
-              accessibilityLabel={`App language ${language}`}
-            >
-              <View style={styles.infoLeft}>
-                <Feather
-                  name="globe"
-                  size={18}
-                  color="#8A97AB"
-                  style={styles.rowIcon}
-                />
-                <View style={styles.textColumn}>
-                  <Text style={styles.rowLabel}>App language</Text>
-                  <Text style={styles.rowValue}>{language}</Text>
-                </View>
-              </View>
-              <Feather name="chevron-right" size={18} color="#5A6880" />
-            </TouchableOpacity>
-
-            <View style={styles.divider} />
-
-            <TouchableOpacity
-              style={styles.infoRow}
-              onPress={onSelectFamily}
-              activeOpacity={0.7}
-              accessibilityRole="button"
-              accessibilityLabel={`Family ${familyName} · ${familyRole}`}
-            >
-              <View style={styles.infoLeft}>
-                <Feather
-                  name="users"
-                  size={18}
-                  color="#8A97AB"
-                  style={styles.rowIcon}
-                />
-                <View style={styles.textColumn}>
-                  <Text style={styles.rowLabel}>Family</Text>
-                  <Text style={styles.rowValue}>
-                    {familyName} · {familyRole}
-                  </Text>
-                </View>
-              </View>
-              <Feather name="chevron-right" size={18} color="#5A6880" />
-            </TouchableOpacity>
-          </View>
-
-          {/* Actions Card */}
-          <View style={[styles.card, styles.actionsCard]}>
-            <TouchableOpacity
-              style={styles.actionRow}
-              onPress={() => setShowLogoutModal(true)}
-              activeOpacity={0.7}
-              accessibilityRole="button"
-              accessibilityLabel="Log out"
-            >
-              <View style={styles.actionLeft}>
-                <View style={[styles.iconBox, styles.logoutIconBox]}>
-                  <Feather name="log-out" size={18} color="#F0913A" />
-                </View>
-                <Text style={styles.actionTitle}>Log out</Text>
-              </View>
-              <Feather name="chevron-right" size={18} color="#5A6880" />
-            </TouchableOpacity>
-
-            <View style={styles.divider} />
-
-            <TouchableOpacity
-              style={styles.actionRow}
-              onPress={onDeleteAccount}
-              activeOpacity={0.7}
-              accessibilityRole="button"
-              accessibilityLabel="Delete account"
-            >
-              <View style={styles.actionLeft}>
-                <View style={[styles.iconBox, styles.deleteIconBox]}>
-                  <Feather name="trash-2" size={18} color="#F06A6A" />
-                </View>
-                <Text style={styles.deleteTitle}>Delete account</Text>
-              </View>
-              <Feather name="chevron-right" size={18} color="#5A6880" />
-            </TouchableOpacity>
-          </View>
-
-          {/* Account ID Footer */}
-          <Text style={styles.footerText}>Account ID {accountId}</Text>
+              {/* Account ID Footer */}
+              <Text style={styles.footerText}>Account ID {accountId}</Text>
+            </>
+          )}
         </ScrollView>
       </View>
 
@@ -221,6 +340,21 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
           setShowLogoutModal(false);
           onLogout?.();
         }}
+      />
+
+      <AppDialog
+        asModal={false}
+        visible={infoDialog.visible}
+        type="info"
+        title={infoDialog.title}
+        description={infoDialog.description}
+        primaryButtonText="OK"
+        onPrimaryPress={() =>
+          setInfoDialog((prev) => ({ ...prev, visible: false }))
+        }
+        onClose={() =>
+          setInfoDialog((prev) => ({ ...prev, visible: false }))
+        }
       />
     </View>
   );

@@ -1,7 +1,10 @@
 import { createAsyncThunk, createSlice, PayloadAction } from '@reduxjs/toolkit';
 import authServices, {
+  AccountDeletionMethod,
+  ConfirmAccountDeletionResponse,
   SendOtpPayload,
   SendOtpResponse,
+  StartAccountDeletionResponse,
   VerifyOtpPayload,
   VerifyOtpResponse,
   GoogleLoginPayload,
@@ -9,6 +12,19 @@ import authServices, {
   SocialLoginResponse,
 } from '../../../services/authServices';
 import { getUserData, clearUserData } from '../../../units/AsyncStorageManager';
+
+export interface AccountDeletionErrorPayload {
+  status?: number;
+  code?: string;
+  message: string;
+}
+
+export interface DeletionChallenge {
+  method: AccountDeletionMethod;
+  sentTo: string;
+  expiresInMinutes: number;
+  devCode?: string;
+}
 
 export interface AuthState {
   isLoggedIn: boolean;
@@ -21,6 +37,13 @@ export interface AuthState {
   inFamily: boolean;
   nextStep: string | null;
   loading: boolean;
+  profileLoading: boolean;
+  profileError: string | null;
+  deletionChallenge: DeletionChallenge | null;
+  deletionStarting: boolean;
+  deletionConfirming: boolean;
+  deletionScheduledFor: string | null;
+  deletionError: AccountDeletionErrorPayload | null;
   error: string | null;
   resendCooldownSeconds: number;
 }
@@ -36,6 +59,13 @@ const initialState: AuthState = {
   inFamily: false,
   nextStep: null,
   loading: false,
+  profileLoading: false,
+  profileError: null,
+  deletionChallenge: null,
+  deletionStarting: false,
+  deletionConfirming: false,
+  deletionScheduledFor: null,
+  deletionError: null,
   error: null,
   resendCooldownSeconds: 60,
 };
@@ -199,12 +229,56 @@ export const logout = createAsyncThunk('auth/logout', async () => {
   return null;
 });
 
+export const startAccountDeletion = createAsyncThunk<
+  StartAccountDeletionResponse,
+  AccountDeletionMethod,
+  { rejectValue: AccountDeletionErrorPayload }
+>('auth/startAccountDeletion', async (method, { rejectWithValue }) => {
+  try {
+    return await authServices.startAccountDeletion(method);
+  } catch (error: any) {
+    const data = error?.response?.data;
+    const rawMsg = data?.message || error?.message || 'Unable to start account deletion.';
+    return rejectWithValue({
+      status: error?.response?.status,
+      code: data?.code,
+      message: Array.isArray(rawMsg) ? rawMsg.join(', ') : String(rawMsg),
+    });
+  }
+});
+
+export const confirmAccountDeletion = createAsyncThunk<
+  ConfirmAccountDeletionResponse,
+  string,
+  { rejectValue: AccountDeletionErrorPayload }
+>('auth/confirmAccountDeletion', async (code, { rejectWithValue }) => {
+  try {
+    const res = await authServices.confirmAccountDeletion(code);
+    await clearUserData();
+    return res;
+  } catch (error: any) {
+    const data = error?.response?.data;
+    const rawMsg = data?.message || error?.message || 'Invalid verification code.';
+    return rejectWithValue({
+      status: error?.response?.status,
+      code: data?.code,
+      message: Array.isArray(rawMsg) ? rawMsg.join(', ') : String(rawMsg),
+    });
+  }
+});
+
 const authSlice = createSlice({
   name: 'auth',
   initialState,
   reducers: {
     clearAuthError: (state) => {
       state.error = null;
+    },
+    clearDeletionState: (state) => {
+      state.deletionChallenge = null;
+      state.deletionStarting = false;
+      state.deletionConfirming = false;
+      state.deletionError = null;
     },
     setActivePhoneNumber: (state, action: PayloadAction<string>) => {
       state.activePhoneNumber = action.payload;
@@ -306,9 +380,21 @@ const authSlice = createSlice({
       state.user = action.payload.user || null;
     });
 
-    builder.addCase(getProfile.fulfilled, (state, action) => {
-      state.user = action.payload;
-    });
+    builder
+      .addCase(getProfile.pending, (state) => {
+        state.profileLoading = true;
+        state.profileError = null;
+      })
+      .addCase(getProfile.fulfilled, (state, action) => {
+        state.profileLoading = false;
+        state.profileError = null;
+        state.user = action.payload;
+        state.inFamily = !!action.payload?.family;
+      })
+      .addCase(getProfile.rejected, (state, action) => {
+        state.profileLoading = false;
+        state.profileError = action.payload || 'Failed to fetch profile';
+      });
 
     builder.addCase(logout.fulfilled, (state) => {
       state.isLoggedIn = false;
@@ -318,13 +404,91 @@ const authSlice = createSlice({
       state.verificationId = null;
       state.activePhoneNumber = null;
       state.devPlaintextOtp = null;
+      state.deletionChallenge = null;
+      state.deletionError = null;
       state.error = null;
     });
+
+    builder
+      .addCase(startAccountDeletion.pending, (state) => {
+        state.deletionStarting = true;
+        state.deletionError = null;
+      })
+      .addCase(startAccountDeletion.fulfilled, (state, action) => {
+        state.deletionStarting = false;
+        state.deletionError = null;
+        state.deletionChallenge = {
+          method: action.payload.method,
+          sentTo: action.payload.sentTo,
+          expiresInMinutes: action.payload.expiresInMinutes ?? 10,
+          devCode: action.payload.code,
+        };
+      })
+      .addCase(startAccountDeletion.rejected, (state, action) => {
+        state.deletionStarting = false;
+        state.deletionError = action.payload || {
+          message: 'Unable to start account deletion.',
+        };
+      });
+
+    builder
+      .addCase(confirmAccountDeletion.pending, (state) => {
+        state.deletionConfirming = true;
+        state.deletionError = null;
+      })
+      .addCase(confirmAccountDeletion.fulfilled, (state, action) => {
+        state.deletionConfirming = false;
+        state.deletionError = null;
+        state.deletionChallenge = null;
+        state.deletionScheduledFor = action.payload.deletionScheduledFor || null;
+        state.isLoggedIn = false;
+        state.user = null;
+        state.accessToken = null;
+        state.refreshToken = null;
+        state.verificationId = null;
+        state.activePhoneNumber = null;
+        state.devPlaintextOtp = null;
+      })
+      .addCase(confirmAccountDeletion.rejected, (state, action) => {
+        state.deletionConfirming = false;
+        state.deletionError = action.payload || {
+          message: 'Invalid verification code.',
+        };
+      });
+
+    builder.addMatcher(
+      (action): action is PayloadAction<any> =>
+        action.type === 'baseProfile/updateBasicProfile/fulfilled' ||
+        action.type === 'baseProfile/uploadAvatar/fulfilled',
+      (state, action) => {
+        const updatedUser = action.payload?.user;
+        if (updatedUser) {
+          const prevLifeProfile = state.user?.lifeProfile;
+          const nextBirthDate =
+            updatedUser.birthDate !== undefined
+              ? updatedUser.birthDate
+              : prevLifeProfile?.birthDate;
+          state.user = {
+            ...(state.user || {}),
+            ...updatedUser,
+            family: updatedUser.family ?? state.user?.family ?? null,
+            lifeProfile: prevLifeProfile
+              ? {
+                  ...prevLifeProfile,
+                  ...(updatedUser.lifeProfile || {}),
+                  birthDate: nextBirthDate,
+                }
+              : updatedUser.lifeProfile ?? null,
+          };
+        }
+      }
+    );
   },
 });
 
 export const {
   clearAuthError,
+  clearDeletionState,
   setActivePhoneNumber,
   setVerificationId,
   setTokens,

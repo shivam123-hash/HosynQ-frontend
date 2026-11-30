@@ -1,19 +1,31 @@
-import React from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   TouchableOpacity,
   ScrollView,
+  RefreshControl,
+  Image,
   StatusBar,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Feather from '@react-native-vector-icons/feather';
+import { MyProfileSkeleton } from '../../../components/SkeletonLoader';
+import { AuthMeUser } from '../../../services/authServices';
+import { getProfile } from '../../../redux/features/mobileFlow/authSlice';
+import {
+  formatProfileDob,
+  mapFamilyAccountRole,
+  maskPhoneNumber,
+  resolveAvatarBgColor,
+  useOptionalRedux,
+} from './profileHelpers';
 
 export interface MyProfileScreenProps {
   onBack?: () => void;
   onEdit?: () => void;
-  onOpenLifeProfile?: () => void;
+  onOpenLifeProfile?: (memberId?: string) => void;
   onEditField?: (field: string) => void;
   userName?: string;
   role?: string;
@@ -22,22 +34,107 @@ export interface MyProfileScreenProps {
   email?: string;
   dateOfBirth?: string;
   relationship?: string;
+  lifeProfileCompletion?: number;
 }
 
 export const MyProfileScreen: React.FC<MyProfileScreenProps> = ({
   onBack,
   onEdit,
   onOpenLifeProfile,
-  onEditField,
-  userName = 'Priya Sharma',
-  role = 'Owner',
-  familyName = 'The Sharma Family',
-  phoneNumber = '+91 98••• ••123 · Verified',
-  email = 'priya.sharma@example.com',
-  dateOfBirth = '8 Aug 1988',
-  relationship = 'Mother',
+  userName: userNameProp,
+  role: roleProp,
+  familyName: familyNameProp,
+  phoneNumber: phoneNumberProp,
+  email: emailProp,
+  dateOfBirth: dateOfBirthProp,
+  relationship: relationshipProp,
+  lifeProfileCompletion: completionProp,
 }) => {
   const insets = useSafeAreaInsets();
+  const { state: reduxState, dispatch, hasStore } = useOptionalRedux();
+
+  const authUser = (reduxState?.auth?.user as AuthMeUser | null) ?? null;
+  const profileLoading = reduxState?.auth?.profileLoading ?? false;
+
+  const [refreshing, setRefreshing] = useState(false);
+
+  useEffect(() => {
+    if (!dispatch) return;
+    dispatch(getProfile());
+  }, [dispatch]);
+
+  const handleRefresh = useCallback(async () => {
+    if (!dispatch) return;
+    setRefreshing(true);
+    try {
+      await dispatch(getProfile());
+    } finally {
+      setRefreshing(false);
+    }
+  }, [dispatch]);
+
+  // Fall back to sample props ONLY when rendered outside Redux without overrides (unit tests)
+  const useStandaloneFallback = !hasStore;
+
+  const userName =
+    userNameProp ??
+    authUser?.fullName ??
+    (useStandaloneFallback ? 'Priya Sharma' : 'Your profile');
+
+  const role =
+    roleProp ??
+    (authUser?.family
+      ? mapFamilyAccountRole(authUser.family.myRole)
+      : useStandaloneFallback
+      ? 'Owner'
+      : '');
+
+  const familyName =
+    familyNameProp ??
+    authUser?.family?.name ??
+    (useStandaloneFallback ? 'The Sharma Family' : '');
+
+  const subtitleText =
+    role && familyName
+      ? `${role} · ${familyName}`
+      : familyName || role || 'Personal account';
+
+  const hideSensitiveNumbers = authUser?.hideSensitiveNumbers ?? true;
+  const computedPhone = authUser?.phoneNumber
+    ? `${maskPhoneNumber(authUser.phoneNumber, hideSensitiveNumbers)}${
+        authUser.phoneVerifiedAt ? ' · Verified' : ''
+      }`
+    : useStandaloneFallback
+    ? '+91 98••• ••123 · Verified'
+    : 'Not added';
+  const phoneNumber = phoneNumberProp ?? computedPhone;
+
+  const computedEmail = authUser?.email
+    ? `${authUser.email}${authUser.emailVerifiedAt ? ' · Verified' : ''}`
+    : useStandaloneFallback
+    ? 'priya.sharma@example.com'
+    : 'Not added';
+  const email = emailProp ?? computedEmail;
+
+  const computedDob =
+    formatProfileDob(authUser?.birthDate || authUser?.lifeProfile?.birthDate) ||
+    (useStandaloneFallback ? '8 Aug 1988' : 'Add date of birth');
+  const dateOfBirth = dateOfBirthProp ?? computedDob;
+
+  const relationship =
+    relationshipProp ??
+    authUser?.familyRole ??
+    (useStandaloneFallback ? 'Mother' : 'Not set');
+
+  const completionPct =
+    completionProp ??
+    authUser?.lifeProfile?.completionPercentage ??
+    (useStandaloneFallback ? 70 : 0);
+
+  const avatarBg = resolveAvatarBgColor(authUser?.avatarColor);
+  const avatarInitial = (userName || 'U').trim().charAt(0).toUpperCase() || 'U';
+
+  const showInitialSkeleton = hasStore && profileLoading && !authUser && !userNameProp;
 
   return (
     <View style={[styles.container, { paddingTop: Math.max(insets.top, 20) + 8 }]}>
@@ -75,91 +172,90 @@ export const MyProfileScreen: React.FC<MyProfileScreenProps> = ({
           { paddingBottom: Math.max(insets.bottom, 16) + 32 },
         ]}
         showsVerticalScrollIndicator={false}
+        refreshControl={
+          dispatch ? (
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={handleRefresh}
+              tintColor="#F0923A"
+              colors={['#F0923A']}
+            />
+          ) : undefined
+        }
       >
-        {/* Avatar Section */}
-        <View style={styles.avatarSection}>
-          <View style={styles.avatarWrapper}>
-            <View style={styles.avatarCircle}>
-              <Text style={styles.avatarInitial}>{userName.charAt(0)}</Text>
+        {showInitialSkeleton ? (
+          <MyProfileSkeleton />
+        ) : (
+          <>
+            {/* Avatar Section (read-only; edit photo/avatar via Edit profile screen) */}
+            <View style={styles.avatarSection}>
+              <View style={styles.avatarWrapper}>
+                {authUser?.avatarUrl ? (
+                  <Image
+                    source={{ uri: authUser.avatarUrl }}
+                    style={styles.avatarImage}
+                  />
+                ) : (
+                  <View style={[styles.avatarCircle, { backgroundColor: avatarBg }]}>
+                    <Text style={styles.avatarInitial}>{avatarInitial}</Text>
+                  </View>
+                )}
+              </View>
+
+              <Text style={styles.profileName}>{userName}</Text>
+              <Text style={styles.profileSubtitle}>{subtitleText}</Text>
             </View>
+
+            {/* Profile Information Card (read-only; edit via top-right edit icon) */}
+            <View style={styles.card}>
+              <ProfileRow icon="user" label="Name" value={userName} />
+              <View style={styles.divider} />
+
+              <ProfileRow
+                icon="phone"
+                label="Mobile number"
+                value={phoneNumber}
+              />
+              <View style={styles.divider} />
+
+              <ProfileRow icon="mail" label="Email" value={email} />
+              <View style={styles.divider} />
+
+              <ProfileRow
+                icon="gift"
+                label="Date of birth"
+                value={dateOfBirth}
+              />
+              <View style={styles.divider} />
+
+              <ProfileRow
+                icon="users"
+                label="In the family"
+                value={relationship}
+              />
+            </View>
+
+            {/* My Life Profile Entry Card */}
             <TouchableOpacity
-              style={styles.cameraBadge}
-              onPress={onEdit}
-              activeOpacity={0.8}
+              style={styles.lifeProfileCard}
+              onPress={() => onOpenLifeProfile?.(authUser?.lifeProfile?.memberId)}
+              activeOpacity={0.7}
               accessibilityRole="button"
-              accessibilityLabel="Change photo"
+              accessibilityLabel="Open My Life Profile"
             >
-              <Feather name="camera" size={14} color="#FFFFFF" />
+              <View style={styles.lifeProfileIconBox}>
+                <Feather name="credit-card" size={20} color="#5B9BF1" />
+              </View>
+              <View style={styles.lifeProfileInfo}>
+                <Text style={styles.lifeProfileTitle}>My Life Profile</Text>
+                <Text style={styles.lifeProfileSubtitle}>
+                  Health, documents and more · {completionPct}% complete
+                </Text>
+              </View>
+              <Feather name="chevron-right" size={20} color="#5D6C83" />
             </TouchableOpacity>
-          </View>
-
-          <Text style={styles.profileName}>{userName}</Text>
-          <Text style={styles.profileSubtitle}>
-            {role} · {familyName}
-          </Text>
-        </View>
-
-        {/* Profile Information Card */}
-        <View style={styles.card}>
-          <ProfileRow
-            icon="user"
-            label="Name"
-            value={userName}
-            onPress={() => onEditField?.('name')}
-          />
-          <View style={styles.divider} />
-
-          <ProfileRow
-            icon="phone"
-            label="Mobile number"
-            value={phoneNumber}
-            onPress={() => onEditField?.('phone')}
-          />
-          <View style={styles.divider} />
-
-          <ProfileRow
-            icon="mail"
-            label="Email"
-            value={email}
-            onPress={() => onEditField?.('email')}
-          />
-          <View style={styles.divider} />
-
-          <ProfileRow
-            icon="gift"
-            label="Date of birth"
-            value={dateOfBirth}
-            onPress={() => onEditField?.('dob')}
-          />
-          <View style={styles.divider} />
-
-          <ProfileRow
-            icon="users"
-            label="In the family"
-            value={relationship}
-            onPress={() => onEditField?.('relationship')}
-          />
-        </View>
-
-        {/* My Life Profile Entry Card */}
-        <TouchableOpacity
-          style={styles.lifeProfileCard}
-          onPress={onOpenLifeProfile}
-          activeOpacity={0.7}
-          accessibilityRole="button"
-          accessibilityLabel="Open My Life Profile"
-        >
-          <View style={styles.lifeProfileIconBox}>
-            <Feather name="credit-card" size={20} color="#5B9BF1" />
-          </View>
-          <View style={styles.lifeProfileInfo}>
-            <Text style={styles.lifeProfileTitle}>My Life Profile</Text>
-            <Text style={styles.lifeProfileSubtitle}>
-              Health, documents and more · 70% complete
-            </Text>
-          </View>
-          <Feather name="chevron-right" size={20} color="#5D6C83" />
-        </TouchableOpacity>
+          </>
+        )}
       </ScrollView>
     </View>
   );
@@ -169,15 +265,11 @@ interface ProfileRowProps {
   icon: string;
   label: string;
   value: string;
-  onPress?: () => void;
 }
 
-const ProfileRow: React.FC<ProfileRowProps> = ({ icon, label, value, onPress }) => (
-  <TouchableOpacity
+const ProfileRow: React.FC<ProfileRowProps> = ({ icon, label, value }) => (
+  <View
     style={styles.row}
-    onPress={onPress}
-    activeOpacity={0.7}
-    accessibilityRole="button"
     accessibilityLabel={`${label}: ${value}`}
   >
     <View style={styles.rowIconBox}>
@@ -187,8 +279,7 @@ const ProfileRow: React.FC<ProfileRowProps> = ({ icon, label, value, onPress }) 
       <Text style={styles.rowLabel}>{label}</Text>
       <Text style={styles.rowValue}>{value}</Text>
     </View>
-    <Feather name="chevron-right" size={18} color="#5D6C83" />
-  </TouchableOpacity>
+  </View>
 );
 
 const styles = StyleSheet.create({
@@ -242,23 +333,17 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  avatarImage: {
+    width: 84,
+    height: 84,
+    borderRadius: 42,
+    borderWidth: 1.5,
+    borderColor: '#294060',
+  },
   avatarInitial: {
     fontSize: 34,
     fontFamily: 'Roboto-Bold',
     color: '#FFFFFF',
-  },
-  cameraBadge: {
-    position: 'absolute',
-    bottom: -2,
-    right: -2,
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: '#F0923A',
-    borderWidth: 2,
-    borderColor: '#0B1A2F',
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   profileName: {
     fontSize: 20,
