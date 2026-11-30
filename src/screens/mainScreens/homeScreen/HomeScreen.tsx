@@ -28,6 +28,9 @@ import {
   createCalendarEvent,
   updateCalendarEvent,
 } from '../../../redux/features/calendar/calendarSlice';
+import { deleteReminderThunk } from '../../../redux/features/reminders/remindersSlice';
+import { fetchNeedsAttentionThunk } from '../../../redux/features/home/needsAttentionSlice';
+import { ReminderApi } from '../../../services/remindersServices';
 import {
   fetchHomePageThunk,
   fetchHomeSectionThunk,
@@ -84,6 +87,7 @@ import {
 import { RemindersScreen } from '../remindersScreen';
 import { formatReminderScheduleLabel } from '../addFlow/reminderApiHelpers';
 import {
+  INITIAL_ATTENTION_ITEMS,
   INITIAL_UPCOMING_EVENTS,
   INITIAL_PENDING_TASKS,
   INITIAL_RECENTLY_DONE,
@@ -272,11 +276,6 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
     homeSections.HEADER?.unreadNotifications ??
     (notificationsState?.unreadCount ?? 0);
 
-  const attentionItems: AttentionItem[] = useMemo(() => {
-    return (needsAttentionState?.items || [])
-      .slice(0, 5)
-      .map(mapHomeAttentionToHomeItem);
-  }, [needsAttentionState?.items]);
   const [attentionItems, setAttentionItems] = useState<AttentionItem[]>(
     isTestEnv ? INITIAL_ATTENTION_ITEMS : []
   );
@@ -355,7 +354,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
     }
   }, [dispatch, isTestEnv]);
 
-  // Sync Needs Attention from Home API
+  // Sync Needs Attention from Home API or needsAttentionSlice
   useEffect(() => {
     const needsAttentionData = homeSections.NEEDS_ATTENTION;
     if (needsAttentionData) {
@@ -382,8 +381,11 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
         category: (item.kind?.toLowerCase() || 'household') as any,
       }));
       setAttentionItems(mapped);
+    } else if (needsAttentionState?.items && needsAttentionState.items.length > 0) {
+      const mapped = needsAttentionState.items.slice(0, 5).map(mapHomeAttentionToHomeItem);
+      setAttentionItems(mapped);
     }
-  }, [homeSections.NEEDS_ATTENTION]);
+  }, [homeSections.NEEDS_ATTENTION, needsAttentionState?.items]);
 
   // Sync with Redux tasks when available (or Home API PENDING_TASKS)
   const apiTasks = tasksState?.tasks || [];
@@ -591,13 +593,11 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
     }
   }, [calendarFamilyMembers.length, dispatch, isTestEnv]);
 
-  // Slide down to refresh Home data including Reminders & Vault alerts
   // Pull to refresh with current coordinates and section refresh
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
     const todayStr = new Date().toISOString().slice(0, 10);
     try {
-      await Promise.all([
       const coords = await getCurrentCoordinates(3500);
       await Promise.allSettled([
         dispatch(
@@ -626,6 +626,13 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
             to: todayStr,
             today: todayStr,
             show: ['EVENTS'],
+          })
+        ),
+        dispatch(
+          fetchNeedsAttentionThunk({
+            section: 'ALL',
+            withinDays: 60,
+            limit: 30,
           })
         ),
       ]);

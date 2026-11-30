@@ -73,6 +73,8 @@ export interface ListNeedsAttentionResponse {
   counts: ListNeedsAttentionCounts;
   items: HomeAttentionItemApi[];
   pagination: ListNeedsAttentionPagination;
+}
+
 export type HomeSectionType =
   | 'HEADER'
   | 'WEATHER'
