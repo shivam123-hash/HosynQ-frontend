@@ -75,16 +75,70 @@ export interface SocialLoginResponse {
   user?: any;
 }
 
+export interface AuthMeFamily {
+  id?: string;
+  name?: string;
+  myRole?: string;
+  myMemberId?: string;
+  [key: string]: any;
+}
+
+export interface AuthMeLifeProfile {
+  memberId?: string;
+  completionPercentage?: number;
+  birthDate?: string | null;
+  [key: string]: any;
+}
+
+export interface AuthMeUser {
+  id: string;
+  phoneNumber?: string | null;
+  phoneVerifiedAt?: string | null;
+  email?: string | null;
+  emailVerifiedAt?: string | null;
+  needsPhone?: boolean;
+  needsEmail?: boolean;
+  signInMethods?: string[];
+  fullName?: string | null;
+  gender?: string | null;
+  familyRole?: string | null;
+  birthDate?: string | null;
+  avatarUrl?: string | null;
+  avatarColor?: string | null;
+  hideSensitiveNumbers?: boolean;
+  family?: AuthMeFamily | null;
+  lifeProfile?: AuthMeLifeProfile | null;
+  [key: string]: any;
+}
+
 export interface UpdateProfilePayload {
   fullName?: string;
   gender?: string;
   familyRole?: string;
+  birthDate?: string;
+  hideSensitiveNumbers?: boolean;
 }
 
 export interface UpdateProfileResponse {
   success: boolean;
   message: string;
-  user: any;
+  user: AuthMeUser;
+}
+
+export type AccountDeletionMethod = 'PHONE' | 'EMAIL';
+
+export interface StartAccountDeletionResponse {
+  success: boolean;
+  method: AccountDeletionMethod;
+  sentTo: string;
+  expiresInMinutes: number;
+  code?: string;
+}
+
+export interface ConfirmAccountDeletionResponse {
+  success: boolean;
+  message: string;
+  deletionScheduledFor: string;
 }
 
 export interface UploadAvatarResponse {
@@ -285,31 +339,62 @@ export const authServices = {
     }
   },
 
-  /** 3. Get current authenticated user details */
-  getProfile: async (): Promise<any> => {
+  /** 3. Get current authenticated user details (GET /api/v1/auth/me) */
+  getProfile: async (): Promise<AuthMeUser> => {
     try {
+      console.log('[Profile API · GET /auth/me] Fetching user profile...');
       const response = await apiClient.get(API_ROUTES.AUTH_ME);
-      return response.data;
-    } catch (error) {
+      const userData = response.data?.user || response.data;
+      console.log('[Profile API · GET /auth/me] Success:', {
+        id: userData?.id,
+        fullName: userData?.fullName,
+        familyRole: userData?.familyRole,
+        hideSensitiveNumbers: userData?.hideSensitiveNumbers,
+        hasFamily: !!userData?.family,
+        lifeProfileCompletion: userData?.lifeProfile?.completionPercentage,
+      });
+      if (userData) {
+        await saveUserData({ user: userData });
+      }
+      return userData;
+    } catch (error: any) {
+      console.log('[Profile API · GET /auth/me] Error:', {
+        status: error?.response?.status,
+        data: error?.response?.data,
+        message: error?.message,
+      });
       throw error;
     }
   },
 
-  /** 4. Update user basic profile */
+  /** 4. Update user basic profile (PATCH /api/v1/auth/profile) */
   updateProfile: async (
     payload: UpdateProfilePayload
   ): Promise<UpdateProfileResponse> => {
     try {
+      console.log('[Profile API · PATCH /auth/profile] Request:', payload);
       const response = await apiClient.patch<UpdateProfileResponse>(
         API_ROUTES.AUTH_PROFILE,
         payload
       );
       const data: any = response.data;
+      console.log('[Profile API · PATCH /auth/profile] Success:', {
+        success: data?.success,
+        message: data?.message,
+        userId: data?.user?.id,
+        birthDate: data?.user?.birthDate,
+        hideSensitiveNumbers: data?.user?.hideSensitiveNumbers,
+      });
       if (data?.user) {
         await saveUserData({ user: data.user });
       }
       return data;
-    } catch (error) {
+    } catch (error: any) {
+      console.log('[Profile API · PATCH /auth/profile] Error:', {
+        status: error?.response?.status,
+        data: error?.response?.data,
+        message: error?.message,
+      });
       throw error;
     }
   },
@@ -421,14 +506,69 @@ export const authServices = {
     }
   },
 
-  /** 10. Log out current device */
+  /** 10. Log out current device (POST /api/v1/auth/logout) */
   logout: async (): Promise<void> => {
     try {
+      console.log('[Auth API · POST /auth/logout] Logging out session...');
       await apiClient.post(API_ROUTES.AUTH_LOGOUT);
     } catch (error) {
       console.warn('Backend logout warning:', error);
     } finally {
       await clearUserData();
+    }
+  },
+
+  /** 11. Start account deletion flow (POST /api/v1/auth/account/delete/start) */
+  startAccountDeletion: async (
+    method: AccountDeletionMethod
+  ): Promise<StartAccountDeletionResponse> => {
+    try {
+      console.log('[Auth API · POST /auth/account/delete/start] Method:', method);
+      const response = await apiClient.post<StartAccountDeletionResponse>(
+        API_ROUTES.AUTH_DELETE_START,
+        { method }
+      );
+      console.log('[Auth API · POST /auth/account/delete/start] Success:', {
+        method: response.data?.method,
+        sentTo: response.data?.sentTo,
+        expiresInMinutes: response.data?.expiresInMinutes,
+      });
+      return response.data;
+    } catch (error: any) {
+      console.log('[Auth API · POST /auth/account/delete/start] Error:', {
+        status: error?.response?.status,
+        data: error?.response?.data,
+        message: error?.message,
+      });
+      throw error;
+    }
+  },
+
+  /** 12. Confirm 6-digit OTP to schedule account deletion (POST /api/v1/auth/account/delete/confirm) */
+  confirmAccountDeletion: async (
+    code: string
+  ): Promise<ConfirmAccountDeletionResponse> => {
+    const cleanCode = code.trim();
+    if (!/^\d{6}$/.test(cleanCode)) {
+      throw new Error('Please enter a valid 6-digit verification code.');
+    }
+    try {
+      console.log('[Auth API · POST /auth/account/delete/confirm] Confirming...');
+      const response = await apiClient.post<ConfirmAccountDeletionResponse>(
+        API_ROUTES.AUTH_DELETE_CONFIRM,
+        { code: cleanCode }
+      );
+      console.log('[Auth API · POST /auth/account/delete/confirm] Success:', {
+        deletionScheduledFor: response.data?.deletionScheduledFor,
+      });
+      return response.data;
+    } catch (error: any) {
+      console.log('[Auth API · POST /auth/account/delete/confirm] Error:', {
+        status: error?.response?.status,
+        data: error?.response?.data,
+        message: error?.message,
+      });
+      throw error;
     }
   },
 };

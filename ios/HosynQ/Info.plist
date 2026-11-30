@@ -46,6 +46,8 @@
 	<string>HosynQ needs access to your photo library to select and upload your certificates and profile avatar.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>HosynQ needs access to your camera to take photos of your certificates and profile picture.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>HosynQ needs access to your microphone for voice notes and audio features.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>HosynQ needs access to save photos to your photo library.</string>
 	<key>NSFaceIDUsageDescription</key>

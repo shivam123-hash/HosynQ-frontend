@@ -9,19 +9,25 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Feather from '@react-native-vector-icons/feather';
 import Colors from '../../../units/Colors';
+import { formatDateIST } from './ConsentLedgerScreen';
 
 export interface AccountDeletedScreenProps {
   onBackToWelcome?: () => void;
   gracePeriodDays?: number;
+  deletionScheduledFor?: string | null;
   restoreByDate?: string;
 }
 
 export const AccountDeletedScreen: React.FC<AccountDeletedScreenProps> = ({
   onBackToWelcome,
   gracePeriodDays = 30,
+  deletionScheduledFor,
   restoreByDate = '4 Dec 2026',
 }) => {
   const insets = useSafeAreaInsets();
+  const formattedDeadline =
+    (deletionScheduledFor ? formatDateIST(deletionScheduledFor) : '') ||
+    restoreByDate;
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
@@ -43,7 +49,7 @@ export const AccountDeletedScreen: React.FC<AccountDeletedScreenProps> = ({
         {/* Subtitle */}
         <Text style={styles.subtitle}>
           We’ve signed you out. Your data will be erased within {gracePeriodDays}{' '}
-          days. Changed your mind? Sign in before {restoreByDate} to restore it.
+          days. Changed your mind? Sign in before {formattedDeadline} to restore it.
         </Text>
       </View>
 

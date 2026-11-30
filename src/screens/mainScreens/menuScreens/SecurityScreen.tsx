@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -10,6 +10,10 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Feather from '@react-native-vector-icons/feather';
+import { AppDialog } from '../../../components';
+import { AuthMeUser } from '../../../services/authServices';
+import { updateBasicProfile } from '../../../redux/features/baseProfileSet/baseProfileSlice';
+import { maskPhoneNumber, useOptionalRedux } from './profileHelpers';
 
 export interface SecurityScreenProps {
   onBack?: () => void;
@@ -17,6 +21,7 @@ export interface SecurityScreenProps {
   onLockAfterPress?: () => void;
   onDevicesSessionsPress?: () => void;
   onTwoStepCheckPress?: () => void;
+  onToggleHideSensitiveNumbers?: (nextValue: boolean) => Promise<void> | void;
 }
 
 export const SecurityScreen: React.FC<SecurityScreenProps> = ({
@@ -25,11 +30,81 @@ export const SecurityScreen: React.FC<SecurityScreenProps> = ({
   onLockAfterPress,
   onDevicesSessionsPress,
   onTwoStepCheckPress,
+  onToggleHideSensitiveNumbers,
 }) => {
   const insets = useSafeAreaInsets();
+  const { state: reduxState, dispatch, hasStore } = useOptionalRedux();
+  const authUser = (reduxState?.auth?.user as AuthMeUser | null) ?? null;
 
   const [appLockEnabled, setAppLockEnabled] = useState(true);
-  const [hideSensitiveNumbers, setHideSensitiveNumbers] = useState(true);
+  const [hideSensitiveNumbers, setHideSensitiveNumbers] = useState<boolean>(
+    authUser?.hideSensitiveNumbers ?? true
+  );
+  const [updatingMasking, setUpdatingMasking] = useState(false);
+  const [errorDialog, setErrorDialog] = useState<{
+    visible: boolean;
+    message: string;
+  }>({
+    visible: false,
+    message: '',
+  });
+
+  useEffect(() => {
+    if (typeof authUser?.hideSensitiveNumbers === 'boolean') {
+      setHideSensitiveNumbers(authUser.hideSensitiveNumbers);
+    }
+  }, [authUser?.hideSensitiveNumbers]);
+
+  const handleToggleMasking = async (nextValue: boolean) => {
+    if (updatingMasking) return;
+    const prevValue = hideSensitiveNumbers;
+    setHideSensitiveNumbers(nextValue);
+
+    if (onToggleHideSensitiveNumbers) {
+      setUpdatingMasking(true);
+      try {
+        await onToggleHideSensitiveNumbers(nextValue);
+      } catch (err: any) {
+        setHideSensitiveNumbers(prevValue);
+        setErrorDialog({
+          visible: true,
+          message:
+            typeof err === 'string'
+              ? err
+              : err?.message || 'Unable to update sensitive number masking.',
+        });
+      } finally {
+        setUpdatingMasking(false);
+      }
+      return;
+    }
+
+    if (!dispatch) return;
+
+    setUpdatingMasking(true);
+    try {
+      await dispatch(
+        updateBasicProfile({ hideSensitiveNumbers: nextValue })
+      ).unwrap();
+    } catch (err: any) {
+      setHideSensitiveNumbers(prevValue);
+      setErrorDialog({
+        visible: true,
+        message:
+          typeof err === 'string'
+            ? err
+            : 'Unable to update sensitive number masking. Please try again.',
+      });
+    } finally {
+      setUpdatingMasking(false);
+    }
+  };
+
+  const phoneForOtp = authUser?.phoneNumber
+    ? `OTP to ${maskPhoneNumber(authUser.phoneNumber, hideSensitiveNumbers)}`
+    : !hasStore
+    ? 'OTP to +91 98••• ••123'
+    : 'OTP via verified contact';
 
   return (
     <View style={[styles.container, { paddingTop: Math.max(insets.top, 20) + 8 }]}>
@@ -162,7 +237,7 @@ export const SecurityScreen: React.FC<SecurityScreenProps> = ({
             </View>
             <View style={styles.rowInfo}>
               <Text style={styles.rowTitle}>Two-step check</Text>
-              <Text style={styles.rowSubtitle}>OTP to +91 98••• ••123</Text>
+              <Text style={styles.rowSubtitle}>{phoneForOtp}</Text>
             </View>
             <View style={styles.badgeOn}>
               <Text style={styles.badgeOnText}>On</Text>
@@ -182,14 +257,31 @@ export const SecurityScreen: React.FC<SecurityScreenProps> = ({
             </View>
             <Switch
               value={hideSensitiveNumbers}
-              onValueChange={setHideSensitiveNumbers}
+              onValueChange={handleToggleMasking}
+              disabled={updatingMasking}
               trackColor={{ false: '#1F3352', true: '#F0923A' }}
               thumbColor="#FFFFFF"
               ios_backgroundColor="#1F3352"
+              accessibilityLabel="Hide sensitive numbers"
             />
           </View>
         </View>
       </ScrollView>
+
+      <AppDialog
+        asModal={false}
+        visible={errorDialog.visible}
+        type="warning"
+        title="Could not update setting"
+        description={errorDialog.message}
+        primaryButtonText="OK"
+        onPrimaryPress={() =>
+          setErrorDialog({ visible: false, message: '' })
+        }
+        onClose={() =>
+          setErrorDialog({ visible: false, message: '' })
+        }
+      />
     </View>
   );
 };

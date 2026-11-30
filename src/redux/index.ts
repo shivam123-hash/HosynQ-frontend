@@ -13,4 +13,6 @@ export * from './features/tasks/tasksSlice';
 export * from './features/lists/listsSlice';
 export * from './features/calendar/calendarSlice';
 export * from './features/notifications/notificationsSlice';
+export * from './features/consents/consentsSlice';
+export * from './features/dataRequests/dataRequestsSlice';
 

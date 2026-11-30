@@ -4,6 +4,7 @@ import authServices, {
   UpdateProfileResponse,
   UploadAvatarResponse,
 } from '../../../services/authServices';
+import { getProfile } from '../mobileFlow/authSlice';
 
 export interface BaseProfileState {
   fullName: string;
@@ -38,11 +39,13 @@ export const uploadAvatar = createAsyncThunk<
   UploadAvatarResponse,
   FormData,
   { rejectValue: string }
->('baseProfile/uploadAvatar', async (formData, { rejectWithValue }) => {
+>('baseProfile/uploadAvatar', async (formData, { dispatch, rejectWithValue }) => {
   try {
     console.log('[uploadAvatar API] Uploading avatar formdata...');
     const response = await authServices.uploadAvatar(formData);
     console.log('[uploadAvatar API] Success Response:', response);
+    // Sync full GET /api/v1/auth/me payload into auth.user
+    dispatch(getProfile());
     return response;
   } catch (error: any) {
     const errorMsg =
@@ -65,11 +68,13 @@ export const updateBasicProfile = createAsyncThunk<
   UpdateProfileResponse,
   UpdateProfilePayload,
   { rejectValue: string }
->('baseProfile/updateBasicProfile', async (payload, { rejectWithValue }) => {
+>('baseProfile/updateBasicProfile', async (payload, { dispatch, rejectWithValue }) => {
   try {
     console.log('[updateBasicProfile API] Submitting profile payload:', payload);
     const response = await authServices.updateProfile(payload);
     console.log('[updateBasicProfile API] Success Response:', response);
+    // Refresh GET /api/v1/auth/me so state.auth.user (including lifeProfile & family) stays synced
+    await dispatch(getProfile());
     return response;
   } catch (error: any) {
     const errorMsg =

@@ -2,16 +2,16 @@ import { Platform, NativeModules } from 'react-native';
 
 /**
  * Local development host configuration:
- * Current Mac Wi-Fi IP: 192.168.1.11
+ * Current Mac Wi-Fi IP: 192.168.1.12
  * (Find by running `ifconfig | grep "inet 192"` in Mac terminal)
  */
-export const DEV_MACHINE_IP = '192.168.29.41';
+export const DEV_MACHINE_IP = '192.168.1.12';
 
 /**
  * Automatically extracts the development host IP:
  * 1. Checks NativeModules.SourceCode.scriptURL (Metro packager IP)
- *    If Metro is accessed from 192.168.1.11, this dynamically resolves it!
- * 2. Falls back to DEV_MACHINE_IP (192.168.1.11) so real devices never call
+ *    If Metro is accessed from 192.168.1.12, this dynamically resolves it!
+ * 2. Falls back to DEV_MACHINE_IP (192.168.1.12) so real devices never call
  *    "localhost" (which points to the mobile device itself and causes Network Error).
  */
 export const resolveDevHost = (): string => {
@@ -60,6 +60,8 @@ const API_ROUTES = {
   AUTH_PROFILE: 'auth/profile',
   AUTH_AVATAR: 'auth/avatar',
   AUTH_CONSENT: 'auth/consent',
+  AUTH_DELETE_START: 'auth/account/delete/start',
+  AUTH_DELETE_CONFIRM: 'auth/account/delete/confirm',
 
   // Family Management Endpoints
   FAMILY_CREATE: 'family/create',
@@ -226,6 +228,22 @@ const API_ROUTES = {
   CHAT_JUST_US: 'chat/just-us',
   CHAT_KEY: 'chat/key',
   CHAT_QUICK_MESSAGES: 'chat/quick-messages',
+
+  // Consent Ledger Endpoints (Postman Requests #1-#4)
+  CONSENTS: 'consents',
+  CONSENT_WITHDRAW: (id: string) => `consents/${id}/withdraw`,
+  CONSENTS_LEDGER_PDF: 'consents/ledger.pdf',
+
+  // Data Export & Privacy Requests Endpoints (MNU-07 / MNU-08)
+  DATA_REQUESTS: 'data-requests',
+  DATA_REQUEST_START: 'data-requests/start',
+  DATA_REQUEST_CONFIRM: 'data-requests/confirm',
+  DATA_REQUEST_BY_ID: (id: string) => `data-requests/${id}`,
+  DATA_REQUEST_DOWNLOAD: (id: string) => `data-requests/${id}/download`,
+  DATA_REQUEST_CANCEL: (id: string) => `data-requests/${id}/cancel`,
+
+  // Support Endpoints (MNU-35)
+  SUPPORT_REQUESTS: 'support/requests',
 };
 
 export default API_ROUTES;

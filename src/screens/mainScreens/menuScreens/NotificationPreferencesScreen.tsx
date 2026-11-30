@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Feather from '@react-native-vector-icons/feather';
+import { ensurePermission } from '../../../utils/permissions';
 
 export interface NotificationPreferencesScreenProps {
   onBack?: () => void;
@@ -73,7 +74,20 @@ export const NotificationPreferencesScreen: React.FC<NotificationPreferencesScre
           </View>
           <Switch
             value={pushEnabled}
-            onValueChange={setPushEnabled}
+            onValueChange={async (next) => {
+              if (!next) {
+                setPushEnabled(false);
+                return;
+              }
+              const allowed = await ensurePermission('notifications', {
+                title: 'Notification Permission Required',
+                message:
+                  'HosynQ needs notification permission to alert you about tasks and family updates. Please enable Notifications in Settings.',
+              });
+              if (allowed) {
+                setPushEnabled(true);
+              }
+            }}
             trackColor={{ false: '#1F3352', true: '#F0923A' }}
             thumbColor="#FFFFFF"
             ios_backgroundColor="#1F3352"

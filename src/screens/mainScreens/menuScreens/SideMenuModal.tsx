@@ -8,9 +8,11 @@ import {
   ScrollView,
   Dimensions,
   TouchableWithoutFeedback,
+  Image,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Feather from '@react-native-vector-icons/feather';
+import { resolveAvatarBgColor } from './profileHelpers';
 
 const { width } = Dimensions.get('window');
 const DRAWER_WIDTH = Math.min(width * 0.82, 330);
@@ -21,6 +23,8 @@ export interface SideMenuModalProps {
   userName?: string;
   familyRole?: string;
   familyName?: string;
+  avatarUrl?: string | null;
+  avatarColor?: string | null;
   onSelectMyProfile?: () => void;
   onSelectNotifications?: () => void;
   onSelectPrivacyConsent?: () => void;
@@ -39,6 +43,8 @@ export const SideMenuModal: React.FC<SideMenuModalProps> = ({
   userName = 'Priya Sharma',
   familyRole = 'Owner',
   familyName = 'The Sharma Family',
+  avatarUrl,
+  avatarColor,
   onSelectMyProfile,
   onSelectNotifications,
   onSelectPrivacyConsent,
@@ -51,6 +57,13 @@ export const SideMenuModal: React.FC<SideMenuModalProps> = ({
   onLogout,
 }) => {
   const insets = useSafeAreaInsets();
+  const displayName = userName || 'Your profile';
+  const avatarBg = resolveAvatarBgColor(avatarColor);
+  const avatarInitial = displayName.trim().charAt(0).toUpperCase() || 'U';
+  const subtitle =
+    familyRole && familyName
+      ? `${familyRole} · ${familyName}`
+      : familyName || familyRole || 'Personal account';
 
   return (
     <Modal
@@ -84,15 +97,19 @@ export const SideMenuModal: React.FC<SideMenuModalProps> = ({
             accessibilityRole="button"
             accessibilityLabel="View profile"
           >
-            <View style={styles.avatarCircle}>
-              <Text style={styles.avatarText}>{userName.charAt(0)}</Text>
-            </View>
+            {avatarUrl ? (
+              <Image source={{ uri: avatarUrl }} style={styles.avatarImage} />
+            ) : (
+              <View style={[styles.avatarCircle, { backgroundColor: avatarBg }]}>
+                <Text style={styles.avatarText}>{avatarInitial}</Text>
+              </View>
+            )}
             <View style={styles.profileInfo}>
               <Text style={styles.userName} numberOfLines={1}>
-                {userName}
+                {displayName}
               </Text>
               <Text style={styles.familySubtitle} numberOfLines={1}>
-                {familyRole} · {familyName}
+                {subtitle}
               </Text>
             </View>
             <Feather name="chevron-right" size={18} color="#8A97AB" />
@@ -283,6 +300,13 @@ const styles = StyleSheet.create({
     backgroundColor: '#5C3A21',
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  avatarImage: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: '#294060',
   },
   avatarText: {
     color: '#FFFFFF',

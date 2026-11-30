@@ -28,6 +28,12 @@ export { default as remindersServices } from './remindersServices';
 export * from './remindersServices';
 export { default as homeServices } from './homeServices';
 export * from './homeServices';
+export { default as consentsServices } from './consentsServices';
+export * from './consentsServices';
+export { default as dataRequestsServices } from './dataRequestsServices';
+export * from './dataRequestsServices';
+export { default as supportServices } from './supportServices';
+export * from './supportServices';
 export { default as chatServices } from './chatServices';
 export * from './chatServices';
 

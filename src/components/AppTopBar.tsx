@@ -2,6 +2,10 @@ import React, { memo } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Image } from 'react-native';
 import Feather from '@react-native-vector-icons/feather';
 import Colors from '../units/Colors';
+import {
+  resolveAvatarBgColor,
+  useOptionalRedux,
+} from '../screens/mainScreens/menuScreens/profileHelpers';
 
 const DEFAULT_AVATAR = require('../assets/image/default_avatar.png');
 
@@ -20,8 +24,8 @@ export interface AppTopBarProps {
 }
 
 const AppTopBar: React.FC<AppTopBarProps> = ({
-  userAvatarBg = '#1E293B',
-  userInitial = 'P',
+  userAvatarBg,
+  userInitial,
   avatarUrl,
   avatarSource,
   hasUnreadNotifications = true,
@@ -32,6 +36,20 @@ const AppTopBar: React.FC<AppTopBarProps> = ({
   onMenuPress,
   onCompassPress,
 }) => {
+  const { state: reduxState } = useOptionalRedux();
+  const authUser = reduxState?.auth?.user;
+
+  const resolvedAvatarUrl =
+    avatarUrl !== undefined ? avatarUrl : authUser?.avatarUrl ?? null;
+  const resolvedAvatarBg =
+    userAvatarBg ??
+    (authUser?.avatarColor
+      ? resolveAvatarBgColor(authUser.avatarColor)
+      : '#1E293B');
+  const resolvedInitial =
+    userInitial ??
+    ((authUser?.fullName || '').trim().charAt(0).toUpperCase() || 'P');
+
   const handleAvatarPress = onAvatarPress || onMenuPress || onExplorePress;
 
   return (
@@ -46,13 +64,27 @@ const AppTopBar: React.FC<AppTopBarProps> = ({
       >
         {avatarSource ? (
           <Image source={avatarSource} style={styles.avatarImage} />
-        ) : avatarUrl ? (
-          <Image source={{ uri: avatarUrl }} style={styles.avatarImage} />
+        ) : resolvedAvatarUrl ? (
+          <Image source={{ uri: resolvedAvatarUrl }} style={styles.avatarImage} />
+        ) : authUser?.fullName || authUser?.avatarColor ? (
+          <View
+            style={[
+              styles.avatarFallback,
+              { backgroundColor: resolvedAvatarBg },
+            ]}
+          >
+            <Text style={styles.avatarInitial}>{resolvedInitial}</Text>
+          </View>
         ) : DEFAULT_AVATAR ? (
           <Image source={DEFAULT_AVATAR} style={styles.avatarImage} />
         ) : (
-          <View style={[styles.avatarFallback, { backgroundColor: userAvatarBg }]}>
-            <Text style={styles.avatarInitial}>{userInitial}</Text>
+          <View
+            style={[
+              styles.avatarFallback,
+              { backgroundColor: resolvedAvatarBg },
+            ]}
+          >
+            <Text style={styles.avatarInitial}>{resolvedInitial}</Text>
           </View>
         )}
       </TouchableOpacity>

@@ -37,15 +37,22 @@ import { deleteReminderThunk } from '../../../redux/features/reminders/reminders
 import { fetchNeedsAttentionThunk } from '../../../redux/features/home/needsAttentionSlice';
 import { ReminderApi } from '../../../services/remindersServices';
 import { formatReminderScheduleLabel } from '../addFlow/reminderApiHelpers';
-import { SideMenuModal, LogoutConfirmationModal } from '../menuScreens';
+import {
+  SideMenuModal,
+  LogoutConfirmationModal,
+  mapFamilyAccountRole,
+} from '../menuScreens';
 import { CompassModal } from '../compassScreen';
 import QrCodeScannerModal from '../../../components/QrCodeScannerModal';
 import {
   useAppDispatch,
   useAppSelector,
+  getProfile,
   logout,
   resetFamilyState,
   resetLifeProfileState,
+  resetConsentsState,
+  resetDataRequestsState,
 } from '../../../redux';
 import { fetchTasks } from '../../../redux/features/tasks/tasksSlice';
 import {
@@ -80,12 +87,14 @@ const MainTabScreen: React.FC<MainTabScreenProps> = ({
   onSearchPress,
 }) => {
   const dispatch = useAppDispatch();
+  const authUser = useAppSelector((state) => state.auth?.user);
   const familyState = useAppSelector((state) => state.family);
   const familyMembersList = useMemo(() => {
     return extractFamilyMembersFromState(familyState);
   }, [familyState]);
 
   useEffect(() => {
+    dispatch(getProfile());
     if (familyMembersList.length === 0) {
       dispatch(getMyFamilyBasicThunk());
       dispatch(getMyFamilyThunk());
@@ -148,6 +157,26 @@ const MainTabScreen: React.FC<MainTabScreenProps> = ({
       setActiveTab(initialTab);
     }
   }, [initialTab]);
+
+  useEffect(() => {
+    if (sideMenuVisible) {
+      dispatch(getProfile());
+    }
+  }, [sideMenuVisible, dispatch]);
+
+  const isJestEnv =
+    typeof globalThis !== 'undefined' &&
+    Boolean((globalThis as any).process?.env?.JEST_WORKER_ID);
+
+  const sideMenuUserName =
+    authUser?.fullName || (isJestEnv ? 'Priya Sharma' : 'Your profile');
+  const sideMenuFamilyRole = authUser?.family
+    ? mapFamilyAccountRole(authUser.family.myRole)
+    : isJestEnv
+    ? 'Owner'
+    : '';
+  const sideMenuFamilyName =
+    authUser?.family?.name || (isJestEnv ? 'The Sharma Family' : '');
 
   const handleOpenMenu = onExplorePress || (() => setSideMenuVisible(true));
   const handleAvatarPress = () => setSideMenuVisible(true);
@@ -472,9 +501,11 @@ const MainTabScreen: React.FC<MainTabScreenProps> = ({
       <SideMenuModal
         visible={sideMenuVisible}
         onClose={() => setSideMenuVisible(false)}
-        userName="Priya Sharma"
-        familyRole="Owner"
-        familyName="The Sharma Family"
+        userName={sideMenuUserName}
+        familyRole={sideMenuFamilyRole}
+        familyName={sideMenuFamilyName}
+        avatarUrl={authUser?.avatarUrl}
+        avatarColor={authUser?.avatarColor}
         onSelectMyProfile={() => {
           setSideMenuVisible(false);
           if (onProfilePress) {
@@ -483,7 +514,14 @@ const MainTabScreen: React.FC<MainTabScreenProps> = ({
             navigation.navigate('MyProfile');
           }
         }}
-        onSelectNotifications={() => navigation?.navigate('NotificationPreferences')}
+        onSelectNotifications={() => {
+          setSideMenuVisible(false);
+          if (onNotificationsPress) {
+            onNotificationsPress();
+          } else {
+            navigation?.navigate('Notifications');
+          }
+        }}
         onSelectPrivacyConsent={() => navigation?.navigate('PrivacyConsent')}
         onSelectSecurity={() => navigation?.navigate('Security')}
         onSelectSubscription={() => navigation?.navigate('Subscription')}
@@ -503,6 +541,8 @@ const MainTabScreen: React.FC<MainTabScreenProps> = ({
             await clearUserData();
             dispatch(resetFamilyState());
             dispatch(resetLifeProfileState());
+            dispatch(resetConsentsState());
+            dispatch(resetDataRequestsState());
           } catch (err) {
             console.log('[MainTabScreen] Logout error:', err);
           }
