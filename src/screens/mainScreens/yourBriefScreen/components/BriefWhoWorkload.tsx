@@ -17,7 +17,12 @@ const BriefWhoWorkload: React.FC<BriefWhoWorkloadProps> = ({
       <Text style={styles.sectionTitle}>{sectionTitle}</Text>
 
       <View style={styles.card}>
-        {members.map((member, index) => {
+        {members.length === 0 ? (
+          <View style={styles.emptyContainer}>
+            <Text style={styles.emptyText}>No assigned tasks for this period.</Text>
+          </View>
+        ) : (
+          members.map((member, index) => {
           const isLast = index === members.length - 1;
           const ratio = Math.min(1, Math.max(0, member.completedTasks / (member.totalTasks || 1)));
           const progressPercent = `${Math.round(ratio * 100)}%`;
@@ -63,7 +68,8 @@ const BriefWhoWorkload: React.FC<BriefWhoWorkloadProps> = ({
               <Text style={styles.countLabel}>{member.label}</Text>
             </View>
           );
-        })}
+        })
+        )}
       </View>
     </View>
   );
@@ -138,6 +144,17 @@ const styles = StyleSheet.create({
     fontFamily: 'Roboto-Medium',
     color: '#B6B8B8',
     textAlign: 'right',
+  },
+  emptyContainer: {
+    paddingVertical: 18,
+    paddingHorizontal: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  emptyText: {
+    fontSize: 14,
+    fontFamily: 'Roboto-Regular',
+    color: '#8A97AB',
   },
 });
 

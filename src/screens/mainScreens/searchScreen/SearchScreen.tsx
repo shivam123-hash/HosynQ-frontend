@@ -14,12 +14,17 @@ import Feather from '@react-native-vector-icons/feather';
 import { RFValue } from 'react-native-responsive-fontsize';
 import { Colors, Fonts } from '../../../units';
 import CircleThreeDotsLoader from '../../../components/CircleThreeDotsLoader';
+import AppTopBar from '../../../components/AppTopBar';
+import { useAppSelector } from '../../../redux';
 import homeServices from '../../../services/homeServices';
 
 export type SearchTabType = 'ALL' | 'TASKS' | 'EVENTS' | 'MEMBERS' | 'DOCUMENTS';
 
 export interface SearchScreenProps {
   onBack?: () => void;
+  onProfilePress?: () => void;
+  onNotificationsPress?: () => void;
+  onCompassPress?: () => void;
   onSelectMember?: (member: any) => void;
   onSelectEvent?: (event: any) => void;
   onSelectTask?: (task: any) => void;
@@ -81,11 +86,18 @@ const TAB_OPTIONS: { key: SearchTabType; label: string }[] = [
 
 const SearchScreen: React.FC<SearchScreenProps> = ({
   onBack,
+  onProfilePress,
+  onNotificationsPress,
+  onCompassPress,
   onSelectMember,
   onSelectEvent,
   onSelectTask,
   onSelectDocument,
 }) => {
+  const user = useAppSelector((state) => state.auth?.user);
+  const unreadCount = useAppSelector((state) => state.notifications?.unreadCount || 0);
+  const userInitial = user?.fullName?.[0]?.toUpperCase() || user?.name?.[0]?.toUpperCase() || 'P';
+
   const [query, setQuery] = useState<string>('');
   const [activeTab, setActiveTab] = useState<SearchTabType>('ALL');
   const [loading, setLoading] = useState<boolean>(false);
@@ -235,6 +247,17 @@ const SearchScreen: React.FC<SearchScreenProps> = ({
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
       <StatusBar barStyle="light-content" />
+
+      {/* Main Top Header Bar */}
+      <AppTopBar
+        userInitial={userInitial}
+        avatarUrl={user?.avatar || user?.avatarUrl}
+        unreadCount={unreadCount}
+        hasUnreadNotifications={unreadCount > 0}
+        onAvatarPress={onProfilePress}
+        onNotificationsPress={onNotificationsPress}
+        onCompassPress={onCompassPress}
+      />
 
       {/* Top Search Header */}
       <View style={styles.headerRow}>

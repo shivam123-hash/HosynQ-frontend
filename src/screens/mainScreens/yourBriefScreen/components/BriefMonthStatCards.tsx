@@ -9,7 +9,12 @@ export interface BriefMonthStatCardsProps {
 const BriefMonthStatCards: React.FC<BriefMonthStatCardsProps> = ({ stats }) => {
   return (
     <View style={styles.container}>
-      <View style={styles.row}>
+      {stats.length === 0 ? (
+        <View style={styles.emptyContainer}>
+          <Text style={styles.emptyText}>No monthly statistics available yet.</Text>
+        </View>
+      ) : (
+        <View style={styles.row}>
         {stats.map((stat) => {
           const isPositive = stat.badgeType === 'positive';
           return (
@@ -36,6 +41,7 @@ const BriefMonthStatCards: React.FC<BriefMonthStatCardsProps> = ({ stats }) => {
           );
         })}
       </View>
+      )}
     </View>
   );
 };
@@ -81,6 +87,21 @@ const styles = StyleSheet.create({
     color: '#6FD9A6',
   },
   neutralText: {
+    color: '#8A97AB',
+  },
+  emptyContainer: {
+    backgroundColor: '#122440',
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: '#1F3352',
+    paddingVertical: 18,
+    paddingHorizontal: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  emptyText: {
+    fontSize: 14,
+    fontFamily: 'Roboto-Regular',
     color: '#8A97AB',
   },
 });

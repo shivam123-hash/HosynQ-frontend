@@ -17,7 +17,12 @@ const BriefWatchOutList: React.FC<BriefWatchOutListProps> = ({
       <Text style={styles.sectionTitle}>Watch out for</Text>
 
       <View style={styles.card}>
-        {items.map((item, index) => {
+        {items.length === 0 ? (
+          <View style={styles.emptyContainer}>
+            <Text style={styles.emptyText}>All clear! Nothing to watch out for.</Text>
+          </View>
+        ) : (
+          items.map((item, index) => {
           const isNotFirst = index > 0;
           return (
             <TouchableOpacity
@@ -49,7 +54,8 @@ const BriefWatchOutList: React.FC<BriefWatchOutListProps> = ({
               <Feather name="chevron-right" size={18} color="#5A6880" />
             </TouchableOpacity>
           );
-        })}
+        })
+        )}
       </View>
     </View>
   );
@@ -109,6 +115,17 @@ const styles = StyleSheet.create({
   itemSubtitle: {
     fontSize: 13,
     lineHeight: 18,
+    fontFamily: 'Roboto-Regular',
+    color: '#8A97AB',
+  },
+  emptyContainer: {
+    paddingVertical: 18,
+    paddingHorizontal: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  emptyText: {
+    fontSize: 14,
     fontFamily: 'Roboto-Regular',
     color: '#8A97AB',
   },

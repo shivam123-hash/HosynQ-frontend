@@ -28,27 +28,21 @@ import { TaskDetailModal } from '../tasksScreen/components';
 import { TaskItem } from '../tasksScreen/types';
 import { EventDetailModal } from '../calendarScreen/components';
 import { CalendarEvent } from '../calendarScreen/types';
-import { BriefTimeframe, BriefTaskItem, BriefEventItem, ChecklistItem } from './types';
+import {
+  BriefTimeframe,
+  BriefTaskItem,
+  BriefEventItem,
+  ChecklistItem,
+  BriefWatchOutItem,
+  BriefSuggestion,
+  DayWorkload,
+  MemberWorkload,
+  BriefComingUpItem,
+  MonthStatItem,
+} from './types';
 import { isJestTestEnv } from '../familyPulse/pulseApiHelpers';
 import homeServices from '../../../services/homeServices';
-import {
-  TODAY_AI_TEXT,
-  TODAY_EVENTS,
-  TODAY_DUE_TASKS,
-  TODAY_WATCH_OUT,
-  TODAY_SUGGESTION,
-  WEEK_AI_TEXT,
-  WEEK_DAYS,
-  WEEK_MEMBERS,
-  WEEK_COMING_UP,
-  WEEK_SUGGESTION,
-  MONTH_AI_TEXT,
-  MONTH_STATS,
-  MONTH_MEMBERS,
-  MONTH_COMING_UP,
-  MONTH_SUGGESTION,
-  EMPTY_CHECKLIST,
-} from './mockData';
+import { EMPTY_CHECKLIST } from './mockData';
 
 export interface YourBriefScreenProps {
   initialTimeframe?: BriefTimeframe;
@@ -84,22 +78,25 @@ const YourBriefScreen: React.FC<YourBriefScreenProps> = ({
   const [selectedTaskForDetail, setSelectedTaskForDetail] = useState<TaskItem | null>(null);
   const [selectedEventForDetail, setSelectedEventForDetail] = useState<CalendarEvent | null>(null);
 
-  // Interactive Task List state for "Due today"
-  const [tasks, setTasks] = useState<BriefTaskItem[]>(TODAY_DUE_TASKS);
-  const [todayEvents, setTodayEvents] = useState<BriefEventItem[]>(TODAY_EVENTS);
-  const [todayAiText, setTodayAiText] = useState<string>(TODAY_AI_TEXT);
-  const [weekAiText, setWeekAiText] = useState<string>(WEEK_AI_TEXT);
-  const [monthAiText, setMonthAiText] = useState<string>(MONTH_AI_TEXT);
-  const [watchOutList, setWatchOutList] = useState(TODAY_WATCH_OUT);
-  const [todaySuggestion, setTodaySuggestion] = useState(TODAY_SUGGESTION);
-  const [weekSuggestion, setWeekSuggestion] = useState(WEEK_SUGGESTION);
-  const [weekDays, setWeekDays] = useState(WEEK_DAYS);
-  const [weekMembers, setWeekMembers] = useState(WEEK_MEMBERS);
-  const [weekComingUp, setWeekComingUp] = useState(WEEK_COMING_UP);
-  const [monthStats, setMonthStats] = useState(MONTH_STATS);
-  const [monthMembers, setMonthMembers] = useState(MONTH_MEMBERS);
-  const [monthComingUp, setMonthComingUp] = useState(MONTH_COMING_UP);
-  const [monthSuggestion, setMonthSuggestion] = useState(MONTH_SUGGESTION);
+  // Live state initialized to empty values (No dummy data)
+  const [tasks, setTasks] = useState<BriefTaskItem[]>([]);
+  const [todayEvents, setTodayEvents] = useState<BriefEventItem[]>([]);
+  const [todayAiText, setTodayAiText] = useState<string>('Nothing is planned or due today.');
+  const [weekAiText, setWeekAiText] = useState<string>('Nothing is planned or due this week.');
+  const [monthAiText, setMonthAiText] = useState<string>('Nothing is planned or due this month.');
+  const [watchOutList, setWatchOutList] = useState<BriefWatchOutItem[]>([]);
+  const [todaySuggestion, setTodaySuggestion] = useState<BriefSuggestion | null>(null);
+  const [weekSuggestion, setWeekSuggestion] = useState<BriefSuggestion | null>(null);
+  const [monthSuggestion, setMonthSuggestion] = useState<BriefSuggestion | null>(null);
+  const [weekDays, setWeekDays] = useState<DayWorkload[]>([]);
+  const [weekMembers, setWeekMembers] = useState<MemberWorkload[]>([]);
+  const [weekComingUp, setWeekComingUp] = useState<BriefComingUpItem[]>([]);
+  const [monthStats, setMonthStats] = useState<MonthStatItem[]>([]);
+  const [monthMembers, setMonthMembers] = useState<MemberWorkload[]>([]);
+  const [monthComingUp, setMonthComingUp] = useState<BriefComingUpItem[]>([]);
+  const [basedOn, setBasedOn] = useState<{ events: number; tasks: number }>({ events: 0, tasks: 0 });
+  const [dynamicDateRange, setDynamicDateRange] = useState<string>('');
+  const [dynamicUpdatedAt, setDynamicUpdatedAt] = useState<string>('');
 
   // Checklist state for Empty state
   const [checklist] = useState<ChecklistItem[]>(EMPTY_CHECKLIST);
@@ -116,16 +113,56 @@ const YourBriefScreen: React.FC<YourBriefScreenProps> = ({
 
       const payload = res?.data || res;
       if (payload) {
-        const text = payload.aiText || payload.summaryText || payload.briefText || payload.text;
+        // Summary text
+        const text = payload.text || payload.aiText || payload.summaryText;
         if (text) {
           if (timeframe === 'today') setTodayAiText(text);
           else if (timeframe === 'week') setWeekAiText(text);
           else if (timeframe === 'month') setMonthAiText(text);
+        } else {
+          if (timeframe === 'today') setTodayAiText('Nothing is planned or due today.');
+          else if (timeframe === 'week') setWeekAiText('Nothing is planned or due this week.');
+          else if (timeframe === 'month') setMonthAiText('Nothing is planned or due this month.');
         }
 
-        const eventsList = payload.todayEvents || payload.events;
+        // basedOn counts
+        if (payload.basedOn) {
+          setBasedOn({
+            events: typeof payload.basedOn.events === 'number' ? payload.basedOn.events : 0,
+            tasks: typeof payload.basedOn.tasks === 'number' ? payload.basedOn.tasks : 0,
+          });
+        }
+
+        // Updated at timestamp
+        if (payload.updatedAt) {
+          try {
+            const d = new Date(payload.updatedAt);
+            const timeStr = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+            setDynamicUpdatedAt(`Updated ${timeStr}`);
+          } catch {
+            setDynamicUpdatedAt('Updated recently');
+          }
+        }
+
+        // Date range
+        if (payload.range?.from) {
+          try {
+            const d = new Date(payload.range.from);
+            const dateStr = d.toLocaleDateString('en-US', {
+              weekday: 'long',
+              day: 'numeric',
+              month: 'long',
+            });
+            setDynamicDateRange(dateStr);
+          } catch {
+            // fallback
+          }
+        }
+
+        // 1. Events list (backend key: 'events' or 'todayEvents')
+        const eventsList = payload.events ?? payload.todayEvents ?? [];
         if (Array.isArray(eventsList)) {
-          const evts = eventsList.map((e: any, idx: number) => ({
+          const evts: BriefEventItem[] = eventsList.map((e: any, idx: number) => ({
             id: e.id || e._id || `evt-${idx}`,
             time: e.time || (e.startTime ? (e.startTime.includes('AM') || e.startTime.includes('PM') ? e.startTime.replace(/AM|PM/g, '').trim() : e.startTime) : '12:00'),
             period: (e.period as any) || (e.startTime && e.startTime.includes('PM') ? 'PM' : 'AM'),
@@ -135,45 +172,85 @@ const YourBriefScreen: React.FC<YourBriefScreenProps> = ({
             attendees: e.attendees || (Array.isArray(e.goingMembers) ? e.goingMembers.map((m: any) => m.name || m.initial).join(', ') : ''),
           }));
           setTodayEvents(evts);
+        } else {
+          setTodayEvents([]);
         }
 
-        const tasksList = payload.dueTasks || payload.tasks;
+        // 2. Due tasks (backend key: 'dueToday', 'dueTasks', or 'tasks')
+        const tasksList = payload.dueToday ?? payload.dueTasks ?? payload.tasks ?? [];
         if (Array.isArray(tasksList)) {
-          const tsks = tasksList.map((t: any, idx: number) => ({
+          const tsks: BriefTaskItem[] = tasksList.map((t: any, idx: number) => ({
             id: t.id || t._id || `tsk-${idx}`,
             title: t.title || t.name || 'Task',
             isCompleted: Boolean(t.isCompleted || t.status === 'COMPLETED'),
             isOverdue: Boolean(t.isOverdue || t.dueType === 'overdue'),
-            dueDate: t.dueDate || 'Today',
+            dueDate: t.dueDate || t.due || 'Today',
             assignee: t.assignee || t.assignedTo || 'Family',
             priority: t.priority || 'medium',
           }));
           setTasks(tsks);
+        } else {
+          setTasks([]);
         }
 
-        if (Array.isArray(payload.watchOut)) {
-          setWatchOutList(payload.watchOut);
+        // 3. Watch out for alerts (backend key: 'watchOutFor' or 'watchOut')
+        const watchList = payload.watchOutFor ?? payload.watchOut ?? [];
+        if (Array.isArray(watchList)) {
+          const wList: BriefWatchOutItem[] = watchList.map((w: any, idx: number) => ({
+            id: w.id || w._id || `watch-${idx}`,
+            title: w.title || w.name || 'Alert',
+            subtitle: w.subtitle || w.description || '',
+            iconName: w.iconName || (w.type === 'BILL' ? 'clock' : 'alert-circle'),
+          }));
+          setWatchOutList(wList);
+        } else {
+          setWatchOutList([]);
         }
 
-        if (payload.suggestion) {
-          if (timeframe === 'today') setTodaySuggestion(payload.suggestion);
-          else if (timeframe === 'week') setWeekSuggestion(payload.suggestion);
-          else if (timeframe === 'month') setMonthSuggestion(payload.suggestion);
+        // 4. Suggestions (backend key: 'suggestions' or 'suggestion')
+        const suggestionsList = Array.isArray(payload.suggestions)
+          ? payload.suggestions
+          : (payload.suggestion ? [payload.suggestion] : []);
+        if (suggestionsList.length > 0) {
+          const s = suggestionsList[0];
+          const parsedSuggestion: BriefSuggestion = {
+            id: s.id || 'sug-1',
+            text: s.text || s.description || '',
+            state: s.state || 'pending',
+          };
+          if (timeframe === 'today') setTodaySuggestion(parsedSuggestion);
+          else if (timeframe === 'week') setWeekSuggestion(parsedSuggestion);
+          else if (timeframe === 'month') setMonthSuggestion(parsedSuggestion);
+        } else {
+          if (timeframe === 'today') setTodaySuggestion(null);
+          else if (timeframe === 'week') setWeekSuggestion(null);
+          else if (timeframe === 'month') setMonthSuggestion(null);
         }
 
+        // 5. Week & Month specific data
         if (Array.isArray(payload.days)) {
           setWeekDays(payload.days);
+        } else {
+          setWeekDays([]);
         }
         if (Array.isArray(payload.members)) {
           if (timeframe === 'week') setWeekMembers(payload.members);
           else if (timeframe === 'month') setMonthMembers(payload.members);
+        } else {
+          if (timeframe === 'week') setWeekMembers([]);
+          else if (timeframe === 'month') setMonthMembers([]);
         }
         if (Array.isArray(payload.comingUp)) {
           if (timeframe === 'week') setWeekComingUp(payload.comingUp);
           else if (timeframe === 'month') setMonthComingUp(payload.comingUp);
+        } else {
+          if (timeframe === 'week') setWeekComingUp([]);
+          else if (timeframe === 'month') setMonthComingUp([]);
         }
         if (Array.isArray(payload.stats)) {
           setMonthStats(payload.stats);
+        } else {
+          setMonthStats([]);
         }
       }
     } catch (error) {
@@ -326,14 +403,30 @@ const YourBriefScreen: React.FC<YourBriefScreenProps> = ({
   }, [isLoading, isBriefEmpty]);
 
   const getDateMetaForCurrentTab = () => {
+    const todayFormatted = new Date().toLocaleDateString('en-US', {
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long',
+    });
+    const nowTimeFormatted = `Updated ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
+
     switch (selectedTimeframe) {
       case 'week':
-        return { range: 'Fri 30 Oct – Thu 5 Nov', updated: 'Updated 7:00 AM' };
+        return {
+          range: dynamicDateRange || 'This Week',
+          updated: dynamicUpdatedAt || nowTimeFormatted,
+        };
       case 'month':
-        return { range: 'October 2026', updated: 'Updated 7:00 AM' };
+        return {
+          range: dynamicDateRange || new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' }),
+          updated: dynamicUpdatedAt || nowTimeFormatted,
+        };
       case 'today':
       default:
-        return { range: 'Friday, 30 October', updated: 'Updated 2:10 PM' };
+        return {
+          range: dynamicDateRange || todayFormatted,
+          updated: dynamicUpdatedAt || nowTimeFormatted,
+        };
     }
   };
 
@@ -424,15 +517,17 @@ const YourBriefScreen: React.FC<YourBriefScreenProps> = ({
               }}
             />
 
-            <BriefSmartSuggestion
-              sectionTitle="Suggested for today"
-              suggestion={todaySuggestion}
-              onConfirm={() => Alert.alert('Confirmed', 'Reminder set for Rohan at 6:00 PM.')}
-              onIgnore={() => Alert.alert('Ignored', 'Suggestion dismissed.')}
-            />
+            {todaySuggestion && (todaySuggestion.text || (todaySuggestion as any).description) ? (
+              <BriefSmartSuggestion
+                sectionTitle="Suggested for today"
+                suggestion={todaySuggestion}
+                onConfirm={() => Alert.alert('Confirmed', 'Suggestion confirmed.')}
+                onIgnore={() => Alert.alert('Ignored', 'Suggestion dismissed.')}
+              />
+            ) : null}
 
             <BriefHowMadeCard
-              description="From 7 tasks, 3 events and 2 reminders in your family’s HosynQ. Nothing from outside the app."
+              description={`From ${basedOn.tasks} tasks and ${basedOn.events} events in your family’s HosynQ. Nothing from outside the app.`}
               textColor="#C9D1DC"
               onFeedback={(useful) =>
                 Alert.alert(
@@ -483,17 +578,19 @@ const YourBriefScreen: React.FC<YourBriefScreenProps> = ({
               }}
             />
 
-            <BriefSmartSuggestion
-              sectionTitle="Suggested this week"
-              suggestion={weekSuggestion}
-              onConfirm={() =>
-                Alert.alert('Confirmed', 'Task moved to Sunday for Rohan.')
-              }
-              onIgnore={() => Alert.alert('Ignored', 'Suggestion dismissed.')}
-            />
+            {weekSuggestion && (weekSuggestion.text || (weekSuggestion as any).description) ? (
+              <BriefSmartSuggestion
+                sectionTitle="Suggested this week"
+                suggestion={weekSuggestion}
+                onConfirm={() =>
+                  Alert.alert('Confirmed', 'Suggestion confirmed.')
+                }
+                onIgnore={() => Alert.alert('Ignored', 'Suggestion dismissed.')}
+              />
+            ) : null}
 
             <BriefHowMadeCard
-              description="From 11 tasks and 4 events planned between 30 October and 5 November."
+              description={`From ${basedOn.tasks} tasks and ${basedOn.events} events planned for this week.`}
               onFeedback={(useful) =>
                 Alert.alert(
                   'Thank you',
@@ -543,17 +640,19 @@ const YourBriefScreen: React.FC<YourBriefScreenProps> = ({
               }}
             />
 
-            <BriefSmartSuggestion
-              sectionTitle="Suggested this month"
-              suggestion={monthSuggestion}
-              onConfirm={() =>
-                Alert.alert('Confirmed', 'Added task to renew Rohan’s passport.')
-              }
-              onIgnore={() => Alert.alert('Ignored', 'Suggestion dismissed.')}
-            />
+            {monthSuggestion && (monthSuggestion.text || (monthSuggestion as any).description) ? (
+              <BriefSmartSuggestion
+                sectionTitle="Suggested this month"
+                suggestion={monthSuggestion}
+                onConfirm={() =>
+                  Alert.alert('Confirmed', 'Suggestion confirmed.')
+                }
+                onIgnore={() => Alert.alert('Ignored', 'Suggestion dismissed.')}
+              />
+            ) : null}
 
             <BriefHowMadeCard
-              description="From 38 completed tasks, 12 events and the renewal dates in your family’s Life Profiles."
+              description={`From ${basedOn.tasks} tasks and ${basedOn.events} events planned for this month.`}
               textColor="#B6B8B8"
               onFeedback={(useful) =>
                 Alert.alert(

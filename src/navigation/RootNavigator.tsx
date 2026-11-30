@@ -139,6 +139,9 @@ const RootNavigator: React.FC<RootNavigatorProps> = ({
         {(props) => (
           <SearchScreen
             onBack={() => props.navigation.goBack()}
+            onProfilePress={() => props.navigation.navigate('MyProfile')}
+            onNotificationsPress={() => props.navigation.navigate('Notifications')}
+            onCompassPress={() => props.navigation.navigate('Home')}
             onSelectMember={(member) =>
               props.navigation.navigate('MemberProfile', {
                 memberId: member.id,

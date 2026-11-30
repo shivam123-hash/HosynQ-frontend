@@ -750,9 +750,9 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
     briefData?.text ||
     (isTestEnv
       ? "Aarav's PTM is at 3:00 PM and Rohan is picking him up. The electricity bill of ₹2,840 is due tomorrow, and Dadi's BP tablets run out on Sunday."
-      : "Aarav's PTM is at 3:00 PM and Rohan is picking him up. The electricity bill of ₹2,840 is due tomorrow, and Dadi's BP tablets run out on Sunday. Weather is clear with a high of 27°C.");
-  const briefTaskCount = briefData?.basedOn?.tasks ?? tasks.length;
-  const briefEventCount = briefData?.basedOn?.events ?? upcomingEvents.length;
+      : 'Nothing is planned or due today.');
+  const briefTaskCount = briefData?.basedOn?.tasks ?? (tasks.length > 0 ? tasks.length : 0);
+  const briefEventCount = briefData?.basedOn?.events ?? (upcomingEvents.length > 0 ? upcomingEvents.length : 0);
 
   // Task check/uncheck handler with Redux API synchronization
   const handleToggleTask = (taskId: string) => {

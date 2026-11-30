@@ -19,8 +19,12 @@ const BriefSmartSuggestion: React.FC<BriefSmartSuggestionProps> = ({
   onIgnore,
 }) => {
   const [actionState, setActionState] = useState<'pending' | 'confirmed' | 'ignored'>(
-    suggestion.state || 'pending'
+    suggestion?.state || 'pending'
   );
+
+  if (!suggestion || (!suggestion.text && !(suggestion as any).description)) {
+    return null;
+  }
 
   const handleConfirm = () => {
     setActionState('confirmed');

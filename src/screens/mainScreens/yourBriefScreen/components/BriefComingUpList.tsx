@@ -20,7 +20,12 @@ const BriefComingUpList: React.FC<BriefComingUpListProps> = ({
       <Text style={styles.sectionTitle}>{sectionTitle}</Text>
 
       <View style={styles.card}>
-        {items.map((item, index) => {
+        {items.length === 0 ? (
+          <View style={styles.emptyContainer}>
+            <Text style={styles.emptyText}>Nothing coming up.</Text>
+          </View>
+        ) : (
+          items.map((item, index) => {
           const isNotFirst = index > 0;
           const isWarning = !!item.isWarning;
 
@@ -65,7 +70,8 @@ const BriefComingUpList: React.FC<BriefComingUpListProps> = ({
               <Feather name="chevron-right" size={18} color="#5A6880" />
             </TouchableOpacity>
           );
-        })}
+        })
+        )}
       </View>
     </View>
   );
@@ -133,6 +139,17 @@ const styles = StyleSheet.create({
     lineHeight: 18,
     color: Colors.primary, // #F0913A
     fontFamily: 'Roboto-Medium',
+  },
+  emptyContainer: {
+    paddingVertical: 18,
+    paddingHorizontal: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  emptyText: {
+    fontSize: 14,
+    fontFamily: 'Roboto-Regular',
+    color: '#8A97AB',
   },
 });
 

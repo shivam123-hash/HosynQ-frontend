@@ -13,14 +13,13 @@ export interface BriefCardProps {
   onTimeframeChange?: (timeframe: BriefTimeframe) => void;
 }
 
-const DEFAULT_BRIEF_TEXT =
-  'Aarav’s PTM is at 3:00 PM and Rohan is picking him up. The electricity bill of ₹2,840 is due tomorrow, and Dadi’s BP tablets run out on Sunday.';
+const DEFAULT_BRIEF_TEXT = 'Nothing is planned or due today.';
 
 const BriefCard: React.FC<BriefCardProps> = ({
   initialTimeframe = 'today',
   todayBriefText = DEFAULT_BRIEF_TEXT,
-  taskCount = 7,
-  eventCount = 3,
+  taskCount = 0,
+  eventCount = 0,
   onReadFullBrief,
   onTimeframeChange,
 }) => {

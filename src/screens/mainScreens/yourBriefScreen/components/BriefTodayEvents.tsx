@@ -29,7 +29,12 @@ const BriefTodayEvents: React.FC<BriefTodayEventsProps> = ({
       </View>
 
       {/* Event Cards */}
-      {events.map((event) => {
+      {events.length === 0 ? (
+        <View style={styles.emptyContainer}>
+          <Text style={styles.emptyText}>No events scheduled for today.</Text>
+        </View>
+      ) : (
+        events.map((event) => {
         const isPersonal = event.category === 'Personal';
         return (
           <TouchableOpacity
@@ -72,7 +77,8 @@ const BriefTodayEvents: React.FC<BriefTodayEventsProps> = ({
             </View>
           </TouchableOpacity>
         );
-      })}
+      })
+      )}
     </View>
   );
 };
@@ -171,6 +177,21 @@ const styles = StyleSheet.create({
   },
   personalText: {
     color: '#4CC38A',
+  },
+  emptyContainer: {
+    backgroundColor: '#122440',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#1F3352',
+    paddingVertical: 18,
+    paddingHorizontal: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  emptyText: {
+    fontSize: 14,
+    fontFamily: 'Roboto-Regular',
+    color: '#8A97AB',
   },
 });
 

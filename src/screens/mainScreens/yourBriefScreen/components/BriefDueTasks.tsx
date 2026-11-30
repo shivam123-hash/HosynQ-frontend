@@ -33,7 +33,12 @@ const BriefDueTasks: React.FC<BriefDueTasksProps> = ({
 
       {/* Card Container */}
       <View style={styles.card}>
-        {tasks.map((task, index) => {
+        {tasks.length === 0 ? (
+          <View style={styles.emptyContainer}>
+            <Text style={styles.emptyText}>No tasks due today.</Text>
+          </View>
+        ) : (
+          tasks.map((task, index) => {
           const isLast = index === tasks.length - 1;
           const isOverdue = !!task.isOverdue;
 
@@ -103,7 +108,8 @@ const BriefDueTasks: React.FC<BriefDueTasksProps> = ({
               {!isLast && <View style={styles.divider} />}
             </React.Fragment>
           );
-        })}
+        })
+        )}
       </View>
     </View>
   );
@@ -215,6 +221,17 @@ const styles = StyleSheet.create({
   divider: {
     height: 1,
     backgroundColor: '#1F3352',
+  },
+  emptyContainer: {
+    paddingVertical: 18,
+    paddingHorizontal: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  emptyText: {
+    fontSize: 14,
+    fontFamily: 'Roboto-Regular',
+    color: '#8A97AB',
   },
 });
 

@@ -15,7 +15,12 @@ const BriefWeekDayByDay: React.FC<BriefWeekDayByDayProps> = ({ days }) => {
       <Text style={styles.sectionTitle}>Day by day</Text>
 
       <View style={styles.card}>
-        <View style={styles.columnsRow}>
+        {days.length === 0 ? (
+          <View style={styles.emptyContainer}>
+            <Text style={styles.emptyText}>No activity recorded for this week.</Text>
+          </View>
+        ) : (
+          <View style={styles.columnsRow}>
           {days.map((day) => {
             const isHighlighted = !!day.isHighlighted; // Saturday busiest
             const isToday = !!day.isToday; // Friday 30
@@ -69,6 +74,7 @@ const BriefWeekDayByDay: React.FC<BriefWeekDayByDayProps> = ({ days }) => {
             );
           })}
         </View>
+        )}
       </View>
     </View>
   );
@@ -158,6 +164,17 @@ const styles = StyleSheet.create({
     lineHeight: 20,
     fontFamily: 'Roboto-Bold',
     color: Colors.primary, // #F0913A
+  },
+  emptyContainer: {
+    paddingVertical: 18,
+    paddingHorizontal: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  emptyText: {
+    fontSize: 14,
+    fontFamily: 'Roboto-Regular',
+    color: '#8A97AB',
   },
 });
 
