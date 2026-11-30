@@ -8,9 +8,12 @@ import {
   ScrollView,
   Alert,
   Linking,
+  Platform,
+  PermissionsAndroid,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Feather from '@react-native-vector-icons/feather';
+import { Camera, CameraType, TorchMode } from 'react-native-camera-kit';
 import Colors from '../../../units/Colors';
 
 export type CameraPermissionStatus = 'not_determined' | 'granted' | 'denied';
@@ -67,6 +70,31 @@ export const ScanDocumentModal: React.FC<ScanDocumentModalProps> = ({
     return 'permission_prompt';
   });
   const [scanMode, setScanMode] = useState<'Auto' | 'Manual'>('Auto');
+  const [torchMode, setTorchMode] = useState<TorchMode>('off');
+
+  const requestNativeCameraPermission = async (): Promise<boolean> => {
+    try {
+      if (Platform.OS === 'android') {
+        const granted = await PermissionsAndroid.check(
+          PermissionsAndroid.PERMISSIONS.CAMERA
+        );
+        if (granted) return true;
+        const res = await PermissionsAndroid.request(
+          PermissionsAndroid.PERMISSIONS.CAMERA,
+          {
+            title: 'Camera Permission',
+            message: 'HosynQ needs access to your camera to scan documents.',
+            buttonPositive: 'Allow',
+            buttonNegative: 'Cancel',
+          }
+        );
+        return res === PermissionsAndroid.RESULTS.GRANTED;
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  };
 
   // Item selections
   const [selectedItems, setSelectedItems] = useState({
@@ -258,9 +286,15 @@ export const ScanDocumentModal: React.FC<ScanDocumentModalProps> = ({
               ]}
             >
               <TouchableOpacity
-                onPress={() => {
-                  setCameraPermission('granted');
-                  setStage('camera');
+                onPress={async () => {
+                  const ok = await requestNativeCameraPermission();
+                  if (ok) {
+                    setCameraPermission('granted');
+                    setStage('camera');
+                  } else {
+                    setCameraPermission('denied');
+                    setStage('permission_denied');
+                  }
                 }}
                 activeOpacity={0.8}
                 style={styles.permissionPrimaryBtn}
@@ -388,8 +422,18 @@ export const ScanDocumentModal: React.FC<ScanDocumentModalProps> = ({
                 <Feather name="x" size={20} color={Colors.white} />
               </TouchableOpacity>
               <Text style={styles.headerTitle}>Scan document</Text>
-              <TouchableOpacity activeOpacity={0.7} style={styles.circleBtn}>
-                <Feather name="zap" size={20} color={Colors.white} />
+              <TouchableOpacity
+                activeOpacity={0.7}
+                style={[styles.circleBtn, torchMode === 'on' && styles.circleBtnActive]}
+                onPress={() => setTorchMode((prev) => (prev === 'on' ? 'off' : 'on'))}
+                accessibilityRole="button"
+                accessibilityLabel="Toggle torch"
+              >
+                <Feather
+                  name={torchMode === 'on' ? 'zap' : 'zap-off'}
+                  size={20}
+                  color={torchMode === 'on' ? Colors.primary : Colors.white}
+                />
               </TouchableOpacity>
             </View>
 
@@ -403,30 +447,21 @@ export const ScanDocumentModal: React.FC<ScanDocumentModalProps> = ({
               </View>
             </View>
 
-            {/* Camera Viewfinder with Corner Brackets */}
+            {/* Camera Viewfinder with Real Camera & Corner Brackets */}
             <View style={styles.viewfinderContainer}>
-              <View style={styles.documentFrame}>
+              <Camera
+                style={StyleSheet.absoluteFill}
+                cameraType={CameraType.Back}
+                torchMode={torchMode}
+                showFrame={false}
+                scanBarcode={false}
+              />
+              <View style={styles.documentFrame} pointerEvents="none">
                 {/* 4 Corner Markers */}
                 <View style={[styles.corner, styles.cornerTL]} />
                 <View style={[styles.corner, styles.cornerTR]} />
                 <View style={[styles.corner, styles.cornerBL]} />
                 <View style={[styles.corner, styles.cornerBR]} />
-
-                {/* Simulated Paper Graphic */}
-                <View style={styles.paperSheet}>
-                  <View style={styles.paperLineHeader} />
-                  <View style={styles.paperLineLong} />
-                  <View style={styles.paperLineMedium} />
-                  <View style={styles.paperLineLong} />
-                  <View style={styles.paperLineShort} />
-                  <View style={styles.spacer16} />
-                  <View style={styles.paperLineLong} />
-                  <View style={styles.paperLineMedium} />
-                  <View style={styles.paperLineShort} />
-                  <View style={styles.spacer16} />
-                  <View style={styles.paperLineMedium} />
-                  <View style={styles.paperLineShort} />
-                </View>
               </View>
             </View>
 
@@ -1389,6 +1424,11 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.surfaceHighlight,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  circleBtnActive: {
+    backgroundColor: 'rgba(240, 145, 58, 0.25)',
+    borderWidth: 1,
+    borderColor: Colors.primary,
   },
   circleBtnPlaceholder: {
     width: 36,
