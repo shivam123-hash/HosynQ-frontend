@@ -23,6 +23,9 @@ import {
   logout,
   resetFamilyState,
   resetLifeProfileState,
+  giveConsentThunk,
+  setLifeProfileConsent,
+  setConsentDenied,
 } from '../../redux';
 import { getMyMemberId, clearUserData } from '../../units/AsyncStorageManager';
 import {
@@ -43,6 +46,7 @@ export interface LifeProfileSectionConfig {
   iconBorderColor: string;
   badgeText?: string | null;
   badgeType?: SectionBadgeType;
+  isLocked?: boolean;
 }
 
 export interface MyLifeProfileScreenProps {
@@ -147,6 +151,12 @@ const MyLifeProfileScreen: React.FC<MyLifeProfileScreenProps> = ({
   const baseProfile = useAppSelector((state) => state.baseProfile);
   const lifeProfileFull = useAppSelector((state) => state.lifeProfile?.full);
   const lifeProfileSummary = useAppSelector((state) => state.lifeProfile?.summary);
+  const consent = useAppSelector((state) => state.lifeProfile?.consent);
+  const consentDenied = useAppSelector((state) => state.lifeProfile?.consentDenied);
+
+  const isDocsAndHealthLocked = Boolean(
+    consentDenied || (consent && consent.healthAndId === false && consentDenied)
+  );
 
   // Hydrate cached life profile from local storage immediately if Redux full is empty
   useEffect(() => {
@@ -369,6 +379,19 @@ const MyLifeProfileScreen: React.FC<MyLifeProfileScreenProps> = ({
   };
 
   const dynamicSections: LifeProfileSectionConfig[] = DEFAULT_SECTIONS.map((sec) => {
+    const isLockedSection =
+      isDocsAndHealthLocked && (sec.id === 'documents' || sec.id === 'health');
+
+    if (isLockedSection) {
+      return {
+        ...sec,
+        subtitle: 'Permission required to unlock',
+        badgeText: 'Locked',
+        badgeType: 'locked' as SectionBadgeType,
+        isLocked: true,
+      };
+    }
+
     const stepData = stepsMap[sec.id];
     if (!stepData) {
       return sec;
@@ -399,6 +422,7 @@ const MyLifeProfileScreen: React.FC<MyLifeProfileScreenProps> = ({
       subtitle: dynamicSubtitle,
       badgeText: badge.text,
       badgeType: badge.type,
+      isLocked: false,
     };
   });
 
@@ -412,7 +436,7 @@ const MyLifeProfileScreen: React.FC<MyLifeProfileScreenProps> = ({
     authUser?.memberId ||
     authUser?.myMemberId;
 
-  const handleSectionPress = (sectionId: string) => {
+  const navigateToSection = (sectionId: string) => {
     if (onSectionPress) {
       onSectionPress(sectionId);
       return;
@@ -441,6 +465,56 @@ const MyLifeProfileScreen: React.FC<MyLifeProfileScreenProps> = ({
         }
       }
     }
+  };
+
+  const handleSectionPress = (sectionId: string) => {
+    const isLockedSection =
+      isDocsAndHealthLocked && (sectionId === 'documents' || sectionId === 'health');
+
+    if (isLockedSection) {
+      Alert.alert(
+        'Section Locked',
+        'Important documents and Health profile are locked because permission was denied. Would you like to allow permission to unlock them?',
+        [
+          { text: 'Cancel', style: 'cancel' },
+          {
+            text: 'Allow & Unlock',
+            onPress: async () => {
+              try {
+                const targetMemberId =
+                  currentMemberId && currentMemberId !== 'me' ? currentMemberId : undefined;
+                await dispatch(
+                  giveConsentThunk({
+                    kind: 'HEALTH_AND_ID',
+                    ...(targetMemberId ? { memberId: targetMemberId } : {}),
+                  })
+                ).unwrap();
+                try {
+                  await dispatch(
+                    giveConsentThunk({
+                      kind: 'DOCUMENT_READING',
+                    })
+                  ).unwrap();
+                } catch {
+                  // non-fatal
+                }
+                dispatch(setLifeProfileConsent({ healthAndId: true, canGive: true }));
+                dispatch(setConsentDenied(false));
+                navigateToSection(sectionId);
+              } catch (err: any) {
+                Alert.alert(
+                  'Permission Error',
+                  err?.message || 'Could not record permission. Please try again.'
+                );
+              }
+            },
+          },
+        ]
+      );
+      return;
+    }
+
+    navigateToSection(sectionId);
   };
 
   const handleLogout = () => {
@@ -539,6 +613,7 @@ const MyLifeProfileScreen: React.FC<MyLifeProfileScreenProps> = ({
               iconBorderColor={section.iconBorderColor}
               badgeText={section.badgeText}
               badgeType={section.badgeType}
+              isLocked={section.isLocked}
               onPress={() => handleSectionPress(section.id)}
               showDivider={index < dynamicSections.length - 1}
             />

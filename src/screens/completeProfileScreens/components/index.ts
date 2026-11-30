@@ -58,5 +58,8 @@ export * from './TabTransitionView';
 export { default as InterestCategoryGroup } from './InterestCategoryGroup';
 export * from './InterestCategoryGroup';
 
+export { default as DocumentConsentModal } from './DocumentConsentModal';
+export * from './DocumentConsentModal';
+
 export { default as DocumentPhotoUploadField } from './DocumentPhotoUploadField';
 export * from './DocumentPhotoUploadField';

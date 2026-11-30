@@ -9,6 +9,11 @@ import {
   getCachedLifeProfile,
 } from '../../../units/AsyncStorageManager';
 
+export interface LifeProfileConsent {
+  healthAndId: boolean;
+  canGive: boolean;
+}
+
 export interface LifeProfileState {
   full: any | null;
   summary: any | null;
@@ -17,6 +22,8 @@ export interface LifeProfileState {
   health: any | null;
   vaccination: any | null;
   interests: any | null;
+  consent: LifeProfileConsent | null;
+  consentDenied: boolean;
   loading: boolean;
   sectionLoading: {
     full?: boolean;
@@ -38,6 +45,8 @@ const initialState: LifeProfileState = {
   health: null,
   vaccination: null,
   interests: null,
+  consent: null,
+  consentDenied: false,
   loading: false,
   sectionLoading: {},
   error: null,
@@ -303,6 +312,22 @@ const lifeProfileSlice = createSlice({
       }
     },
     resetLifeProfileState: () => initialState,
+    setLifeProfileConsent: (
+      state,
+      action: PayloadAction<Partial<LifeProfileConsent>>
+    ) => {
+      state.consent = {
+        healthAndId:
+          action.payload.healthAndId ?? state.consent?.healthAndId ?? false,
+        canGive: action.payload.canGive ?? state.consent?.canGive ?? true,
+      };
+      if (action.payload.healthAndId) {
+        state.consentDenied = false;
+      }
+    },
+    setConsentDenied: (state, action: PayloadAction<boolean>) => {
+      state.consentDenied = action.payload;
+    },
   },
   extraReducers: (builder) => {
     // Load Cached
@@ -322,6 +347,17 @@ const lifeProfileSlice = createSlice({
       state.loading = false;
       state.sectionLoading.full = false;
       state.full = action.payload;
+      const consentData =
+        (action.payload as any)?.consent || (action.payload as any)?.data?.consent;
+      if (consentData) {
+        state.consent = {
+          healthAndId: Boolean(consentData.healthAndId),
+          canGive:
+            consentData.canGive !== undefined
+              ? Boolean(consentData.canGive)
+              : true,
+        };
+      }
     });
     builder.addCase(fetchLifeProfileFullThunk.rejected, (state, action) => {
       state.loading = false;
@@ -497,6 +533,8 @@ export const {
   clearLifeProfileError,
   setCachedLifeProfile,
   resetLifeProfileState,
+  setLifeProfileConsent,
+  setConsentDenied,
 } = lifeProfileSlice.actions;
 export default lifeProfileSlice.reducer;
 

@@ -9,6 +9,7 @@ import {
   Alert,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useNavigation } from '@react-navigation/native';
 import Feather from '@react-native-vector-icons/feather';
 import Ionicons from '@react-native-vector-icons/ionicons';
 import { RFValue } from 'react-native-responsive-fontsize';
@@ -22,6 +23,9 @@ import {
   updateLifeProfileSectionThunk,
   deleteDocumentThunk,
   getMyFamilyThunk,
+  giveConsentThunk,
+  setLifeProfileConsent,
+  setConsentDenied,
 } from '../../../redux';
 import lifeProfileServices from '../../../services/lifeProfileServices';
 import { getMyMemberId } from '../../../units/AsyncStorageManager';
@@ -31,6 +35,7 @@ import {
   DocumentGroupCard,
   DocumentItemRow,
   DocumentReminderBanner,
+  DocumentConsentModal,
 } from '../components';
 import AddPassportScreen, {
   PassportFormData,
@@ -118,10 +123,18 @@ const ImportantDocumentsScreen: React.FC<ImportantDocumentsScreenProps> = ({
 }) => {
   const insets = useSafeAreaInsets();
   const dispatch = useAppDispatch();
+  let navigation: any = null;
+  try {
+    navigation = useNavigation();
+  } catch {
+    navigation = null;
+  }
   const authUser = useAppSelector((state) => state.auth?.user || state.emailAuth?.user);
   const familyState = useAppSelector((state) => (state as any).family);
   const lifeProfileDocuments = useAppSelector((state) => state.lifeProfile?.documents);
   const lifeProfileFull = useAppSelector((state) => state.lifeProfile?.full);
+  const consent = useAppSelector((state) => state.lifeProfile?.consent);
+  const consentDenied = useAppSelector((state) => state.lifeProfile?.consentDenied);
 
   const resolvedMemberId =
     memberId ||
@@ -152,6 +165,78 @@ const ImportantDocumentsScreen: React.FC<ImportantDocumentsScreenProps> = ({
   const [editingDocId, setEditingDocId] = useState<string | undefined>(undefined);
   const [isSaving, setIsSaving] = useState<boolean>(false);
   const [isDeleting, setIsDeleting] = useState<boolean>(false);
+  const [showConsentModal, setShowConsentModal] = useState<boolean>(false);
+  const [consentLoading, setConsentLoading] = useState<boolean>(false);
+
+  // Auto-prompt permission modal if consent is loaded and healthAndId is false
+  useEffect(() => {
+    const hasConsent = consent?.healthAndId === true;
+    if (consent && !hasConsent && !consentDenied) {
+      setShowConsentModal(true);
+    }
+  }, [consent, consentDenied]);
+
+  const handleAllowConsent = async () => {
+    try {
+      setConsentLoading(true);
+      const targetMemberId =
+        resolvedMemberId && resolvedMemberId !== 'me' ? resolvedMemberId : undefined;
+
+      console.log('[ImportantDocuments Consent] Giving HEALTH_AND_ID consent for memberId:', targetMemberId);
+      await dispatch(
+        giveConsentThunk({
+          kind: 'HEALTH_AND_ID',
+          ...(targetMemberId ? { memberId: targetMemberId } : {}),
+        })
+      ).unwrap();
+
+      console.log('[ImportantDocuments Consent] Giving DOCUMENT_READING consent');
+      try {
+        await dispatch(
+          giveConsentThunk({
+            kind: 'DOCUMENT_READING',
+          })
+        ).unwrap();
+      } catch (err) {
+        console.log('[ImportantDocuments Consent] DOCUMENT_READING non-fatal:', err);
+      }
+
+      dispatch(setLifeProfileConsent({ healthAndId: true, canGive: true }));
+      dispatch(setConsentDenied(false));
+      setShowConsentModal(false);
+    } catch (error: any) {
+      console.log('[ImportantDocuments Consent] Error giving consent:', error);
+      Alert.alert(
+        'Permission Notice',
+        error?.message || 'Could not record permission right now. Please try again.'
+      );
+    } finally {
+      setConsentLoading(false);
+    }
+  };
+
+  const handleDenyConsent = () => {
+    console.log('[ImportantDocuments Consent] User denied consent -> returning to MyLifeProfile');
+    dispatch(setConsentDenied(true));
+    setShowConsentModal(false);
+    if (onBack) {
+      onBack();
+    } else if (navigation?.canGoBack?.()) {
+      navigation.goBack();
+    }
+  };
+
+  const handleOpenAddDoc = () => {
+    if (!consent?.healthAndId) {
+      setShowConsentModal(true);
+      return;
+    }
+    if (onAddDocument) {
+      onAddDocument();
+    }
+    setEditingDocId(undefined);
+    setIsAddModalVisible(true);
+  };
 
   const [savedPassport, setSavedPassport] = useState<PassportFormData | null>(
     null,
@@ -1317,13 +1402,7 @@ const ImportantDocumentsScreen: React.FC<ImportantDocumentsScreenProps> = ({
         {/* + Add document button */}
         <CommonBtn
           title="+ Add document"
-          onPress={() => {
-            if (onAddDocument) {
-              onAddDocument();
-            }
-            setEditingDocId(undefined);
-            setIsAddModalVisible(true);
-          }}
+          onPress={handleOpenAddDoc}
           backgroundColor={Colors.primary || '#F0913A'}
           textColor="#FFFFFF"
           height={52}
@@ -1333,10 +1412,7 @@ const ImportantDocumentsScreen: React.FC<ImportantDocumentsScreenProps> = ({
         {/* Scan a document */}
         <TouchableOpacity
           activeOpacity={0.7}
-          onPress={() => {
-            setEditingDocId(undefined);
-            setIsAddModalVisible(true);
-          }}
+          onPress={handleOpenAddDoc}
           style={styles.scanButton}
         >
           <Feather name="camera" size={17} color="#F0913A" />
@@ -1349,6 +1425,15 @@ const ImportantDocumentsScreen: React.FC<ImportantDocumentsScreenProps> = ({
         visible={isAddModalVisible}
         onClose={() => setIsAddModalVisible(false)}
         onSelectOption={handleSelectDocumentType}
+      />
+
+      {/* Permission Consent Modal */}
+      <DocumentConsentModal
+        visible={showConsentModal}
+        loading={consentLoading}
+        userName={userName}
+        onAllow={handleAllowConsent}
+        onDeny={handleDenyConsent}
       />
     </View>
   );

@@ -98,9 +98,6 @@ const arrayBufferToBase64 = (buffer: ArrayBuffer): string => {
 };
 
 const validateGiveConsentPayload = (payload: GiveConsentPayload): GiveConsentPayload => {
-  if (payload.kind === 'HEALTH_AND_ID' && !payload.memberId) {
-    throw new Error('memberId is required for HEALTH_AND_ID.');
-  }
   if (
     (payload.kind === 'TERMS' ||
       payload.kind === 'DOCUMENT_READING' ||

@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { Alert } from 'react-native';
+import { Alert, View } from 'react-native';
+import { useNavigation } from '@react-navigation/native';
 import {
   useAppDispatch,
   useAppSelector,
@@ -7,6 +8,9 @@ import {
   updateLifeProfileSectionThunk,
   fetchLifeProfileFullThunk,
   fetchMedicinesThunk,
+  giveConsentThunk,
+  setLifeProfileConsent,
+  setConsentDenied,
 } from '../../../redux';
 import { getMyMemberId } from '../../../units/AsyncStorageManager';
 import HealthProfileInputScreen, {
@@ -18,6 +22,7 @@ import {
   buildHealthPayload,
   mapBackendToHealthForm,
 } from './healthPayloadUtils';
+import { DocumentConsentModal } from '../components';
 
 export type HealthProfileMode = 'input' | 'details';
 
@@ -77,9 +82,18 @@ const HealthProfileScreen: React.FC<HealthProfileScreenProps> = ({
   onEyesightPress,
 }) => {
   const dispatch = useAppDispatch();
+  let navigation: any = null;
+  try {
+    navigation = useNavigation();
+  } catch {
+    navigation = null;
+  }
+
   const authUser = useAppSelector((state) => state.auth?.user || state.emailAuth?.user);
   const familyState = useAppSelector((state) => (state as any).family);
   const lifeProfileHealth = useAppSelector((state) => state.lifeProfile?.health);
+  const consent = useAppSelector((state) => state.lifeProfile?.consent);
+  const consentDenied = useAppSelector((state) => state.lifeProfile?.consentDenied);
 
   const resolvedMemberId =
     memberId ||
@@ -106,6 +120,67 @@ const HealthProfileScreen: React.FC<HealthProfileScreenProps> = ({
 
   const [currentMode, setCurrentMode] = useState<HealthProfileMode>(initialMode);
   const [isSaving, setIsSaving] = useState(false);
+  const [showConsentModal, setShowConsentModal] = useState(false);
+  const [consentLoading, setConsentLoading] = useState(false);
+
+  // Auto-prompt permission modal if consent is loaded and healthAndId is false
+  useEffect(() => {
+    const hasConsent = consent?.healthAndId === true;
+    if (consent && !hasConsent && !consentDenied) {
+      setShowConsentModal(true);
+    }
+  }, [consent, consentDenied]);
+
+  const handleAllowConsent = async () => {
+    try {
+      setConsentLoading(true);
+      const targetMemberId =
+        resolvedMemberId && resolvedMemberId !== 'me' ? resolvedMemberId : undefined;
+
+      console.log('[HealthProfile Consent] Giving HEALTH_AND_ID consent for memberId:', targetMemberId);
+      await dispatch(
+        giveConsentThunk({
+          kind: 'HEALTH_AND_ID',
+          ...(targetMemberId ? { memberId: targetMemberId } : {}),
+        })
+      ).unwrap();
+
+      try {
+        await dispatch(
+          giveConsentThunk({
+            kind: 'DOCUMENT_READING',
+          })
+        ).unwrap();
+      } catch (err) {
+        console.log('[HealthProfile Consent] DOCUMENT_READING note:', err);
+      }
+
+      dispatch(setLifeProfileConsent({ healthAndId: true, canGive: true }));
+      dispatch(setConsentDenied(false));
+      setShowConsentModal(false);
+    } catch (error: any) {
+      console.log('[HealthProfile Consent] Error giving consent:', error);
+      if (Alert?.alert) {
+        Alert.alert(
+          'Permission Notice',
+          error?.message || 'Could not record permission right now. Please try again.'
+        );
+      }
+    } finally {
+      setConsentLoading(false);
+    }
+  };
+
+  const handleDenyConsent = () => {
+    console.log('[HealthProfile Consent] User denied consent -> returning to MyLifeProfile');
+    dispatch(setConsentDenied(true));
+    setShowConsentModal(false);
+    if (onBack) {
+      onBack();
+    } else if (navigation?.canGoBack?.()) {
+      navigation.goBack();
+    }
+  };
   const [formData, setFormData] = useState<HealthProfileFormValues>(() => {
     if (initialData && 'doctor' in initialData && typeof initialData.doctor === 'object') {
       return {
@@ -177,12 +252,14 @@ const HealthProfileScreen: React.FC<HealthProfileScreenProps> = ({
       setCurrentMode('details');
     } catch (error: any) {
       console.log('[HealthProfile] Save Error:', error);
-      Alert.alert(
-        'Save Failed',
-        Array.isArray(error)
-          ? error.join('\n')
-          : error?.message || error || 'Failed to save health profile.'
-      );
+      if (Alert?.alert) {
+        Alert.alert(
+          'Save Failed',
+          Array.isArray(error)
+            ? error.join('\n')
+            : error?.message || error || 'Failed to save health profile.'
+        );
+      }
     } finally {
       setIsSaving(false);
     }
@@ -190,54 +267,72 @@ const HealthProfileScreen: React.FC<HealthProfileScreenProps> = ({
 
   if (currentMode === 'details') {
     return (
-      <HealthProfileDetailsScreen
-        data={formData}
-        userName={userName}
-        memberId={resolvedMemberId}
-        onBack={() => {
-          if (onBack) {
-            onBack();
-          } else {
-            setCurrentMode('input');
-          }
-        }}
-        onEditPress={() => setCurrentMode('input')}
-        onAddMedicine={onAddMedicine}
-        onMedicinePress={onMedicinePress}
-        onDoctorPress={onDoctorPress}
-        onClinicPress={onClinicPress}
-        onHospitalPress={onHospitalPress}
-        onCheckupsPress={onCheckupsPress}
-        onEyesightPress={onEyesightPress}
-      />
+      <View style={{ flex: 1 }}>
+        <HealthProfileDetailsScreen
+          data={formData}
+          userName={userName}
+          memberId={resolvedMemberId}
+          onBack={() => {
+            if (onBack) {
+              onBack();
+            } else {
+              setCurrentMode('input');
+            }
+          }}
+          onEditPress={() => setCurrentMode('input')}
+          onAddMedicine={onAddMedicine}
+          onMedicinePress={onMedicinePress}
+          onDoctorPress={onDoctorPress}
+          onClinicPress={onClinicPress}
+          onHospitalPress={onHospitalPress}
+          onCheckupsPress={onCheckupsPress}
+          onEyesightPress={onEyesightPress}
+        />
+        <DocumentConsentModal
+          visible={showConsentModal}
+          loading={consentLoading}
+          userName={userName}
+          onAllow={handleAllowConsent}
+          onDeny={handleDenyConsent}
+        />
+      </View>
     );
   }
 
   return (
-    <HealthProfileInputScreen
-      initialValues={formData}
-      userName={userName}
-      onClose={() => {
-        // If details exist (e.g. user entered edit mode from details), return to details
-        const rawHealth =
-          lifeProfileHealth?.data?.health ||
-          lifeProfileHealth?.health ||
-          lifeProfileHealth?.data ||
-          lifeProfileHealth;
-        const hasSavedHealth = !!(
-          rawHealth?.primaryDoctor ||
-          rawHealth?.doctorPhone ||
-          rawHealth?.clinicName ||
-          rawHealth?.allergies?.length
-        );
-        if (hasSavedHealth) {
-          setCurrentMode('details');
-        } else if (onBack) {
-          onBack();
-        }
-      }}
-      onSave={handleInputSave}
-    />
+    <View style={{ flex: 1 }}>
+      <HealthProfileInputScreen
+        initialValues={formData}
+        userName={userName}
+        onClose={() => {
+          // If details exist (e.g. user entered edit mode from details), return to details
+          const rawHealth =
+            lifeProfileHealth?.data?.health ||
+            lifeProfileHealth?.health ||
+            lifeProfileHealth?.data ||
+            lifeProfileHealth;
+          const hasSavedHealth = !!(
+            rawHealth?.primaryDoctor ||
+            rawHealth?.doctorPhone ||
+            rawHealth?.clinicName ||
+            rawHealth?.allergies?.length
+          );
+          if (hasSavedHealth) {
+            setCurrentMode('details');
+          } else if (onBack) {
+            onBack();
+          }
+        }}
+        onSave={handleInputSave}
+      />
+      <DocumentConsentModal
+        visible={showConsentModal}
+        loading={consentLoading}
+        userName={userName}
+        onAllow={handleAllowConsent}
+        onDeny={handleDenyConsent}
+      />
+    </View>
   );
 };
 

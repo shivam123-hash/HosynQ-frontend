@@ -4,7 +4,7 @@ import Feather from '@react-native-vector-icons/feather';
 import { RFValue } from 'react-native-responsive-fontsize';
 import Colors from '../../../units/Colors';
 
-export type SectionBadgeType = 'done' | 'due' | 'soon' | 'pending' | 'none';
+export type SectionBadgeType = 'done' | 'due' | 'soon' | 'pending' | 'locked' | 'none';
 
 export interface LifeProfileSectionItemProps {
   id: string;
@@ -15,6 +15,7 @@ export interface LifeProfileSectionItemProps {
   iconBorderColor?: string;
   badgeText?: string | null;
   badgeType?: SectionBadgeType;
+  isLocked?: boolean;
   onPress?: () => void;
   showDivider?: boolean;
 }
@@ -27,32 +28,37 @@ const LifeProfileSectionItem: React.FC<LifeProfileSectionItemProps> = ({
   iconBorderColor = 'rgba(56, 189, 248, 0.3)',
   badgeText,
   badgeType = 'none',
+  isLocked = false,
   onPress,
   showDivider = true,
 }) => {
   const isDone = badgeType === 'done' || badgeText?.toLowerCase() === 'done';
+  const isLockedBadge = isLocked || badgeType === 'locked' || badgeText?.toLowerCase() === 'locked';
   const isPending =
-    badgeType === 'pending' || badgeText?.toLowerCase().includes('pending');
+    !isLockedBadge && (badgeType === 'pending' || badgeText?.toLowerCase().includes('pending'));
   const isWarning =
-    badgeType === 'due' ||
-    badgeType === 'soon' ||
-    badgeText?.toLowerCase().includes('due') ||
-    badgeText?.toLowerCase().includes('soon');
+    !isLockedBadge &&
+    (badgeType === 'due' ||
+      badgeType === 'soon' ||
+      badgeText?.toLowerCase().includes('due') ||
+      badgeText?.toLowerCase().includes('soon'));
+
+  const effectiveBadgeText = isLocked ? 'Locked' : badgeText;
 
   return (
     <View>
       <TouchableOpacity
-        activeOpacity={0.7}
+        activeOpacity={isLocked ? 0.6 : 0.7}
         onPress={onPress}
-        style={styles.rowContainer}
+        style={[styles.rowContainer, isLocked && styles.rowLocked]}
       >
         {/* Left Icon Square */}
         <View
           style={[
             styles.iconBox,
             {
-              backgroundColor: iconBgColor,
-              borderColor: iconBorderColor,
+              backgroundColor: isLocked ? 'rgba(148, 163, 184, 0.08)' : iconBgColor,
+              borderColor: isLocked ? 'rgba(148, 163, 184, 0.2)' : iconBorderColor,
             },
           ]}
         >
@@ -61,18 +67,21 @@ const LifeProfileSectionItem: React.FC<LifeProfileSectionItemProps> = ({
 
         {/* Center Text Details */}
         <View style={styles.textContainer}>
-          <Text style={styles.titleText}>{title}</Text>
-          <Text style={styles.subtitleText}>{subtitle}</Text>
+          <Text style={[styles.titleText, isLocked && styles.titleLocked]}>{title}</Text>
+          <Text style={[styles.subtitleText, isLocked && styles.subtitleLocked]}>
+            {isLocked ? 'Permission required to unlock' : subtitle}
+          </Text>
         </View>
 
         {/* Right Badge (if any) */}
-        {badgeText ? (
+        {effectiveBadgeText ? (
           <View
             style={[
               styles.badgePill,
               isDone && styles.badgePillDone,
               isWarning && styles.badgePillWarning,
               isPending && styles.badgePillPending,
+              isLockedBadge && styles.badgePillLocked,
             ]}
           >
             <Text
@@ -81,20 +90,30 @@ const LifeProfileSectionItem: React.FC<LifeProfileSectionItemProps> = ({
                 isDone && styles.badgeTextDone,
                 isWarning && styles.badgeTextWarning,
                 isPending && styles.badgeTextPending,
+                isLockedBadge && styles.badgeTextLocked,
               ]}
             >
-              {badgeText}
+              {effectiveBadgeText}
             </Text>
           </View>
         ) : null}
 
-        {/* Right Chevron */}
-        <Feather
-          name="chevron-right"
-          size={16}
-          color="rgba(255, 255, 255, 0.3)"
-          style={styles.chevronIcon}
-        />
+        {/* Right Icon: Lock if locked, else Chevron */}
+        {isLocked ? (
+          <Feather
+            name="lock"
+            size={16}
+            color="#8E9CAE"
+            style={styles.chevronIcon}
+          />
+        ) : (
+          <Feather
+            name="chevron-right"
+            size={16}
+            color="rgba(255, 255, 255, 0.3)"
+            style={styles.chevronIcon}
+          />
+        )}
       </TouchableOpacity>
 
       {showDivider && <View style={styles.divider} />}
@@ -110,6 +129,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: 12,
     paddingHorizontal: 14,
+  },
+  rowLocked: {
+    opacity: 0.6,
+  },
+  titleLocked: {
+    color: '#94A3B8',
+  },
+  subtitleLocked: {
+    color: '#64748B',
   },
   iconBox: {
     width: 38,
@@ -156,6 +184,10 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(148, 163, 184, 0.12)',
     borderColor: 'rgba(148, 163, 184, 0.4)',
   },
+  badgePillLocked: {
+    backgroundColor: 'rgba(148, 163, 184, 0.1)',
+    borderColor: 'rgba(148, 163, 184, 0.35)',
+  },
   badgeText: {
     fontSize: RFValue(10),
     fontFamily: 'Roboto-SemiBold',
@@ -167,6 +199,9 @@ const styles = StyleSheet.create({
     color: '#F0913A',
   },
   badgeTextPending: {
+    color: '#94A3B8',
+  },
+  badgeTextLocked: {
     color: '#94A3B8',
   },
   chevronIcon: {
