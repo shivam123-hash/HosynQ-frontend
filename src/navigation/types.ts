@@ -133,6 +133,7 @@ export type RootStackParamList = {
   Auth: NavigatorScreenParams<AuthStackParamList>;
   Profile: NavigatorScreenParams<ProfileStackParamList>;
   Home: { initialTab?: NavigationTab } | undefined;
+  Search: undefined;
   YourBrief:
     | {
         initialTimeframe?: BriefTimeframe;

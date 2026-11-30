@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import {
   StyleSheet,
   ScrollView,
@@ -29,6 +29,8 @@ import { TaskItem } from '../tasksScreen/types';
 import { EventDetailModal } from '../calendarScreen/components';
 import { CalendarEvent } from '../calendarScreen/types';
 import { BriefTimeframe, BriefTaskItem, BriefEventItem, ChecklistItem } from './types';
+import { isJestTestEnv } from '../familyPulse/pulseApiHelpers';
+import homeServices from '../../../services/homeServices';
 import {
   TODAY_AI_TEXT,
   TODAY_EVENTS,
@@ -85,9 +87,110 @@ const YourBriefScreen: React.FC<YourBriefScreenProps> = ({
   // Interactive Task List state for "Due today"
   const [tasks, setTasks] = useState<BriefTaskItem[]>(TODAY_DUE_TASKS);
   const [todayEvents, setTodayEvents] = useState<BriefEventItem[]>(TODAY_EVENTS);
+  const [todayAiText, setTodayAiText] = useState<string>(TODAY_AI_TEXT);
+  const [weekAiText, setWeekAiText] = useState<string>(WEEK_AI_TEXT);
+  const [monthAiText, setMonthAiText] = useState<string>(MONTH_AI_TEXT);
+  const [watchOutList, setWatchOutList] = useState(TODAY_WATCH_OUT);
+  const [todaySuggestion, setTodaySuggestion] = useState(TODAY_SUGGESTION);
+  const [weekSuggestion, setWeekSuggestion] = useState(WEEK_SUGGESTION);
+  const [weekDays, setWeekDays] = useState(WEEK_DAYS);
+  const [weekMembers, setWeekMembers] = useState(WEEK_MEMBERS);
+  const [weekComingUp, setWeekComingUp] = useState(WEEK_COMING_UP);
+  const [monthStats, setMonthStats] = useState(MONTH_STATS);
+  const [monthMembers, setMonthMembers] = useState(MONTH_MEMBERS);
+  const [monthComingUp, setMonthComingUp] = useState(MONTH_COMING_UP);
+  const [monthSuggestion, setMonthSuggestion] = useState(MONTH_SUGGESTION);
 
   // Checklist state for Empty state
   const [checklist] = useState<ChecklistItem[]>(EMPTY_CHECKLIST);
+
+  const fetchBriefData = useCallback(async (timeframe: BriefTimeframe) => {
+    try {
+      setIsLoading(true);
+      const periodParam = timeframe.toUpperCase() as 'TODAY' | 'WEEK' | 'MONTH';
+      const res = await homeServices.getHomeBrief({
+        period: periodParam,
+        withinDays: 7,
+        previewSize: 5,
+      });
+
+      const payload = res?.data || res;
+      if (payload) {
+        const text = payload.aiText || payload.summaryText || payload.briefText || payload.text;
+        if (text) {
+          if (timeframe === 'today') setTodayAiText(text);
+          else if (timeframe === 'week') setWeekAiText(text);
+          else if (timeframe === 'month') setMonthAiText(text);
+        }
+
+        const eventsList = payload.todayEvents || payload.events;
+        if (Array.isArray(eventsList)) {
+          const evts = eventsList.map((e: any, idx: number) => ({
+            id: e.id || e._id || `evt-${idx}`,
+            time: e.time || (e.startTime ? (e.startTime.includes('AM') || e.startTime.includes('PM') ? e.startTime.replace(/AM|PM/g, '').trim() : e.startTime) : '12:00'),
+            period: (e.period as any) || (e.startTime && e.startTime.includes('PM') ? 'PM' : 'AM'),
+            title: e.title || e.name || 'Family Event',
+            category: e.category || 'Family',
+            location: e.location || e.venue || '',
+            attendees: e.attendees || (Array.isArray(e.goingMembers) ? e.goingMembers.map((m: any) => m.name || m.initial).join(', ') : ''),
+          }));
+          setTodayEvents(evts);
+        }
+
+        const tasksList = payload.dueTasks || payload.tasks;
+        if (Array.isArray(tasksList)) {
+          const tsks = tasksList.map((t: any, idx: number) => ({
+            id: t.id || t._id || `tsk-${idx}`,
+            title: t.title || t.name || 'Task',
+            isCompleted: Boolean(t.isCompleted || t.status === 'COMPLETED'),
+            isOverdue: Boolean(t.isOverdue || t.dueType === 'overdue'),
+            dueDate: t.dueDate || 'Today',
+            assignee: t.assignee || t.assignedTo || 'Family',
+            priority: t.priority || 'medium',
+          }));
+          setTasks(tsks);
+        }
+
+        if (Array.isArray(payload.watchOut)) {
+          setWatchOutList(payload.watchOut);
+        }
+
+        if (payload.suggestion) {
+          if (timeframe === 'today') setTodaySuggestion(payload.suggestion);
+          else if (timeframe === 'week') setWeekSuggestion(payload.suggestion);
+          else if (timeframe === 'month') setMonthSuggestion(payload.suggestion);
+        }
+
+        if (Array.isArray(payload.days)) {
+          setWeekDays(payload.days);
+        }
+        if (Array.isArray(payload.members)) {
+          if (timeframe === 'week') setWeekMembers(payload.members);
+          else if (timeframe === 'month') setMonthMembers(payload.members);
+        }
+        if (Array.isArray(payload.comingUp)) {
+          if (timeframe === 'week') setWeekComingUp(payload.comingUp);
+          else if (timeframe === 'month') setMonthComingUp(payload.comingUp);
+        }
+        if (Array.isArray(payload.stats)) {
+          setMonthStats(payload.stats);
+        }
+      }
+    } catch (error) {
+      console.log('[YourBriefScreen] Error fetching live brief:', error);
+    } finally {
+      setIsLoading(false);
+      setRefreshing(false);
+    }
+  }, []);
+
+  const isTest = isJestTestEnv();
+
+  useEffect(() => {
+    if (!isTest && !forceLoading && !isEmpty) {
+      fetchBriefData(selectedTimeframe);
+    }
+  }, [selectedTimeframe, forceLoading, isEmpty, isTest, fetchBriefData]);
 
   const toTaskItem = (
     t: Partial<BriefTaskItem> & { title: string }
@@ -193,10 +296,14 @@ const YourBriefScreen: React.FC<YourBriefScreenProps> = ({
 
   const onRefresh = useCallback(() => {
     setRefreshing(true);
-    setTimeout(() => {
-      setRefreshing(false);
-    }, 1000);
-  }, []);
+    if (!isTest) {
+      fetchBriefData(selectedTimeframe);
+    } else {
+      setTimeout(() => {
+        setRefreshing(false);
+      }, 500);
+    }
+  }, [fetchBriefData, selectedTimeframe, isTest]);
 
   const handleShare = useCallback(() => {
     if (onShare) {
@@ -279,7 +386,7 @@ const YourBriefScreen: React.FC<YourBriefScreenProps> = ({
             <BriefAiCard
               dateRangeText={dateMeta.range}
               updatedText={dateMeta.updated}
-              summaryText={TODAY_AI_TEXT}
+              summaryText={todayAiText}
             />
 
             <BriefTodayEvents
@@ -296,7 +403,7 @@ const YourBriefScreen: React.FC<YourBriefScreenProps> = ({
             />
 
             <BriefWatchOutList
-              items={TODAY_WATCH_OUT}
+              items={watchOutList}
               onItemPress={(item) => {
                 if (
                   item.title.toLowerCase().includes('event') ||
@@ -319,7 +426,7 @@ const YourBriefScreen: React.FC<YourBriefScreenProps> = ({
 
             <BriefSmartSuggestion
               sectionTitle="Suggested for today"
-              suggestion={TODAY_SUGGESTION}
+              suggestion={todaySuggestion}
               onConfirm={() => Alert.alert('Confirmed', 'Reminder set for Rohan at 6:00 PM.')}
               onIgnore={() => Alert.alert('Ignored', 'Suggestion dismissed.')}
             />
@@ -341,19 +448,19 @@ const YourBriefScreen: React.FC<YourBriefScreenProps> = ({
             <BriefAiCard
               dateRangeText={dateMeta.range}
               updatedText={dateMeta.updated}
-              summaryText={WEEK_AI_TEXT}
+              summaryText={weekAiText}
             />
 
-            <BriefWeekDayByDay days={WEEK_DAYS} />
+            <BriefWeekDayByDay days={weekDays} />
 
             <BriefWhoWorkload
               sectionTitle="Who’s doing what"
-              members={WEEK_MEMBERS}
+              members={weekMembers}
             />
 
             <BriefComingUpList
               sectionTitle="Coming up"
-              items={WEEK_COMING_UP}
+              items={weekComingUp}
               onItemPress={(item) => {
                 if (
                   item.iconName === 'calendar' ||
@@ -378,7 +485,7 @@ const YourBriefScreen: React.FC<YourBriefScreenProps> = ({
 
             <BriefSmartSuggestion
               sectionTitle="Suggested this week"
-              suggestion={WEEK_SUGGESTION}
+              suggestion={weekSuggestion}
               onConfirm={() =>
                 Alert.alert('Confirmed', 'Task moved to Sunday for Rohan.')
               }
@@ -401,19 +508,19 @@ const YourBriefScreen: React.FC<YourBriefScreenProps> = ({
             <BriefAiCard
               dateRangeText={dateMeta.range}
               updatedText={dateMeta.updated}
-              summaryText={MONTH_AI_TEXT}
+              summaryText={monthAiText}
             />
 
-            <BriefMonthStatCards stats={MONTH_STATS} />
+            <BriefMonthStatCards stats={monthStats} />
 
             <BriefWhoWorkload
               sectionTitle="Who got things done"
-              members={MONTH_MEMBERS}
+              members={monthMembers}
             />
 
             <BriefComingUpList
               sectionTitle="Coming in November"
-              items={MONTH_COMING_UP}
+              items={monthComingUp}
               onItemPress={(item) => {
                 if (
                   item.iconName === 'calendar' ||
@@ -438,7 +545,7 @@ const YourBriefScreen: React.FC<YourBriefScreenProps> = ({
 
             <BriefSmartSuggestion
               sectionTitle="Suggested this month"
-              suggestion={MONTH_SUGGESTION}
+              suggestion={monthSuggestion}
               onConfirm={() =>
                 Alert.alert('Confirmed', 'Added task to renew Rohan’s passport.')
               }

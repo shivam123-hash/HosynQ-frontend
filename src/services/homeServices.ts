@@ -229,6 +229,20 @@ const homeServices = {
       const res = await apiClient.get(API_ROUTES.HOME_NEEDS_ATTENTION, { params });
       return res.data;
     }),
+
+  /**
+   * GET /api/v1/search
+   */
+  search: (params: {
+    q: string;
+    type?: 'ALL' | 'MEMBERS' | 'EVENTS' | 'TASKS' | 'LISTS' | 'DOCUMENTS';
+    limit?: number;
+    before?: string;
+  }): Promise<any> =>
+    withHomeApiLog('GET /search', params, async () => {
+      const res = await apiClient.get(API_ROUTES.SEARCH, { params });
+      return res.data;
+    }),
 };
 
 export default homeServices;

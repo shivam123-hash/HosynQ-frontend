@@ -19,6 +19,9 @@ export type { NotificationsScreenProps } from './notificationsScreen/Notificatio
 export { default as YourBriefScreen } from './yourBriefScreen/YourBriefScreen';
 export type { YourBriefScreenProps } from './yourBriefScreen/YourBriefScreen';
 
+export { default as SearchScreen } from './searchScreen/SearchScreen';
+export type { SearchScreenProps } from './searchScreen/SearchScreen';
+
 export * from './addFlow';
 export * from './common';
 

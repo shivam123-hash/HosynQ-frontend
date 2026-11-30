@@ -66,6 +66,7 @@ export interface MainTabScreenProps {
   onExplorePress?: () => void;
   onOpenBrief?: (timeframe?: BriefTimeframe) => void;
   onOpenNeedsAttention?: () => void;
+  onSearchPress?: () => void;
 }
 
 const MainTabScreen: React.FC<MainTabScreenProps> = ({
@@ -76,6 +77,7 @@ const MainTabScreen: React.FC<MainTabScreenProps> = ({
   onExplorePress,
   onOpenBrief,
   onOpenNeedsAttention,
+  onSearchPress,
 }) => {
   const dispatch = useAppDispatch();
   const familyState = useAppSelector((state) => state.family);
@@ -177,6 +179,7 @@ const MainTabScreen: React.FC<MainTabScreenProps> = ({
             onCompassPress={handleOpenCompass}
             onOpenBrief={onOpenBrief}
             onOpenNeedsAttention={onOpenNeedsAttention}
+            onSearchPress={onSearchPress}
             onAllTasksPress={() => setActiveTab('tasks')}
             onOpenCalendar={() => setActiveTab('calendar')}
             onAddTaskPress={() => setCreateTaskModalVisible(true)}

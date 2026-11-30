@@ -10,7 +10,10 @@ import {
   View,
   Text,
   ActivityIndicator,
+  TouchableOpacity,
 } from 'react-native';
+import Feather from '@react-native-vector-icons/feather';
+import { RFValue } from 'react-native-responsive-fontsize';
 import { isJestTestEnv } from '../familyPulse/pulseApiHelpers';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
@@ -124,6 +127,7 @@ export interface HomeScreenProps {
   onAddPress?: () => void;
   onOpenBrief?: (timeframe?: BriefTimeframe) => void;
   onOpenNeedsAttention?: () => void;
+  onSearchPress?: () => void;
   showBottomNavBar?: boolean;
 }
 
@@ -146,6 +150,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
   onAddPress,
   onOpenBrief,
   onOpenNeedsAttention,
+  onSearchPress,
 }) => {
   let navigation: any = null;
   try {
@@ -920,6 +925,24 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
           <HomeScreenSkeleton />
         ) : (
           <>
+            {/* Search Bar matching HOME-01 */}
+            <TouchableOpacity
+              style={styles.searchBarContainer}
+              activeOpacity={0.8}
+              onPress={() => {
+                if (onSearchPress) {
+                  onSearchPress();
+                } else if (navigation) {
+                  navigation.navigate('Search');
+                }
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="Search"
+            >
+              <Feather name="search" size={18} color="#8E9CAE" style={styles.searchIcon} />
+              <Text style={styles.searchPlaceholderText}>Search</Text>
+            </TouchableOpacity>
+
             {/* User Greeting */}
             <HomeGreeting
               dateString={dynamicDateString}
@@ -1543,6 +1566,27 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     paddingBottom: 160, // Generous padding so content isn't obscured by floating BottomNavBar
+  },
+  searchBarContainer: {
+    height: 48,
+    borderRadius: 24,
+    borderWidth: 1.5,
+    borderColor: '#FF8A00',
+    backgroundColor: '#0D1D36',
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    marginHorizontal: 16,
+    marginTop: 8,
+    marginBottom: 6,
+  },
+  searchIcon: {
+    marginRight: 10,
+  },
+  searchPlaceholderText: {
+    fontSize: RFValue(14),
+    fontFamily: Fonts.medium,
+    color: '#8E9CAE',
   },
   loadingMoreContainer: {
     paddingVertical: 18,

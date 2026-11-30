@@ -4,6 +4,7 @@ import type { RootStackParamList, AuthStackParamList } from './types';
 import AuthNavigator from './AuthNavigator';
 import ProfileNavigator from './ProfileNavigator';
 import YourBriefScreen from '../screens/mainScreens/yourBriefScreen/YourBriefScreen';
+import SearchScreen from '../screens/mainScreens/searchScreen/SearchScreen';
 import NeedsAttentionScreen from '../screens/mainScreens/needsAttentionScreen/NeedsAttentionScreen';
 import { RemindersScreen } from '../screens/mainScreens/remindersScreen';
 import NotificationsScreen from '../screens/mainScreens/notificationsScreen/NotificationsScreen';
@@ -128,6 +129,31 @@ const RootNavigator: React.FC<RootNavigatorProps> = ({
             onNotificationsPress={() =>
               props.navigation.navigate('Notifications')
             }
+            onSearchPress={() =>
+              props.navigation.navigate('Search')
+            }
+          />
+        )}
+      </Stack.Screen>
+      <Stack.Screen name="Search">
+        {(props) => (
+          <SearchScreen
+            onBack={() => props.navigation.goBack()}
+            onSelectMember={(member) =>
+              props.navigation.navigate('MemberProfile', {
+                memberId: member.id,
+                memberName: member.name,
+              })
+            }
+            onSelectEvent={() =>
+              props.navigation.navigate('Home', { initialTab: 'calendar' })
+            }
+            onSelectTask={() =>
+              props.navigation.navigate('Tasks')
+            }
+            onSelectDocument={(doc) =>
+              props.navigation.navigate('VaultItemDetail', { itemId: doc.id })
+            }
           />
         )}
       </Stack.Screen>
@@ -230,6 +256,9 @@ const RootNavigator: React.FC<RootNavigatorProps> = ({
             }
             onNotificationsPress={() =>
               props.navigation.navigate('Notifications')
+            }
+            onSearchPress={() =>
+              props.navigation.navigate('Search')
             }
           />
         )}

@@ -203,6 +203,7 @@ const API_ROUTES = {
   HOME: 'home',
   HOME_BRIEF: 'home/brief',
   HOME_NEEDS_ATTENTION: 'home/needs-attention',
+  SEARCH: 'search',
 
   // Chat Endpoints
   CHAT_THREADS: 'chat/threads',
