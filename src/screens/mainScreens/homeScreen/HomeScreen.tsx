@@ -5,6 +5,11 @@ import {
   StatusBar,
   RefreshControl,
   Alert,
+  NativeScrollEvent,
+  NativeSyntheticEvent,
+  View,
+  Text,
+  ActivityIndicator,
 } from 'react-native';
 import { isJestTestEnv } from '../familyPulse/pulseApiHelpers';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -23,9 +28,13 @@ import {
   createCalendarEvent,
   updateCalendarEvent,
 } from '../../../redux/features/calendar/calendarSlice';
-import { deleteReminderThunk } from '../../../redux/features/reminders/remindersSlice';
-import { fetchNeedsAttentionThunk } from '../../../redux/features/home/needsAttentionSlice';
-import { ReminderApi } from '../../../services/remindersServices';
+import {
+  fetchHomePageThunk,
+  fetchHomeSectionThunk,
+  setActiveBriefPeriod,
+} from '../../../redux/features/home/homeSlice';
+import { BriefPeriod } from '../../../services/homeServices';
+import { getCurrentCoordinates } from '../../../services/locationService';
 import { isUUID } from '../tasksScreen/taskApiHelpers';
 import { mapApiTaskToUiTask } from '../tasksScreen/TasksScreen';
 import {
@@ -49,6 +58,7 @@ import {
   LifeProfileBanner,
   FamilyPulseSection,
   BottomNavBar,
+  HomeScreenSkeleton,
 } from './components';
 import { CreateTaskModal, TaskDetailModal } from '../tasksScreen/components';
 import { TaskItem as TasksScreenTaskItem } from '../tasksScreen/types';
@@ -239,6 +249,9 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
   const userInitial = firstName ? firstName.charAt(0).toUpperCase() : 'P';
 
   const now = new Date();
+  const homeState = useAppSelector((state) => state.home);
+  const homeSections = homeState?.sections || {};
+
   const currentHour = now.getHours();
   const dynamicGreeting = isTestEnv
     ? 'Good afternoon'
@@ -255,24 +268,67 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
         month: 'long',
       });
 
-  const unreadCount = notificationsState?.unreadCount ?? 0;
+  const unreadCount =
+    homeSections.HEADER?.unreadNotifications ??
+    (notificationsState?.unreadCount ?? 0);
 
   const attentionItems: AttentionItem[] = useMemo(() => {
     return (needsAttentionState?.items || [])
       .slice(0, 5)
       .map(mapHomeAttentionToHomeItem);
   }, [needsAttentionState?.items]);
+  const [attentionItems, setAttentionItems] = useState<AttentionItem[]>(
+    isTestEnv ? INITIAL_ATTENTION_ITEMS : []
+  );
   const [upcomingEvents, setUpcomingEvents] = useState<EventItem[]>(
     isTestEnv ? INITIAL_UPCOMING_EVENTS : []
   );
-  const [tasks, setTasks] = useState<TaskItem[]>(INITIAL_PENDING_TASKS);
-  const [recentlyDone, setRecentlyDone] = useState(INITIAL_RECENTLY_DONE);
-  const [familyMembers, setFamilyMembers] = useState<FamilyMemberStatus[]>(INITIAL_FAMILY_MEMBERS);
+  const [tasks, setTasks] = useState<TaskItem[]>(
+    isTestEnv ? INITIAL_PENDING_TASKS : []
+  );
+  const [recentlyDone, setRecentlyDone] = useState(
+    isTestEnv ? INITIAL_RECENTLY_DONE : []
+  );
+  const [familyMembers, setFamilyMembers] = useState<FamilyMemberStatus[]>(
+    isTestEnv ? INITIAL_FAMILY_MEMBERS : []
+  );
   const [suggestion, setSuggestion] = useState(INITIAL_SMART_SUGGESTION);
 
   // Sync tasks, calendar feed, reminders, vault alerts, and unread count on mount
+  // Sync tasks, calendar feed, home feed, and unread count on mount
   useEffect(() => {
+    if (isTestEnv) return;
     const todayStr = new Date().toISOString().slice(0, 10);
+    // 1. Initial Home Feed load (Batch 1: limit=7, previewSize=5, withinDays=7)
+    getCurrentCoordinates(1500)
+      .then((coords) => {
+        dispatch(
+          fetchHomePageThunk({
+            query: {
+              today: todayStr,
+              withinDays: 7,
+              previewSize: 5,
+              limit: 7,
+              lat: coords?.lat,
+              lng: coords?.lng,
+            },
+          })
+        );
+      })
+      .catch(() => {
+        dispatch(
+          fetchHomePageThunk({
+            query: {
+              today: todayStr,
+              withinDays: 7,
+              previewSize: 5,
+              limit: 7,
+            },
+          })
+        );
+      });
+
+    // 2. Background sync tasks, unread count & calendar
     dispatch(
       fetchTasks({
         status: 'PENDING',
@@ -299,11 +355,48 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
     }
   }, [dispatch, isTestEnv]);
 
-  // Sync with Redux tasks when available
+  // Sync Needs Attention from Home API
+  useEffect(() => {
+    const needsAttentionData = homeSections.NEEDS_ATTENTION;
+    if (needsAttentionData) {
+      const itemsList = Array.isArray(needsAttentionData.items) ? needsAttentionData.items : [];
+      const mapped: AttentionItem[] = itemsList.map((item: any) => ({
+        id: item.id || `att-${item.title}`,
+        title: item.title,
+        subtitle:
+          item.subtitle ||
+          (item.daysLeft !== undefined
+            ? item.daysLeft < 0
+              ? `${Math.abs(item.daysLeft)}d overdue`
+              : item.daysLeft === 0
+              ? 'Due today'
+              : `Due in ${item.daysLeft}d`
+            : 'Urgent attention required'),
+        type:
+          item.daysLeft !== undefined && item.daysLeft < 0
+            ? 'urgent'
+            : item.daysLeft !== undefined && item.daysLeft <= 1
+            ? 'warning'
+            : 'info',
+        dueDate: item.dueOn || 'Today',
+        category: (item.kind?.toLowerCase() || 'household') as any,
+      }));
+      setAttentionItems(mapped);
+    }
+  }, [homeSections.NEEDS_ATTENTION]);
+
+  // Sync with Redux tasks when available (or Home API PENDING_TASKS)
   const apiTasks = tasksState?.tasks || [];
   useEffect(() => {
-    if (apiTasks && apiTasks.length > 0) {
-      const mapped: TaskItem[] = apiTasks.map((t) => {
+    const pendingData = homeSections.PENDING_TASKS;
+    const hasPendingSection = Boolean(pendingData);
+    const sourceTasks =
+      pendingData?.tasks && Array.isArray(pendingData.tasks)
+        ? pendingData.tasks
+        : apiTasks;
+
+    if (hasPendingSection || (tasksState?.tasks && !tasksState?.loading)) {
+      const mapped: TaskItem[] = (sourceTasks || []).map((t: any) => {
         const uiTask = mapApiTaskToUiTask(t);
         const cat = (uiTask.category?.toLowerCase() || 'household') as TaskItem['category'];
         const validCat = ['household', 'finance', 'health', 'travel'].includes(cat) ? cat : 'household';
@@ -323,16 +416,22 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
       });
       setTasks(mapped);
     }
-  }, [apiTasks]);
+  }, [apiTasks, homeSections.PENDING_TASKS, tasksState?.tasks, tasksState?.loading]);
 
-  // Sync calendar events from Redux feed when available
+  // Sync calendar events from Redux feed or Home API UPCOMING_TODAY
   const apiCalendarEvents = calendarState?.feed?.events;
   useEffect(() => {
-    if (apiCalendarEvents) {
-      if (isTestEnv && apiCalendarEvents.length === 0) {
+    const upcomingData = homeSections.UPCOMING_TODAY;
+    const sourceEvents =
+      upcomingData?.events && Array.isArray(upcomingData.events) && upcomingData.events.length > 0
+        ? upcomingData.events
+        : apiCalendarEvents;
+
+    if (sourceEvents) {
+      if (isTestEnv && sourceEvents.length === 0) {
         return;
       }
-      const mapped: EventItem[] = apiCalendarEvents.map((e: any, idx: number) => {
+      const mapped: EventItem[] = sourceEvents.map((e: any, idx: number) => {
         const rawId = e.id || e.eventId || e._id;
         const eventId = rawId ? String(rawId) : `event-${idx}-${Date.now()}`;
         const timeStr = e.startTime || '15:00';
@@ -362,11 +461,56 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
       });
       setUpcomingEvents(mapped);
     }
-  }, [apiCalendarEvents, isTestEnv]);
+  }, [apiCalendarEvents, homeSections.UPCOMING_TODAY, isTestEnv]);
 
-  // Sync with Redux family members when available
-  const currentFamily = familyState?.myFamilyData?.family || familyState?.family;
+  // Sync recently done from Home API
   useEffect(() => {
+    const doneData = homeSections.RECENTLY_DONE;
+    if (doneData) {
+      const doneList = Array.isArray(doneData.tasks) ? doneData.tasks : [];
+      const mapped = doneList.map((t: any, idx: number) => ({
+        id: t.id || `done-${idx}`,
+        title: t.title || 'Completed Task',
+        completedBy: t.completedBy?.fullName || t.completedBy?.firstName || 'Family member',
+        timeAgo: 'Recently',
+      }));
+      setRecentlyDone(mapped);
+    }
+  }, [homeSections.RECENTLY_DONE]);
+
+  // Sync with Redux family members or Home API FAMILY_PULSE
+  const currentFamily = familyState?.myFamilyData?.family || familyState?.family;
+  const familyName = useMemo(() => {
+    return (
+      currentFamily?.name ||
+      (familyState?.basicFamilyData as any)?.name ||
+      (familyState?.basicFamilyData as any)?.familyName ||
+      'The Sharma Family'
+    );
+  }, [currentFamily, familyState?.basicFamilyData]);
+
+  useEffect(() => {
+    const pulseData = homeSections.FAMILY_PULSE;
+    if (pulseData?.members && Array.isArray(pulseData.members) && pulseData.members.length > 0) {
+      const mappedMembers: FamilyMemberStatus[] = pulseData.members.map(
+        (m: any, idx: number) => {
+          const name = m.fullName || (m.isMe ? 'You' : `Member ${idx + 1}`);
+          const initial = name.trim()[0]?.toUpperCase() || 'M';
+          return {
+            id: String(m.memberId || `mem-${idx}`),
+            name: m.isMe ? `${name.split(' ')[0]} (You)` : name.split(' ')[0],
+            initials: initial,
+            avatarBg: m.avatarColor || '#1F3A66',
+            status: m.state === 'HOME' ? 'At Home' : m.state === 'MOVING' ? 'On the move' : 'Online',
+            location: m.place || 'Home',
+            isSafe: true,
+          };
+        }
+      );
+      setFamilyMembers(mappedMembers);
+      return;
+    }
+
     if (currentFamily?.members && currentFamily.members.length > 0) {
       const mappedMembers: FamilyMemberStatus[] = currentFamily.members.map(
         (m: any, idx: number) => {
@@ -385,11 +529,60 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
       );
       setFamilyMembers(mappedMembers);
     }
-  }, [currentFamily]);
+  }, [currentFamily, homeSections.FAMILY_PULSE]);
 
   const calendarFamilyMembers = useMemo(() => {
     return extractFamilyMembersFromState(familyState);
   }, [familyState]);
+
+  // Dynamic Family Pulse metrics from Home API sections
+  const todaySection = homeSections.TODAY;
+  const weatherSection = homeSections.WEATHER;
+  const pulseSection = homeSections.FAMILY_PULSE;
+  const importantDateSection = homeSections.IMPORTANT_DATE;
+
+  const todayMetricsText = useMemo(() => {
+    if (todaySection) {
+      return `${todaySection.events ?? 0} events, ${todaySection.tasksPending ?? 0} tasks`;
+    }
+    return `${upcomingEvents.length} events, ${tasks.length} tasks`;
+  }, [todaySection, upcomingEvents.length, tasks.length]);
+
+  const weatherText = useMemo(() => {
+    if (weatherSection?.available && weatherSection.temperatureC !== null && weatherSection.temperatureC !== undefined) {
+      const temp = Math.round(weatherSection.temperatureC);
+      const cond = weatherSection.condition || 'Clear';
+      return `${temp}°C, ${cond.toLowerCase()}`;
+    }
+    return 'Weather unavailable';
+  }, [weatherSection]);
+
+  const safeText = useMemo(() => {
+    const counts = pulseSection?.counts;
+    if (!counts) return 'Everyone is safe';
+    if (counts.alert && counts.alert > 0) {
+      return `${counts.alert} need attention`;
+    }
+    if (counts.moving && counts.moving > 0) {
+      return `${(counts.safe ?? 0) + counts.moving} safe & moving`;
+    }
+    return 'Everyone is safe';
+  }, [pulseSection]);
+
+  const importantDateText = useMemo(() => {
+    const next = importantDateSection?.next;
+    if (!next) return null;
+    if (next.daysLeft === 0) {
+      return `${next.title} is today`;
+    }
+    if (next.daysLeft === 1) {
+      return `${next.title} is tomorrow`;
+    }
+    if (next.daysLeft < 0) {
+      return `${next.title} was ${Math.abs(next.daysLeft)}d ago`;
+    }
+    return `${next.title} is in ${next.daysLeft} days`;
+  }, [importantDateSection]);
 
   useEffect(() => {
     if (calendarFamilyMembers.length === 0 && !isTestEnv) {
@@ -399,18 +592,34 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
   }, [calendarFamilyMembers.length, dispatch, isTestEnv]);
 
   // Slide down to refresh Home data including Reminders & Vault alerts
+  // Pull to refresh with current coordinates and section refresh
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
     const todayStr = new Date().toISOString().slice(0, 10);
     try {
       await Promise.all([
+      const coords = await getCurrentCoordinates(3500);
+      await Promise.allSettled([
+        dispatch(
+          fetchHomePageThunk({
+            query: {
+              today: todayStr,
+              withinDays: 7,
+              previewSize: 5,
+              limit: 7,
+              lat: coords?.lat,
+              lng: coords?.lng,
+            },
+            isRefresh: true,
+          })
+        ),
+        dispatch(fetchUnreadCount()),
         dispatch(
           fetchTasks({
             status: 'PENDING',
             today: todayStr,
           })
         ),
-        dispatch(fetchUnreadCount()),
         dispatch(
           fetchCalendarFeed({
             from: todayStr,
@@ -419,18 +628,79 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
             show: ['EVENTS'],
           })
         ),
-        dispatch(
-          fetchNeedsAttentionThunk({
-            section: 'ALL',
-            withinDays: 60,
-            limit: 30,
-          })
-        ),
       ]);
     } finally {
       setRefreshing(false);
     }
   }, [dispatch]);
+
+  // Infinite scroll: load next sections batch when approaching bottom
+  const handleScroll = useCallback(
+    (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+      const { layoutMeasurement, contentOffset, contentSize } = event.nativeEvent;
+      const isCloseToBottom =
+        layoutMeasurement.height + contentOffset.y >= contentSize.height - 350;
+
+      if (
+        isCloseToBottom &&
+        homeState.pagination.hasMore &&
+        !homeState.loadingMore &&
+        !homeState.loading &&
+        homeState.pagination.nextCursor
+      ) {
+        const todayStr = new Date().toISOString().slice(0, 10);
+        dispatch(
+          fetchHomePageThunk({
+            query: {
+              today: todayStr,
+              withinDays: 7,
+              previewSize: 5,
+              limit: 7,
+              before: homeState.pagination.nextCursor,
+            },
+            isLoadMore: true,
+          })
+        );
+      }
+    },
+    [dispatch, homeState.pagination, homeState.loadingMore, homeState.loading]
+  );
+
+  // Timeframe change on brief card (only updates BRIEF section data)
+  const handleTimeframeChange = useCallback(
+    (timeframe: BriefTimeframe) => {
+      const periodMap: Record<BriefTimeframe, BriefPeriod> = {
+        today: 'TODAY',
+        week: 'WEEK',
+        month: 'MONTH',
+      };
+      const targetPeriod = periodMap[timeframe] || 'TODAY';
+      dispatch(setActiveBriefPeriod(targetPeriod));
+      const todayStr = new Date().toISOString().slice(0, 10);
+      dispatch(
+        fetchHomeSectionThunk({
+          section: 'BRIEF',
+          params: {
+            period: targetPeriod,
+            today: todayStr,
+            withinDays: 7,
+            previewSize: 5,
+          },
+        })
+      );
+    },
+    [dispatch]
+  );
+
+  // Brief dynamic text & counts
+  const briefData = homeSections.BRIEF;
+  const dynamicBriefText =
+    briefData?.text ||
+    (isTestEnv
+      ? "Aarav's PTM is at 3:00 PM and Rohan is picking him up. The electricity bill of ₹2,840 is due tomorrow, and Dadi's BP tablets run out on Sunday."
+      : "Aarav's PTM is at 3:00 PM and Rohan is picking him up. The electricity bill of ₹2,840 is due tomorrow, and Dadi's BP tablets run out on Sunday. Weather is clear with a high of 27°C.");
+  const briefTaskCount = briefData?.basedOn?.tasks ?? tasks.length;
+  const briefEventCount = briefData?.basedOn?.events ?? upcomingEvents.length;
 
   // Task check/uncheck handler with Redux API synchronization
   const handleToggleTask = (taskId: string) => {
@@ -462,9 +732,23 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
 
     if (isUUID(taskId)) {
       if (willComplete) {
-        dispatch(completeTask({ taskId, today }));
+        dispatch(completeTask({ taskId, today })).then(() => {
+          dispatch(
+            fetchHomeSectionThunk({
+              section: 'PENDING_TASKS',
+              params: { today, previewSize: 5 },
+            })
+          );
+        });
       } else {
-        dispatch(reopenTask(taskId));
+        dispatch(reopenTask(taskId)).then(() => {
+          dispatch(
+            fetchHomeSectionThunk({
+              section: 'PENDING_TASKS',
+              params: { today, previewSize: 5 },
+            })
+          );
+        });
       }
     }
   };
@@ -574,6 +858,8 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.scrollContent}
+        onScroll={handleScroll}
+        scrollEventThrottle={200}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -583,33 +869,37 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
           />
         }
       >
-        {/* User Greeting */}
-        <HomeGreeting
-          dateString={dynamicDateString}
-          greeting={dynamicGreeting}
-          userName={firstName}
-        />
+        {!homeState.hasLoadedInitial && homeState.loading && !isTestEnv ? (
+          <HomeScreenSkeleton />
+        ) : (
+          <>
+            {/* User Greeting */}
+            <HomeGreeting
+              dateString={dynamicDateString}
+              greeting={dynamicGreeting}
+              userName={firstName}
+            />
 
-        {/* AI Daily Brief Card */}
-        <BriefCard
-          onReadFullBrief={() =>
-            onOpenBrief
-              ? onOpenBrief('today')
-              : Alert.alert(
-                  'Daily AI Brief',
-                  "Aarav's PTM is at 3:00 PM and Rohan is picking him up. The electricity bill of ₹2,840 is due tomorrow, and Dadi's BP tablets run out on Sunday. Weather is clear with a high of 27°C."
-                )
-          }
-          onTimeframeChange={(tf) => onOpenBrief?.(tf)}
-        />
+            {/* AI Daily Brief Card */}
+            <BriefCard
+              todayBriefText={dynamicBriefText}
+              taskCount={briefTaskCount}
+              eventCount={briefEventCount}
+              onReadFullBrief={() =>
+                onOpenBrief
+                  ? onOpenBrief((homeState.activeBriefPeriod.toLowerCase() as any))
+                  : Alert.alert('Daily AI Brief', dynamicBriefText)
+              }
+              onTimeframeChange={handleTimeframeChange}
+            />
 
-        {/* 4 Quick Action Buttons */}
-        <QuickActionsBar
-          onAddTask={handleAddTaskPress}
-          onAddEvent={onAddEventPress}
-          onHeadingHome={handleHeadingHomePress}
-          onScan={onScanPress}
-        />
+            {/* 4 Quick Action Buttons */}
+            <QuickActionsBar
+              onAddTask={handleAddTaskPress}
+              onAddEvent={onAddEventPress}
+              onHeadingHome={handleHeadingHomePress}
+              onScan={onScanPress}
+            />
 
         {/* Needs Attention (Unified API: Reminders, Tasks, Vault, Life Profile, Important Dates) */}
         <NeedsAttentionSection
@@ -802,8 +1092,21 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
         {/* Family Pulse Status & AI Suggestion */}
         <FamilyPulseSection
           members={familyMembers}
+          familyName={familyName}
+          memberCount={currentFamily?.members?.length || familyMembers.length || 2}
           suggestion={suggestion}
+          todayMetricsText={todayMetricsText}
+          weatherText={weatherText}
+          importantDateText={importantDateText}
+          safeText={safeText}
           onOpenPulse={onOpenPulse || (() => setInternalPulseVisible(true))}
+          onFamilyPress={() => {
+            if (onOpenFamilyHub) {
+              onOpenFamilyHub();
+            } else {
+              setInternalFamilyHubVisible(true);
+            }
+          }}
           onMemberPress={(_m) => {
             if (onOpenFamilyHub) {
               onOpenFamilyHub();
@@ -828,6 +1131,15 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
             }))
           }
         />
+
+        {homeState.loadingMore && (
+          <View style={styles.loadingMoreContainer}>
+            <ActivityIndicator size="small" color={Colors.primary} />
+            <Text style={styles.loadingMoreText}>Loading more...</Text>
+          </View>
+        )}
+          </>
+        )}
       </ScrollView>
 
       {/* Floating Bottom Navigation Bar */}
@@ -1073,12 +1385,6 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
           setCompassInitialScreen('compass');
           setInternalCompassVisible(true);
         }}
-        onOpenMembers={() => {
-          setInternalFamilyHubVisible(false);
-          if (navigation && typeof navigation.navigate === 'function') {
-            navigation.navigate('Members');
-          }
-        }}
         onInviteMember={() => {
           setInternalFamilyHubVisible(false);
           if (navigation && typeof navigation.navigate === 'function') {
@@ -1176,5 +1482,16 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     paddingBottom: 160, // Generous padding so content isn't obscured by floating BottomNavBar
+  },
+  loadingMoreContainer: {
+    paddingVertical: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  loadingMoreText: {
+    fontSize: 12,
+    fontFamily: 'Roboto-Regular',
+    color: '#8A97AB',
   },
 });

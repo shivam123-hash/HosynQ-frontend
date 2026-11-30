@@ -5,7 +5,7 @@ import { Platform, NativeModules } from 'react-native';
  * Current Mac Wi-Fi IP: 192.168.1.11
  * (Find by running `ifconfig | grep "inet 192"` in Mac terminal)
  */
-export const DEV_MACHINE_IP = '192.168.1.11';
+export const DEV_MACHINE_IP = '192.168.29.41';
 
 /**
  * Automatically extracts the development host IP:
@@ -202,6 +202,11 @@ const API_ROUTES = {
   // Reminders Endpoints (Postman Requests #1-#5)
   REMINDERS: 'reminders',
   REMINDER_BY_ID: (id: string) => `reminders/${id}`,
+  // Home Screen Endpoints (HOME-01 to HOME-14)
+  HOME: 'home',
+  HOME_BRIEF: 'home/brief',
+  HOME_NEEDS_ATTENTION: 'home/needs-attention',
+
   // Chat Endpoints
   CHAT_THREADS: 'chat/threads',
   CHAT_THREAD_MESSAGES: (threadId: string, queryParams?: { limit?: number; before?: string }) => {

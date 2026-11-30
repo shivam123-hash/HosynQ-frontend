@@ -16,6 +16,7 @@ import vaultReducer from './features/vault/vaultSlice';
 import remindersReducer from './features/reminders/remindersSlice';
 import needsAttentionReducer from './features/home/needsAttentionSlice';
 import chatReducer from './features/chat/chatSlice';
+import homeReducer from './features/home/homeSlice';
 import { setStore } from './storeRegistry';
 
 export const store = configureStore({
@@ -36,6 +37,7 @@ export const store = configureStore({
     reminders: remindersReducer,
     needsAttention: needsAttentionReducer,
     chat: chatReducer,
+    home: homeReducer,
   },
   middleware: (getDefaultMiddleware) =>
     getDefaultMiddleware({
