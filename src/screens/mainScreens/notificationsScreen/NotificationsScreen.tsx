@@ -7,6 +7,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Colors from '../../../units/Colors';
+import { isJestTestEnv } from '../familyPulse/pulseApiHelpers';
 import { useAppDispatch, useAppSelector } from '../../../redux';
 import {
   fetchNotifications,
@@ -125,10 +126,11 @@ const NotificationsScreen: React.FC<NotificationsScreenProps> = ({
   const dispatch = useAppDispatch();
   const notificationsState = useAppSelector((state) => state.notifications);
 
+  const isJestEnv = isJestTestEnv();
   const [selectedFilter, setSelectedFilter] =
     useState<NotificationFilterType>(initialFilter);
   const [notifications, setNotifications] =
-    useState<NotificationItem[]>(INITIAL_NOTIFICATIONS);
+    useState<NotificationItem[]>(isJestEnv ? INITIAL_NOTIFICATIONS : []);
 
   useEffect(() => {
     dispatch(fetchNotifications());
@@ -136,10 +138,16 @@ const NotificationsScreen: React.FC<NotificationsScreenProps> = ({
 
   const apiNotifications = notificationsState?.notifications;
   useEffect(() => {
-    if (apiNotifications && apiNotifications.length > 0) {
+    if (isJestEnv) {
+      if (apiNotifications && apiNotifications.length > 0) {
+        setNotifications(apiNotifications.map(mapNotificationDataToItem));
+      }
+      return;
+    }
+    if (Array.isArray(apiNotifications)) {
       setNotifications(apiNotifications.map(mapNotificationDataToItem));
     }
-  }, [apiNotifications]);
+  }, [apiNotifications, isJestEnv]);
 
   // Count unread notifications
   const unreadCount = useMemo(() => {

@@ -441,11 +441,19 @@ export const ScanDocumentModal: React.FC<ScanDocumentModalProps> = ({
     if (cameraRef.current && typeof cameraRef.current.capture === 'function') {
       try {
         const photo = await cameraRef.current.capture();
-        if (photo?.uri) {
+        const rawUri = photo?.uri || photo?.path;
+        if (rawUri) {
+          const normalizedUri =
+            rawUri.startsWith('file://') ||
+            rawUri.startsWith('content://') ||
+            rawUri.startsWith('http')
+              ? rawUri
+              : `file://${rawUri}`;
           await runDocumentRead({
-            uri: photo.uri,
-            name: `scan_${Date.now()}.jpg`,
+            uri: normalizedUri,
+            name: photo?.name || `scan_${Date.now()}.jpg`,
             type: 'image/jpeg',
+            size: photo?.size,
           });
           return;
         }

@@ -8,3 +8,4 @@ export * from './FamilyVaultModal';
 export * from './ConfirmationToast';
 export * from './ReminderDialog';
 export * from './reminderApiHelpers';
+export * from './useDocumentAccessConsent';

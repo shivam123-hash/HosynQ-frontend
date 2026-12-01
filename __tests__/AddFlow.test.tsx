@@ -582,25 +582,7 @@ describe('Add Flow Components (ADD-01 to ADD-25)', () => {
       'HosynQ can read PDF, JPG and JPEG files. Save the sheet as a PDF and try again.'
     );
     expect(texts).toContain('Choose another file');
-    expect(texts).toContain('Scan with camera instead');
-
-    // Tap "Scan with camera instead"
-    const scanCameraBtn = renderer.root
-      .findAllByType(TouchableOpacity)
-      .find((t) => {
-        const textChild = t
-          .findAllByType(Text)
-          .find((txt) => txt.props.children === 'Scan with camera instead');
-        return Boolean(textChild);
-      });
-    expect(scanCameraBtn).toBeTruthy();
-
-    await ReactTestRenderer.act(async () => {
-      scanCameraBtn?.props.onPress();
-    });
-
-    expect(onClose).toHaveBeenCalled();
-    expect(onScanWithCamera).toHaveBeenCalled();
+    expect(texts).not.toContain('Scan with camera instead');
 
     // Tap "Choose another file" to return to picker
     const chooseAnotherBtn = renderer.root
@@ -661,7 +643,7 @@ describe('Add Flow Components (ADD-01 to ADD-25)', () => {
       'Files can be up to 25 MB. Try scanning fewer pages, or split the PDF.'
     );
     expect(texts).toContain('Choose another file');
-    expect(texts).toContain('Scan with camera instead');
+    expect(texts).not.toContain('Scan with camera instead');
 
     await ReactTestRenderer.act(async () => {
       renderer.unmount();

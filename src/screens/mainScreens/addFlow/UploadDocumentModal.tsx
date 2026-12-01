@@ -357,21 +357,6 @@ export const UploadDocumentModal: React.FC<UploadDocumentModalProps> = ({
                 Choose another file
               </Text>
             </TouchableOpacity>
-
-            <TouchableOpacity
-              onPress={() => {
-                onClose();
-                onScanWithCamera?.();
-              }}
-              activeOpacity={0.7}
-              style={styles.scanCameraBtn}
-              accessibilityRole="button"
-              accessibilityLabel="Scan with camera instead"
-            >
-              <Text style={styles.scanCameraText}>
-                Scan with camera instead
-              </Text>
-            </TouchableOpacity>
           </View>
         </View>
       ) : (
@@ -422,23 +407,6 @@ export const UploadDocumentModal: React.FC<UploadDocumentModalProps> = ({
                     <Text style={styles.quickActionText}>Browse Files</Text>
                   </TouchableOpacity>
                 </View>
-
-                {onScanWithCamera && (
-                  <TouchableOpacity
-                    onPress={() => {
-                      onClose();
-                      onScanWithCamera();
-                    }}
-                    activeOpacity={0.7}
-                    style={[styles.scanCameraBtn, { marginBottom: 8 }]}
-                    accessibilityRole="button"
-                    accessibilityLabel="Scan with camera instead"
-                  >
-                    <Text style={styles.scanCameraText}>
-                      Scan with camera instead
-                    </Text>
-                  </TouchableOpacity>
-                )}
 
                 <TouchableOpacity
                   onPress={onClose}

@@ -11,7 +11,7 @@ export type ConsentKind =
   | 'MARKETING';
 
 export type ConsentStatusFilter = 'ALL' | 'ACTIVE' | 'WITHDRAWN';
-export type ConsentStatus = 'ACTIVE' | 'WITHDRAWN';
+export type ConsentStatus = 'ACTIVE' | 'WITHDRAWN' | 'NOT_GIVEN';
 
 export interface ConsentMemberSummary {
   memberId: string;
@@ -21,13 +21,13 @@ export interface ConsentMemberSummary {
 }
 
 export interface ConsentApiItem {
-  id: string;
+  id: string | null;
   kind: ConsentKind;
   version?: string | null;
   member: ConsentMemberSummary | null;
   asGuardian: boolean;
   status: ConsentStatus;
-  givenAt: string;
+  givenAt: string | null;
   withdrawnAt: string | null;
   canWithdraw: boolean;
 }

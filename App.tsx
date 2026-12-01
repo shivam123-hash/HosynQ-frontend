@@ -9,7 +9,16 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { NavigationContainer } from '@react-navigation/native';
 import { Provider } from 'react-redux';
 import RootNavigator from './src/navigation/RootNavigator';
+import {
+  navigationRef,
+  navigateFromNotification,
+} from './src/navigation/navigationRef';
 import { store, loadInitialState } from './src/redux';
+import { fetchUnreadCountThunk } from './src/redux/features/notifications/notificationsSlice';
+import {
+  registerPushDevice,
+  setupPushListeners,
+} from './src/services/pushNotificationService';
 import {
   fetchLifeProfileFullThunk,
   loadCachedLifeProfileThunk,
@@ -39,6 +48,15 @@ function AppContent() {
 
   useEffect(() => {
     configureGoogleSignIn();
+    const unsubscribePush = setupPushListeners({
+      onMessageReceived: () => {
+        store.dispatch(fetchUnreadCountThunk());
+      },
+      onNotificationTap: (data) => {
+        store.dispatch(fetchUnreadCountThunk());
+        navigateFromNotification(data);
+      },
+    });
 
     const bootstrapAuth = async () => {
       try {
@@ -106,6 +124,7 @@ function AppContent() {
               // Pre-fetch family details immediately so all screens have members available
               store.dispatch(getMyFamilyThunk());
               store.dispatch(getMyFamilyBasicThunk());
+              registerPushDevice({ promptPermission: false });
 
               setInitialTarget({
                 root: 'Home',
@@ -155,6 +174,9 @@ function AppContent() {
     };
 
     bootstrapAuth();
+    return () => {
+      unsubscribePush();
+    };
   }, []);
 
   if (isCheckingAuth) {
@@ -169,7 +191,7 @@ function AppContent() {
   return (
     <SafeAreaProvider>
       <StatusBar barStyle="light-content" />
-      <NavigationContainer>
+      <NavigationContainer ref={navigationRef}>
         <RootNavigator
           initialRouteName={initialTarget.root}
           authInitialRouteName={initialTarget.authScreen || 'Onboarding'}

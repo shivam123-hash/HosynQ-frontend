@@ -41,7 +41,10 @@ import {
   fetchHomeSectionThunk,
   setActiveBriefPeriod,
 } from '../../../redux/features/home/homeSlice';
-import { giveConsentThunk } from '../../../redux/features/consents/consentsSlice';
+import {
+  fetchConsentsThunk,
+  giveConsentThunk,
+} from '../../../redux/features/consents/consentsSlice';
 import { BriefPeriod } from '../../../services/homeServices';
 import {
   getCurrentCoordinates,
@@ -89,7 +92,9 @@ import {
   ConfirmationToast,
   ReminderItem,
   ToastConfig,
+  useDocumentAccessConsent,
 } from '../addFlow';
+import { DocumentConsentModal } from '../../completeProfileScreens/components';
 import { FamilyPulseModal, FamilyHubModal } from '../familyPulse';
 import { CompassModal, CompassScreenMode } from '../compassScreen';
 import {
@@ -129,6 +134,7 @@ export interface HomeScreenProps {
   onOpenPulse?: () => void;
   onOpenFamilyHub?: () => void;
   onScanPress?: () => void;
+  isScanLocked?: boolean;
   onHeadingHomePress?: () => void;
   onAddTaskPress?: () => void;
   onAddEventPress?: () => void;
@@ -152,6 +158,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
   onOpenPulse,
   onOpenFamilyHub,
   onScanPress,
+  isScanLocked,
   onHeadingHomePress,
   onAddTaskPress,
   onAddEventPress,
@@ -312,6 +319,29 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
     isTestEnv ? INITIAL_FAMILY_MEMBERS : []
   );
   const [suggestion, setSuggestion] = useState(INITIAL_SMART_SUGGESTION);
+
+  useEffect(() => {
+    if (!isTestEnv) {
+      dispatch(fetchConsentsThunk('ALL'));
+    }
+  }, [dispatch, isTestEnv]);
+
+  const {
+    showConsentModal,
+    consentLoading,
+    isScanUploadLocked: internalScanUploadLocked,
+    userName: consentUserName,
+    requestScanAccess,
+    requestUploadAccess,
+    handleAllowConsent,
+    handleDenyConsent,
+  } = useDocumentAccessConsent({
+    onOpenScan: () => setInternalScanVisible(true),
+    onOpenUpload: () => setInternalUploadVisible(true),
+    onOpenConsentLedger: () => navigation?.navigate?.('ConsentLedger'),
+  });
+
+  const effectiveScanLocked = isScanLocked ?? internalScanUploadLocked;
 
   // Sync location permission, hit POST /consents (LOCATION) on grant, and refresh home feed
   const syncLocationAndFeed = useCallback(
@@ -1077,7 +1107,8 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
               onAddTask={handleAddTaskPress}
               onAddEvent={onAddEventPress}
               onHeadingHome={handleHeadingHomePress}
-              onScan={onScanPress || (() => setInternalQrScannerVisible(true))}
+              onScan={onScanPress || requestScanAccess}
+              isScanLocked={effectiveScanLocked}
             />
 
         {/* Needs Attention (Unified API: Reminders, Tasks, Vault, Life Profile, Important Dates) */}
@@ -1389,12 +1420,13 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
         }}
         onSelectScan={() => {
           setInternalAddSheetVisible(false);
-          setInternalScanVisible(true);
+          requestScanAccess();
         }}
         onSelectUpload={() => {
           setInternalAddSheetVisible(false);
-          setInternalUploadVisible(true);
+          requestUploadAccess();
         }}
+        isScanUploadLocked={effectiveScanLocked}
         onSelectAsk={() => {
           setInternalAddSheetVisible(false);
           setInternalAskVisible(true);
@@ -1517,10 +1549,15 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
           setInternalUploadVisible(false);
           setInternalScanVisible(true);
         }}
-        onScanWithCamera={() => {
-          setInternalUploadVisible(false);
-          setInternalScanVisible(true);
-        }}
+      />
+
+      {/* Document & Health Consent Modal */}
+      <DocumentConsentModal
+        visible={showConsentModal}
+        loading={consentLoading}
+        userName={consentUserName}
+        onAllow={handleAllowConsent}
+        onDeny={handleDenyConsent}
       />
 
       {/* Ask HosynQ AI Assistant Flow (ADD-19 -> ADD-24) */}

@@ -33,7 +33,7 @@ export interface ConsentItem {
   id: string;
   title: string;
   subtitle: string;
-  status: 'active' | 'withdrawn';
+  status: 'active' | 'withdrawn' | 'not_given';
   canWithdraw?: boolean;
   raw?: ConsentApiItem;
 }
@@ -90,7 +90,10 @@ const getFirstName = (fullName?: string | null): string => {
   return trimmed.split(/\s+/)[0] || trimmed;
 };
 
-export const mapConsentApiToItem = (api: ConsentApiItem): ConsentItem => {
+export const mapConsentApiToItem = (
+  api: ConsentApiItem,
+  index = 0
+): ConsentItem => {
   const memberFirstName = api.member?.fullName
     ? getFirstName(api.member.fullName)
     : null;
@@ -116,8 +119,17 @@ export const mapConsentApiToItem = (api: ConsentApiItem): ConsentItem => {
       break;
   }
 
+  const normalizedStatus = String(api.status || '').toUpperCase();
+  const isWithdrawn = normalizedStatus === 'WITHDRAWN';
+  const isNotGiven =
+    normalizedStatus === 'NOT_GIVEN' ||
+    normalizedStatus === 'NOTGIVEN' ||
+    (!isWithdrawn && !api.givenAt && !api.id);
+
   let subtitle = '';
-  if (api.status === 'WITHDRAWN') {
+  if (isNotGiven) {
+    subtitle = 'Not given yet';
+  } else if (isWithdrawn) {
     const dateText = formatDateIST(api.withdrawnAt);
     subtitle = dateText ? `Withdrawn ${dateText}` : 'Withdrawn';
   } else if (api.kind === 'TERMS') {
@@ -131,14 +143,17 @@ export const mapConsentApiToItem = (api: ConsentApiItem): ConsentItem => {
     subtitle = dateText ? `Given ${dateText}` : 'Given';
   }
 
-  const isWithdrawn = api.status === 'WITHDRAWN';
-  const showWithdrawButton = !isWithdrawn && Boolean(api.canWithdraw);
+  const showWithdrawButton =
+    !isWithdrawn && !isNotGiven && Boolean(api.canWithdraw);
+  const resolvedId = api.id
+    ? String(api.id)
+    : `${api.kind || 'CONSENT'}-${api.member?.memberId || 'self'}-${api.status || 'UNKNOWN'}-${index}`;
 
   return {
-    id: api.id,
+    id: resolvedId,
     title,
     subtitle,
-    status: isWithdrawn ? 'withdrawn' : 'active',
+    status: isNotGiven ? 'not_given' : isWithdrawn ? 'withdrawn' : 'active',
     canWithdraw: showWithdrawButton,
     raw: api,
   };
@@ -253,7 +268,7 @@ export const ConsentLedgerScreen: React.FC<ConsentLedgerScreenProps> = ({
   }, [dispatch]);
 
   const mappedApiConsents = useMemo(
-    () => apiConsents.map(mapConsentApiToItem),
+    () => apiConsents.map((item, idx) => mapConsentApiToItem(item, idx)),
     [apiConsents]
   );
 
@@ -271,7 +286,9 @@ export const ConsentLedgerScreen: React.FC<ConsentLedgerScreenProps> = ({
 
   const handleToggleConsent = (item: ConsentItem) => {
     const mode: 'withdraw' | 'activate' =
-      item.status === 'withdrawn' ? 'activate' : 'withdraw';
+      item.status === 'withdrawn' || item.status === 'not_given'
+        ? 'activate'
+        : 'withdraw';
 
     if (!hasStore) {
       setStandaloneConsents((prev) =>
@@ -310,8 +327,20 @@ export const ConsentLedgerScreen: React.FC<ConsentLedgerScreenProps> = ({
     const { mode, item } = pending;
 
     if (mode === 'withdraw') {
+      const targetConsentId = item.raw ? item.raw.id : item.id;
+      if (!targetConsentId) {
+        setFeedbackDialog({
+          visible: true,
+          type: 'warning',
+          title: 'Could not withdraw consent',
+          description: 'This consent record cannot be withdrawn right now.',
+        });
+        return;
+      }
       try {
-        const response = await dispatch(withdrawConsentThunk(item.id)).unwrap();
+        const response = await dispatch(
+          withdrawConsentThunk(targetConsentId)
+        ).unwrap();
         onWithdrawConsent?.(item);
         setFeedbackDialog({
           visible: true,
@@ -537,9 +566,10 @@ export const ConsentLedgerScreen: React.FC<ConsentLedgerScreenProps> = ({
         ) : (
           <View style={styles.card}>
             {filteredConsents.map((item, idx) => {
-              const isWithdrawingThis = submittingId === item.id;
+              const isWithdrawingThis =
+                Boolean(submittingId) && submittingId === item.id;
               return (
-                <React.Fragment key={item.id}>
+                <React.Fragment key={`${item.id}-${idx}`}>
                   {idx > 0 && <View style={styles.divider} />}
                   <View style={styles.row}>
                     <View style={styles.rowInfo}>
@@ -576,6 +606,17 @@ export const ConsentLedgerScreen: React.FC<ConsentLedgerScreenProps> = ({
                       <View style={styles.badgeActive}>
                         <Text style={styles.badgeActiveText}>Active</Text>
                       </View>
+                    ) : item.status === 'not_given' ? (
+                      <TouchableOpacity
+                        style={styles.badgeNotGiven}
+                        onPress={() => handleToggleConsent(item)}
+                        activeOpacity={0.75}
+                        disabled={Boolean(submittingId)}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Allow ${item.title}`}
+                      >
+                        <Text style={styles.badgeNotGivenText}>Not given</Text>
+                      </TouchableOpacity>
                     ) : (
                       <TouchableOpacity
                         style={styles.badgeWithdrawn}
@@ -631,21 +672,25 @@ export const ConsentLedgerScreen: React.FC<ConsentLedgerScreenProps> = ({
         </TouchableOpacity>
       </View>
 
-      {/* Withdraw / Re-activate Confirmation Dialog */}
+      {/* Withdraw / Re-activate / Allow Confirmation Dialog */}
       <AppDialog
         asModal={false}
         visible={Boolean(confirmAction)}
         type={confirmAction?.mode === 'activate' ? 'confirmation' : 'warning'}
         title={
           confirmAction?.mode === 'activate'
-            ? `Activate ${confirmAction.item.title}?`
+            ? confirmAction.item.status === 'not_given'
+              ? `Allow ${confirmAction.item.title}?`
+              : `Activate ${confirmAction.item.title}?`
             : confirmAction
             ? `Withdraw ${confirmAction.item.title}?`
             : 'Withdraw consent?'
         }
         description={
           confirmAction?.mode === 'activate'
-            ? `Allow HosynQ to use ${confirmAction.item.title} again?`
+            ? confirmAction.item.status === 'not_given'
+              ? `Give consent for ${confirmAction.item.title}?`
+              : `Allow HosynQ to use ${confirmAction.item.title} again?`
             : confirmAction
             ? confirmAction.item.raw?.kind === 'TERMS'
               ? 'Withdrawing Terms and Privacy Notice marks your account consent as withdrawn until you accept it again.'
@@ -653,7 +698,11 @@ export const ConsentLedgerScreen: React.FC<ConsentLedgerScreenProps> = ({
             : ''
         }
         primaryButtonText={
-          confirmAction?.mode === 'activate' ? 'Activate' : 'Withdraw'
+          confirmAction?.mode === 'activate'
+            ? confirmAction.item.status === 'not_given'
+              ? 'Allow'
+              : 'Activate'
+            : 'Withdraw'
         }
         primaryButtonVariant={
           confirmAction?.mode === 'activate' ? 'primary' : 'danger'
@@ -837,6 +886,21 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontFamily: 'Roboto-SemiBold',
     color: '#C8D1DC',
+  },
+  badgeNotGiven: {
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: 20,
+    borderWidth: 1.5,
+    borderColor: '#4B5B73',
+    backgroundColor: 'rgba(138, 151, 171, 0.1)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  badgeNotGivenText: {
+    fontSize: 13,
+    fontFamily: 'Roboto-SemiBold',
+    color: '#8A97AB',
   },
   divider: {
     height: 1,

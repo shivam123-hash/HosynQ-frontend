@@ -31,7 +31,11 @@ import {
   ConfirmationToast,
   ReminderItem,
   ToastConfig,
+  useDocumentAccessConsent,
 } from '../addFlow';
+import { DocumentConsentModal } from '../../completeProfileScreens/components';
+import { fetchConsentsThunk } from '../../../redux/features/consents/consentsSlice';
+import { registerPushDevice } from '../../../services/pushNotificationService';
 import { ReminderDetailModal } from '../needsAttentionScreen';
 import { RemindersScreen } from '../remindersScreen';
 import { deleteReminderThunk } from '../../../redux/features/reminders/remindersSlice';
@@ -172,6 +176,34 @@ const MainTabScreen: React.FC<MainTabScreenProps> = ({
     typeof globalThis !== 'undefined' &&
     Boolean((globalThis as any).process?.env?.JEST_WORKER_ID);
 
+  useEffect(() => {
+    if (!isJestEnv) {
+      dispatch(fetchConsentsThunk('ALL'));
+      registerPushDevice({ promptPermission: true });
+    }
+  }, [dispatch, isJestEnv]);
+
+  const {
+    showConsentModal,
+    consentLoading,
+    isScanUploadLocked,
+    userName: consentUserName,
+    requestScanAccess,
+    requestUploadAccess,
+    handleAllowConsent,
+    handleDenyConsent,
+  } = useDocumentAccessConsent({
+    onOpenScan: () => setScanModalVisible(true),
+    onOpenUpload: () => setUploadModalVisible(true),
+    onOpenConsentLedger: () => {
+      if (navigation && typeof navigation.navigate === 'function') {
+        navigation.navigate('ConsentLedger');
+      } else {
+        setSideMenuVisible(true);
+      }
+    },
+  });
+
   const sideMenuUserName =
     authUser?.fullName || (isJestEnv ? 'Priya Sharma' : 'Your profile');
   const sideMenuFamilyRole = authUser?.family
@@ -217,7 +249,8 @@ const MainTabScreen: React.FC<MainTabScreenProps> = ({
             onOpenCalendar={() => setActiveTab('calendar')}
             onAddTaskPress={() => setCreateTaskModalVisible(true)}
             onAddEventPress={() => setCreateEventModalVisible(true)}
-            onScanPress={() => setQrScannerVisible(true)}
+            onScanPress={requestScanAccess}
+            isScanLocked={isScanUploadLocked}
             onAddPress={() => setAddSheetVisible(true)}
           />
         )}
@@ -301,12 +334,13 @@ const MainTabScreen: React.FC<MainTabScreenProps> = ({
         }}
         onSelectScan={() => {
           setAddSheetVisible(false);
-          setScanModalVisible(true);
+          requestScanAccess();
         }}
         onSelectUpload={() => {
           setAddSheetVisible(false);
-          setUploadModalVisible(true);
+          requestUploadAccess();
         }}
+        isScanUploadLocked={isScanUploadLocked}
         onSelectAsk={() => {
           setAddSheetVisible(false);
           setAskModalVisible(true);
@@ -472,10 +506,15 @@ const MainTabScreen: React.FC<MainTabScreenProps> = ({
           setUploadModalVisible(false);
           setScanModalVisible(true);
         }}
-        onScanWithCamera={() => {
-          setUploadModalVisible(false);
-          setScanModalVisible(true);
-        }}
+      />
+
+      {/* Document & Health Consent Modal */}
+      <DocumentConsentModal
+        visible={showConsentModal}
+        loading={consentLoading}
+        userName={consentUserName}
+        onAllow={handleAllowConsent}
+        onDeny={handleDenyConsent}
       />
 
       {/* Ask HosynQ AI Assistant Flow (ADD-19 -> ADD-24) */}

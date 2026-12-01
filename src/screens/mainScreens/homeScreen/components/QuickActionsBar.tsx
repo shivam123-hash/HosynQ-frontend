@@ -9,6 +9,7 @@ export interface QuickActionsBarProps {
   onAddEvent?: () => void;
   onHeadingHome?: () => void;
   onScan?: () => void;
+  isScanLocked?: boolean;
 }
 
 const QuickActionsBar: React.FC<QuickActionsBarProps> = ({
@@ -16,11 +17,13 @@ const QuickActionsBar: React.FC<QuickActionsBarProps> = ({
   onAddEvent,
   onHeadingHome,
   onScan,
+  isScanLocked = false,
 }) => {
   const actions = [
     {
       id: 'add-task',
       label: 'Add task',
+      locked: false,
       renderIcon: () => (
         <Feather name="check-square" size={24} color="#F0913A" />
       ),
@@ -29,6 +32,7 @@ const QuickActionsBar: React.FC<QuickActionsBarProps> = ({
     {
       id: 'add-event',
       label: 'Add event',
+      locked: false,
       renderIcon: () => (
         <Feather name="calendar" size={24} color="#F0913A" />
       ),
@@ -37,6 +41,7 @@ const QuickActionsBar: React.FC<QuickActionsBarProps> = ({
     {
       id: 'heading-home',
       label: 'Heading home',
+      locked: false,
       renderIcon: () => (
         <Feather name="navigation" size={24} color="#F0913A" />
       ),
@@ -45,8 +50,13 @@ const QuickActionsBar: React.FC<QuickActionsBarProps> = ({
     {
       id: 'scan',
       label: 'Scan',
+      locked: isScanLocked,
       renderIcon: () => (
-        <Ionicons name="scan-outline" size={24} color="#F0913A" />
+        <Ionicons
+          name="scan-outline"
+          size={24}
+          color={isScanLocked ? '#8E9CAE' : '#F0913A'}
+        />
       ),
       onPress: onScan,
     },
@@ -59,12 +69,22 @@ const QuickActionsBar: React.FC<QuickActionsBarProps> = ({
           key={action.id}
           onPress={action.onPress}
           activeOpacity={0.7}
-          style={styles.actionItem}
+          style={[styles.actionItem, action.locked && styles.actionItemLocked]}
           accessibilityRole="button"
           accessibilityLabel={action.label}
         >
-          <View style={styles.ring}>{action.renderIcon()}</View>
-          <Text style={styles.label} numberOfLines={2}>
+          <View style={[styles.ring, action.locked && styles.ringLocked]}>
+            {action.renderIcon()}
+            {action.locked && (
+              <View style={styles.lockBadge}>
+                <Feather name="lock" size={10} color="#8E9CAE" />
+              </View>
+            )}
+          </View>
+          <Text
+            style={[styles.label, action.locked && styles.labelLocked]}
+            numberOfLines={2}
+          >
             {action.label}
           </Text>
         </TouchableOpacity>
@@ -96,6 +116,29 @@ const styles = StyleSheet.create({
     borderColor: '#3A4556',
     justifyContent: 'center',
     alignItems: 'center',
+  },
+  actionItemLocked: {
+    opacity: 0.6,
+  },
+  ringLocked: {
+    borderColor: 'rgba(142, 156, 174, 0.35)',
+    backgroundColor: 'rgba(142, 156, 174, 0.08)',
+  },
+  lockBadge: {
+    position: 'absolute',
+    bottom: -2,
+    right: -2,
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    backgroundColor: '#121C2F',
+    borderWidth: 1,
+    borderColor: 'rgba(142, 156, 174, 0.4)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  labelLocked: {
+    color: '#8E9CAE',
   },
   label: {
     fontSize: 11.5,

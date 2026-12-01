@@ -21,6 +21,7 @@ export interface AddSheetModalProps {
   onSelectScan: () => void;
   onSelectUpload: () => void;
   onSelectAsk: () => void;
+  isScanUploadLocked?: boolean;
 }
 
 export const AddSheetModal: React.FC<AddSheetModalProps> = ({
@@ -33,6 +34,7 @@ export const AddSheetModal: React.FC<AddSheetModalProps> = ({
   onSelectScan,
   onSelectUpload,
   onSelectAsk,
+  isScanUploadLocked = false,
 }) => {
   const insets = useSafeAreaInsets();
 
@@ -161,30 +163,62 @@ export const AddSheetModal: React.FC<AddSheetModalProps> = ({
                 <TouchableOpacity
                   onPress={onSelectScan}
                   activeOpacity={0.7}
-                  style={styles.card}
+                  style={[styles.card, isScanUploadLocked && styles.cardLocked]}
                   accessibilityRole="button"
                   accessibilityLabel="Scan Document"
                 >
-                  <View style={[styles.iconCircle, styles.scanIconRing]}>
-                    <Feather name="maximize" size={22} color={Colors.accentCyan} />
+                  {isScanUploadLocked && (
+                    <View style={styles.lockCornerBadge}>
+                      <Feather name="lock" size={11} color="#8E9CAE" />
+                    </View>
+                  )}
+                  <View
+                    style={[
+                      styles.iconCircle,
+                      isScanUploadLocked ? styles.lockedIconRing : styles.scanIconRing,
+                    ]}
+                  >
+                    <Feather
+                      name="maximize"
+                      size={22}
+                      color={isScanUploadLocked ? '#8E9CAE' : Colors.accentCyan}
+                    />
                   </View>
                   <Text style={styles.cardTitle}>Scan</Text>
-                  <Text style={styles.cardSubtitle}>Bills, circulars</Text>
+                  <Text style={styles.cardSubtitle}>
+                    {isScanUploadLocked ? 'Locked · Settings' : 'Bills, circulars'}
+                  </Text>
                 </TouchableOpacity>
 
                 {/* 6. Upload */}
                 <TouchableOpacity
                   onPress={onSelectUpload}
                   activeOpacity={0.7}
-                  style={styles.card}
+                  style={[styles.card, isScanUploadLocked && styles.cardLocked]}
                   accessibilityRole="button"
                   accessibilityLabel="Upload Document"
                 >
-                  <View style={[styles.iconCircle, styles.uploadIconRing]}>
-                    <Feather name="image" size={22} color={Colors.accentRed} />
+                  {isScanUploadLocked && (
+                    <View style={styles.lockCornerBadge}>
+                      <Feather name="lock" size={11} color="#8E9CAE" />
+                    </View>
+                  )}
+                  <View
+                    style={[
+                      styles.iconCircle,
+                      isScanUploadLocked ? styles.lockedIconRing : styles.uploadIconRing,
+                    ]}
+                  >
+                    <Feather
+                      name="image"
+                      size={22}
+                      color={isScanUploadLocked ? '#8E9CAE' : Colors.accentRed}
+                    />
                   </View>
                   <Text style={styles.cardTitle}>Upload</Text>
-                  <Text style={styles.cardSubtitle}>Photo or PDF</Text>
+                  <Text style={styles.cardSubtitle}>
+                    {isScanUploadLocked ? 'Locked · Settings' : 'Photo or PDF'}
+                  </Text>
                 </TouchableOpacity>
               </View>
             </View>
@@ -333,6 +367,18 @@ const styles = StyleSheet.create({
   uploadIconRing: {
     backgroundColor: 'rgba(232, 74, 95, 0.12)',
     borderColor: Colors.accentRed,
+  },
+  cardLocked: {
+    opacity: 0.55,
+  },
+  lockedIconRing: {
+    backgroundColor: 'rgba(142, 156, 174, 0.1)',
+    borderColor: 'rgba(142, 156, 174, 0.35)',
+  },
+  lockCornerBadge: {
+    position: 'absolute',
+    top: 10,
+    right: 10,
   },
   cardTitle: {
     fontSize: 15,

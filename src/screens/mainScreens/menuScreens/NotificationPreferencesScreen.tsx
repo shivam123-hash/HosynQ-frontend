@@ -11,6 +11,10 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Feather from '@react-native-vector-icons/feather';
 import { ensurePermission } from '../../../utils/permissions';
+import {
+  registerPushDevice,
+  setPushPreferenceEnabled,
+} from '../../../services/pushNotificationService';
 
 export interface NotificationPreferencesScreenProps {
   onBack?: () => void;
@@ -77,6 +81,7 @@ export const NotificationPreferencesScreen: React.FC<NotificationPreferencesScre
             onValueChange={async (next) => {
               if (!next) {
                 setPushEnabled(false);
+                setPushPreferenceEnabled(false);
                 return;
               }
               const allowed = await ensurePermission('notifications', {
@@ -86,6 +91,8 @@ export const NotificationPreferencesScreen: React.FC<NotificationPreferencesScre
               });
               if (allowed) {
                 setPushEnabled(true);
+                await setPushPreferenceEnabled(true);
+                registerPushDevice({ force: true, promptPermission: false });
               }
             }}
             trackColor={{ false: '#1F3352', true: '#F0923A' }}

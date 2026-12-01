@@ -38,6 +38,7 @@ export { default as documentsServices } from './documentsServices';
 export * from './documentsServices';
 export { default as chatServices } from './chatServices';
 export * from './chatServices';
+export * from './pushNotificationService';
 
 export { default as chatSocket } from './chatSocket';
 export * from './chatSocket';

@@ -24,6 +24,7 @@ export interface LifeProfileState {
   interests: any | null;
   consent: LifeProfileConsent | null;
   consentDenied: boolean;
+  scanUploadConsentDenied: boolean;
   loading: boolean;
   sectionLoading: {
     full?: boolean;
@@ -47,6 +48,7 @@ const initialState: LifeProfileState = {
   interests: null,
   consent: null,
   consentDenied: false,
+  scanUploadConsentDenied: false,
   loading: false,
   sectionLoading: {},
   error: null,
@@ -323,10 +325,14 @@ const lifeProfileSlice = createSlice({
       };
       if (action.payload.healthAndId) {
         state.consentDenied = false;
+        state.scanUploadConsentDenied = false;
       }
     },
     setConsentDenied: (state, action: PayloadAction<boolean>) => {
       state.consentDenied = action.payload;
+    },
+    setScanUploadConsentDenied: (state, action: PayloadAction<boolean>) => {
+      state.scanUploadConsentDenied = action.payload;
     },
   },
   extraReducers: (builder) => {
@@ -526,6 +532,72 @@ const lifeProfileSlice = createSlice({
         );
       }
     });
+
+    // Keep lifeProfile consent flags synced with Consent Ledger actions
+    builder.addMatcher(
+      (action): action is PayloadAction<any> =>
+        action.type === 'consents/fetchConsents/fulfilled',
+      (state, action) => {
+        const list = action.payload?.consents;
+        if (!Array.isArray(list)) return;
+        const hasActiveHealth = list.some(
+          (c: any) => c.kind === 'HEALTH_AND_ID' && c.status === 'ACTIVE'
+        );
+        const hasWithdrawnHealth = list.some(
+          (c: any) => c.kind === 'HEALTH_AND_ID' && c.status === 'WITHDRAWN'
+        );
+        const hasActiveDocRead = list.some(
+          (c: any) => c.kind === 'DOCUMENT_READING' && c.status === 'ACTIVE'
+        );
+        if (hasActiveHealth) {
+          state.consent = {
+            healthAndId: true,
+            canGive: state.consent?.canGive ?? true,
+          };
+          state.consentDenied = false;
+        } else if (hasWithdrawnHealth) {
+          state.consent = {
+            healthAndId: false,
+            canGive: state.consent?.canGive ?? true,
+          };
+        }
+        if (hasActiveHealth && hasActiveDocRead) {
+          state.scanUploadConsentDenied = false;
+        }
+      }
+    );
+
+    builder.addMatcher(
+      (action): action is PayloadAction<any> =>
+        action.type === 'consents/giveConsent/fulfilled',
+      (state, action) => {
+        const kind = action.payload?.consent?.kind;
+        if (kind === 'HEALTH_AND_ID') {
+          state.consent = {
+            healthAndId: true,
+            canGive: state.consent?.canGive ?? true,
+          };
+          state.consentDenied = false;
+          state.scanUploadConsentDenied = false;
+        } else if (kind === 'DOCUMENT_READING') {
+          state.scanUploadConsentDenied = false;
+        }
+      }
+    );
+
+    builder.addMatcher(
+      (action): action is PayloadAction<any> =>
+        action.type === 'consents/withdrawConsent/fulfilled',
+      (state, action) => {
+        const kind = action.payload?.consent?.kind;
+        if (kind === 'HEALTH_AND_ID') {
+          state.consent = {
+            healthAndId: false,
+            canGive: state.consent?.canGive ?? true,
+          };
+        }
+      }
+    );
   },
 });
 
@@ -535,6 +607,7 @@ export const {
   resetLifeProfileState,
   setLifeProfileConsent,
   setConsentDenied,
+  setScanUploadConsentDenied,
 } = lifeProfileSlice.actions;
 export default lifeProfileSlice.reducer;
 

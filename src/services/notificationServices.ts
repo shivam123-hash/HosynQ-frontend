@@ -72,12 +72,15 @@ const notificationServices = {
   registerDevice: async (payload: {
     token: string;
     platform: 'IOS' | 'ANDROID';
-    deviceId?: string;
-  }): Promise<{ success: boolean; message: string }> => {
-    const response = await apiClient.post<{ success: boolean; message: string }>(
-      API_ROUTES.NOTIFICATIONS_REGISTER_DEVICE,
-      payload
-    );
+  }): Promise<{ success: boolean; device?: { id: string; platform: string }; pushEnabled?: boolean }> => {
+    const response = await apiClient.post<{
+      success: boolean;
+      device?: { id: string; platform: string };
+      pushEnabled?: boolean;
+    }>(API_ROUTES.NOTIFICATIONS_REGISTER_DEVICE, {
+      token: payload.token,
+      platform: payload.platform,
+    });
     return response.data;
   },
 };

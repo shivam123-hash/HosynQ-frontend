@@ -88,6 +88,7 @@ import {
   resetDataRequestsState,
 } from '../redux';
 import { clearUserData } from '../units/AsyncStorageManager';
+import { clearCachedPushTokenState } from '../services/pushNotificationService';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
@@ -106,6 +107,7 @@ const RootNavigator: React.FC<RootNavigatorProps> = ({
   const authUser = useAppSelector((state) => state.auth?.user);
 
   const performLocalSessionReset = async () => {
+    clearCachedPushTokenState();
     await clearUserData();
     dispatch(resetFamilyState());
     dispatch(resetLifeProfileState());
