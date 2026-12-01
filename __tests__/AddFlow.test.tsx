@@ -1,6 +1,9 @@
 import React from 'react';
 import ReactTestRenderer from 'react-test-renderer';
 import { Text, TextInput, TouchableOpacity } from 'react-native';
+import ImagePicker from 'react-native-image-crop-picker';
+import documentsServices from '../src/services/documentsServices';
+import * as permissionsUtils from '../src/utils/permissions';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { Provider } from 'react-redux';
 import { configureStore } from '@reduxjs/toolkit';
@@ -253,9 +256,15 @@ describe('Add Flow Components (ADD-01 to ADD-25)', () => {
       });
     expect(allowBtn).toBeTruthy();
 
+    const reqSpy = jest
+      .spyOn(permissionsUtils, 'ensurePermission')
+      .mockResolvedValue(true);
+
     await ReactTestRenderer.act(async () => {
-      allowBtn?.props.onPress();
+      await allowBtn?.props.onPress();
     });
+
+    reqSpy.mockRestore();
 
     texts = renderer.root
       .findAllByType(Text)
@@ -457,9 +466,15 @@ describe('Add Flow Components (ADD-01 to ADD-25)', () => {
       });
     expect(allowBtn).toBeTruthy();
 
+    const reqSpy = jest
+      .spyOn(permissionsUtils, 'ensurePermission')
+      .mockResolvedValue(true);
+
     await ReactTestRenderer.act(async () => {
-      allowBtn?.props.onPress();
+      await allowBtn?.props.onPress();
     });
+
+    reqSpy.mockRestore();
 
     texts = renderer.root
       .findAllByType(Text)
@@ -493,7 +508,8 @@ describe('Add Flow Components (ADD-01 to ADD-25)', () => {
       );
 
     expect(texts).toContain('Photos or Files');
-    expect(texts).toContain("St. Mary's School circular.pdf");
+    expect(texts).toContain('Choose from Photos');
+    expect(texts).toContain('Browse Files');
 
     // Tap Choose from Photos quick action
     const photoBtn = renderer.root
@@ -506,11 +522,31 @@ describe('Add Flow Components (ADD-01 to ADD-25)', () => {
       });
     expect(photoBtn).toBeTruthy();
 
+    const checkSpy = jest
+      .spyOn(permissionsUtils, 'ensurePermission')
+      .mockResolvedValue(true);
+    const pickerSpy = jest
+      .spyOn(ImagePicker, 'openPicker')
+      .mockResolvedValue({
+        path: 'file:///IMG_2041.jpg',
+        filename: 'IMG_2041.jpg',
+        mime: 'image/jpeg',
+        size: 2100000,
+      } as any);
+
     await ReactTestRenderer.act(async () => {
-      photoBtn?.props.onPress();
+      await photoBtn?.props.onPress();
     });
 
-    expect(onFileSelected).toHaveBeenCalledWith('IMG_2041.jpg');
+    expect(onFileSelected).toHaveBeenCalledWith('IMG_2041.jpg', {
+      uri: 'file:///IMG_2041.jpg',
+      name: 'IMG_2041.jpg',
+      type: 'image/jpeg',
+      size: 2100000,
+    });
+
+    checkSpy.mockRestore();
+    pickerSpy.mockRestore();
   });
 
   it('renders File not supported error screen (ADD-08) when unsupported file is chosen', async () => {
@@ -539,8 +575,8 @@ describe('Add Flow Components (ADD-01 to ADD-25)', () => {
     expect(texts).toContain('Upload');
     expect(texts).toContain('Choose a photo or PDF');
     expect(texts).toContain('PDF, JPG or JPEG · up to 25 MB');
-    expect(texts).toContain('Electricity_bills.xlsx');
-    expect(texts).toContain('Excel spreadsheet · 240 KB');
+    expect(texts).toContain('Unsupported file');
+    expect(texts).toContain('Unsupported format');
     expect(texts).toContain('This file type isn’t supported');
     expect(texts).toContain(
       'HosynQ can read PDF, JPG and JPEG files. Save the sheet as a PDF and try again.'
@@ -618,8 +654,8 @@ describe('Add Flow Components (ADD-01 to ADD-25)', () => {
       );
 
     expect(texts).toContain('Upload');
-    expect(texts).toContain('School_report_full_scan.pdf');
-    expect(texts).toContain('PDF · 48 MB');
+    expect(texts).toContain('Large file');
+    expect(texts).toContain('Exceeds 25 MB limit');
     expect(texts).toContain('This file is too large');
     expect(texts).toContain(
       'Files can be up to 25 MB. Try scanning fewer pages, or split the PDF.'
@@ -1009,6 +1045,114 @@ describe('Add Flow Components (ADD-01 to ADD-25)', () => {
     expect(onMakeTask).toHaveBeenCalled();
     expect(onClose).toHaveBeenCalled();
 
+    await ReactTestRenderer.act(async () => {
+      renderer.unmount();
+    });
+  });
+
+  it('reads uploaded document via POST /documents/read and saves via POST /documents/save', async () => {
+    const readSpy = jest
+      .spyOn(documentsServices, 'readDocument')
+      .mockResolvedValue({
+        success: true,
+        scanId: 'scan-uuid-123',
+        documentTitle: 'Electricity Bill',
+        pageCount: 1,
+        summary: 'Electricity bill due on 28 Dec 2026 for ₹2,840.',
+        items: [
+          {
+            id: 'item-1',
+            kind: 'TASK',
+            title: 'Pay Electricity Bill',
+            date: '2026-12-28',
+            startTime: '18:00',
+            notes: 'Amount ₹2,840',
+            confidence: 'HIGH',
+          },
+        ],
+      });
+    const saveSpy = jest
+      .spyOn(documentsServices, 'saveDocument')
+      .mockResolvedValue({ success: true });
+
+    const onItemsAdded = jest.fn();
+    const onClose = jest.fn();
+
+    const renderer = await renderWithProvider(
+      <ScanDocumentModal
+        visible={true}
+        onClose={onClose}
+        onItemsAdded={onItemsAdded}
+        uploadedFile={{
+          uri: 'file:///bill.pdf',
+          name: 'bill.pdf',
+          type: 'application/pdf',
+          size: 512000,
+        }}
+      />,
+    );
+
+    // Flush async readDocument promise
+    await ReactTestRenderer.act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(readSpy).toHaveBeenCalledWith({
+      uri: 'file:///bill.pdf',
+      name: 'bill.pdf',
+      type: 'application/pdf',
+      size: 512000,
+    });
+
+    const textsAfterRead = renderer.root
+      .findAllByType(Text)
+      .map((n) =>
+        Array.isArray(n.props.children)
+          ? n.props.children.join('')
+          : n.props.children,
+      );
+    expect(textsAfterRead).toContain('Electricity Bill');
+    expect(textsAfterRead).toContain('Pay Electricity Bill');
+    expect(textsAfterRead).toContain('Add 1 item');
+
+    const addBtn = renderer.root
+      .findAllByType(TouchableOpacity)
+      .find((t) =>
+        t
+          .findAllByType(Text)
+          .some((txt) => {
+            const val = Array.isArray(txt.props.children)
+              ? txt.props.children.join('')
+              : txt.props.children;
+            return val === 'Add 1 item';
+          }),
+      );
+    expect(addBtn).toBeTruthy();
+
+    await ReactTestRenderer.act(async () => {
+      await addBtn?.props.onPress();
+    });
+
+    expect(saveSpy).toHaveBeenCalledTimes(1);
+    const savedPayload = saveSpy.mock.calls[0][0];
+    expect(savedPayload.scanId).toBe('scan-uuid-123');
+    expect(savedPayload.items?.[0]).toMatchObject({
+      kind: 'TASK',
+      title: 'Pay Electricity Bill',
+      date: '2026-12-28',
+    });
+
+    const textsAfterSave = renderer.root
+      .findAllByType(Text)
+      .map((n) =>
+        Array.isArray(n.props.children)
+          ? n.props.children.join('')
+          : n.props.children,
+      );
+    expect(textsAfterSave).toContain('Added to your family');
+
+    readSpy.mockRestore();
+    saveSpy.mockRestore();
     await ReactTestRenderer.act(async () => {
       renderer.unmount();
     });

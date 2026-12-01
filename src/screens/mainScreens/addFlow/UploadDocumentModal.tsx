@@ -7,110 +7,48 @@ import {
   Modal,
   TouchableWithoutFeedback,
   ScrollView,
+  Alert,
+  NativeModules,
+  Platform,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Feather from '@react-native-vector-icons/feather';
+import ImagePicker from 'react-native-image-crop-picker';
 import Colors from '../../../units/Colors';
+import { DocumentUploadFile } from '../../../services/documentsServices';
+import {
+  ensurePermission,
+  ensureAndroidLegacyStoragePermission,
+} from '../../../utils/permissions';
 
 export type UploadErrorType = 'unsupported' | 'too_large';
 export type PhotosPermissionStatus = 'prompt' | 'granted';
+export type SelectedUploadFile = DocumentUploadFile;
+
+const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
+const BLOCKED_EXTENSIONS = new Set(['exe', 'bat', 'sh', 'dmg', 'app', 'apk', 'ipa']);
+
+function formatBytes(bytes?: number): string {
+  if (!bytes || bytes <= 0) return 'Unknown size';
+  if (bytes >= 1024 * 1024) {
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  }
+  return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}
+
+function getExtension(fileName: string): string {
+  const parts = fileName.split('.');
+  return parts.length > 1 ? parts[parts.length - 1].toLowerCase() : '';
+}
 
 export interface UploadDocumentModalProps {
   visible: boolean;
   onClose: () => void;
-  onFileSelected: (fileName: string) => void;
+  onFileSelected: (fileName: string, file?: SelectedUploadFile) => void;
   onScanWithCamera?: () => void;
   initialError?: UploadErrorType;
   initialPermissionStatus?: PhotosPermissionStatus;
 }
-
-interface UploadableFile {
-  id: string;
-  name: string;
-  size: string;
-  date: string;
-  type: 'document' | 'photo';
-  detailType?: string;
-  unsupported?: boolean;
-  tooLarge?: boolean;
-}
-
-const UPLOADABLE_FILES: UploadableFile[] = [
-  {
-    id: '1',
-    name: "St. Mary's School circular.pdf",
-    size: '1.2 MB',
-    date: '28 Oct',
-    type: 'document',
-    detailType: 'PDF',
-  },
-  {
-    id: '2',
-    name: 'IMG_2041.jpg',
-    size: '2.1 MB',
-    date: '29 Oct',
-    type: 'photo',
-    detailType: 'Photo',
-  },
-  {
-    id: '3',
-    name: 'Electricity_bills.xlsx',
-    size: '240 KB',
-    date: '27 Oct',
-    type: 'document',
-    detailType: 'Excel spreadsheet',
-    unsupported: true,
-  },
-  {
-    id: '4',
-    name: 'School_report_full_scan.pdf',
-    size: '48 MB',
-    date: '26 Oct',
-    type: 'document',
-    detailType: 'PDF',
-    tooLarge: true,
-  },
-  {
-    id: '5',
-    name: 'Vaccination_certificate.pdf',
-    size: '850 KB',
-    date: '25 Oct',
-    type: 'document',
-    detailType: 'PDF',
-  },
-  {
-    id: '6',
-    name: 'IMG_1998_rent_receipt.jpg',
-    size: '1.8 MB',
-    date: '24 Oct',
-    type: 'photo',
-    detailType: 'Photo',
-  },
-  {
-    id: '7',
-    name: 'Car_insurance_policy.pdf',
-    size: '3.4 MB',
-    date: '22 Oct',
-    type: 'document',
-    detailType: 'PDF',
-  },
-  {
-    id: '8',
-    name: 'IMG_1982.jpg',
-    size: '4.2 MB',
-    date: '21 Oct',
-    type: 'photo',
-    detailType: 'Photo',
-  },
-  {
-    id: '9',
-    name: 'CBSE_Exam_Schedule.pdf',
-    size: '890 KB',
-    date: '20 Oct',
-    type: 'document',
-    detailType: 'PDF',
-  },
-];
 
 export const UploadDocumentModal: React.FC<UploadDocumentModalProps> = ({
   visible,
@@ -124,9 +62,6 @@ export const UploadDocumentModal: React.FC<UploadDocumentModalProps> = ({
   const [permissionStatus, setPermissionStatus] = useState<PhotosPermissionStatus>(
     initialPermissionStatus
   );
-  const [activeTab, setActiveTab] = useState<'all' | 'documents' | 'photos'>(
-    'all'
-  );
   const [errorState, setErrorState] = useState<{
     type: UploadErrorType;
     file: { name: string; detail: string };
@@ -135,8 +70,8 @@ export const UploadDocumentModal: React.FC<UploadDocumentModalProps> = ({
       return {
         type: 'unsupported',
         file: {
-          name: 'Electricity_bills.xlsx',
-          detail: 'Excel spreadsheet · 240 KB',
+          name: 'Unsupported file',
+          detail: 'Unsupported format',
         },
       };
     }
@@ -144,44 +79,110 @@ export const UploadDocumentModal: React.FC<UploadDocumentModalProps> = ({
       return {
         type: 'too_large',
         file: {
-          name: 'School_report_full_scan.pdf',
-          detail: 'PDF · 48 MB',
+          name: 'Large file',
+          detail: 'Exceeds 25 MB limit',
         },
       };
     }
     return null;
   });
 
-  const handleFileSelect = (file: UploadableFile) => {
-    if (file.unsupported || file.name.endsWith('.xlsx')) {
+  const validateAndEmitFile = (file: SelectedUploadFile) => {
+    const ext = getExtension(file.name);
+    if (ext && BLOCKED_EXTENSIONS.has(ext)) {
       setErrorState({
         type: 'unsupported',
         file: {
           name: file.name,
-          detail: `${file.detailType || 'Excel spreadsheet'} · ${file.size}`,
+          detail: `${ext.toUpperCase()} · ${formatBytes(file.size)}`,
         },
       });
       return;
     }
-    if (file.tooLarge || file.size.includes('48 MB')) {
+    if (file.size && file.size > MAX_UPLOAD_BYTES) {
       setErrorState({
         type: 'too_large',
         file: {
           name: file.name,
-          detail: `${file.detailType || 'PDF'} · ${file.size}`,
+          detail: `${ext ? ext.toUpperCase() : 'File'} · ${formatBytes(file.size)}`,
         },
       });
       return;
     }
-    onFileSelected(file.name);
+    onFileSelected(file.name, file);
     onClose();
   };
 
-  const filteredFiles = UPLOADABLE_FILES.filter((file) => {
-    if (activeTab === 'documents') return file.type === 'document';
-    if (activeTab === 'photos') return file.type === 'photo';
-    return true;
-  });
+  const handleChooseFromPhotos = async () => {
+    const allowed = await ensurePermission('photos', {
+      title: 'Photo Library Permission Required',
+      message:
+        'HosynQ needs access to your Photos to read a circular, bill, or report. Please enable Photos in Settings.',
+    });
+    if (!allowed) return;
+
+    try {
+      const image = await ImagePicker.openPicker({
+        mediaType: 'photo',
+        cropping: false,
+        compressImageQuality: 0.9,
+      });
+      if (!image?.path) return;
+      const mime = image.mime || 'image/jpeg';
+      const extFromMime = mime.split('/')[1] || 'jpg';
+      const name =
+        image.filename || `Photo_${Date.now()}.${extFromMime === 'jpeg' ? 'jpg' : extFromMime}`;
+      validateAndEmitFile({
+        uri: image.path,
+        name,
+        type: mime,
+        size: image.size,
+      });
+    } catch (err: any) {
+      if (err?.code !== 'E_PICKER_CANCELLED') {
+        Alert.alert(
+          'Could not open Photos',
+          err?.message || 'Please try again or choose Browse Files.',
+        );
+      }
+    }
+  };
+
+  const handleBrowseFiles = async () => {
+    if (Platform.OS === 'android') {
+      const storageOk = await ensureAndroidLegacyStoragePermission();
+      if (!storageOk) return;
+    }
+
+    const picker =
+      Platform.OS === 'ios'
+        ? NativeModules.HosynQPermissions
+        : NativeModules.HosynQDocumentPicker;
+
+    if (!picker || typeof picker.pickDocument !== 'function') {
+      Alert.alert(
+        'Rebuild Required for Files Picker',
+        'Run "npm run ios" (or "npm run android") once to compile the native Files picker into the app binary, or use "Choose from Photos".',
+      );
+      return;
+    }
+
+    try {
+      const picked = await picker.pickDocument();
+      if (!picked || !picked.uri) return;
+      validateAndEmitFile({
+        uri: picked.uri,
+        name: picked.name || `document_${Date.now()}.pdf`,
+        type: picked.type || 'application/pdf',
+        size: picked.size,
+      });
+    } catch (err: any) {
+      Alert.alert(
+        'Could not open Files',
+        err?.message || 'Unable to select a file right now.',
+      );
+    }
+  };
 
   return (
     <Modal
@@ -388,28 +389,15 @@ export const UploadDocumentModal: React.FC<UploadDocumentModalProps> = ({
               >
                 <View style={styles.dragHandle} />
 
-                <Text style={styles.systemKicker}>
-                  SYSTEM SHEET · SHOWN BY THE PHONE
-                </Text>
                 <Text style={styles.title}>Photos or Files</Text>
                 <Text style={styles.subtitle}>
-                  The phone shows its own picker. HosynQ accepts PDF, JPG and JPEG files up to 25 MB.
+                  Upload PDF, Word, Excel, text, or photo files up to 25 MB.
                 </Text>
-
-                {/* Dashed Inset Preview Box */}
-                <View style={styles.systemPlaceholderBox}>
-                  <Text style={styles.systemPlaceholderText}>
-                    Photos and Files appear here
-                  </Text>
-                </View>
 
                 {/* Quick Action Buttons: Photos & Browse Files */}
                 <View style={styles.quickActionRow}>
                   <TouchableOpacity
-                    onPress={() => {
-                      onFileSelected('IMG_2041.jpg');
-                      onClose();
-                    }}
+                    onPress={handleChooseFromPhotos}
                     activeOpacity={0.7}
                     style={styles.quickActionBtn}
                     accessibilityRole="button"
@@ -422,10 +410,7 @@ export const UploadDocumentModal: React.FC<UploadDocumentModalProps> = ({
                   </TouchableOpacity>
 
                   <TouchableOpacity
-                    onPress={() => {
-                      onFileSelected("St. Mary's School circular.pdf");
-                      onClose();
-                    }}
+                    onPress={handleBrowseFiles}
                     activeOpacity={0.7}
                     style={styles.quickActionBtn}
                     accessibilityRole="button"
@@ -438,123 +423,22 @@ export const UploadDocumentModal: React.FC<UploadDocumentModalProps> = ({
                   </TouchableOpacity>
                 </View>
 
-                {/* Filter Tabs */}
-                <View style={styles.tabsRow}>
+                {onScanWithCamera && (
                   <TouchableOpacity
-                    onPress={() => setActiveTab('all')}
-                    activeOpacity={0.8}
-                    style={[
-                      styles.tabPill,
-                      activeTab === 'all' && styles.tabPillActive,
-                    ]}
-                    accessibilityRole="tab"
-                    accessibilityState={{ selected: activeTab === 'all' }}
+                    onPress={() => {
+                      onClose();
+                      onScanWithCamera();
+                    }}
+                    activeOpacity={0.7}
+                    style={[styles.scanCameraBtn, { marginBottom: 8 }]}
+                    accessibilityRole="button"
+                    accessibilityLabel="Scan with camera instead"
                   >
-                    <Text
-                      style={[
-                        styles.tabText,
-                        activeTab === 'all' && styles.tabTextActive,
-                      ]}
-                    >
-                      All ({UPLOADABLE_FILES.length})
+                    <Text style={styles.scanCameraText}>
+                      Scan with camera instead
                     </Text>
                   </TouchableOpacity>
-
-                  <TouchableOpacity
-                    onPress={() => setActiveTab('documents')}
-                    activeOpacity={0.8}
-                    style={[
-                      styles.tabPill,
-                      activeTab === 'documents' && styles.tabPillActive,
-                    ]}
-                    accessibilityRole="tab"
-                    accessibilityState={{ selected: activeTab === 'documents' }}
-                  >
-                    <Text
-                      style={[
-                        styles.tabText,
-                        activeTab === 'documents' && styles.tabTextActive,
-                      ]}
-                    >
-                      Documents (
-                      {
-                        UPLOADABLE_FILES.filter((f) => f.type === 'document')
-                          .length
-                      }
-                      )
-                    </Text>
-                  </TouchableOpacity>
-
-                  <TouchableOpacity
-                    onPress={() => setActiveTab('photos')}
-                    activeOpacity={0.8}
-                    style={[
-                      styles.tabPill,
-                      activeTab === 'photos' && styles.tabPillActive,
-                    ]}
-                    accessibilityRole="tab"
-                    accessibilityState={{ selected: activeTab === 'photos' }}
-                  >
-                    <Text
-                      style={[
-                        styles.tabText,
-                        activeTab === 'photos' && styles.tabTextActive,
-                      ]}
-                    >
-                      Photos (
-                      {UPLOADABLE_FILES.filter((f) => f.type === 'photo').length}
-                      )
-                    </Text>
-                  </TouchableOpacity>
-                </View>
-
-                {/* Scrollable File List */}
-                <ScrollView
-                  style={styles.scrollList}
-                  showsVerticalScrollIndicator={false}
-                >
-                  <View style={styles.fileList}>
-                    {filteredFiles.map((file) => {
-                      const isPhoto = file.type === 'photo';
-                      return (
-                        <TouchableOpacity
-                          key={file.id}
-                          onPress={() => handleFileSelect(file)}
-                          activeOpacity={0.7}
-                          style={styles.fileCard}
-                          accessibilityRole="button"
-                          accessibilityLabel={`Upload ${file.name}`}
-                        >
-                          <View
-                            style={[
-                              styles.fileIconCircle,
-                              isPhoto
-                                ? styles.photoIconBg
-                                : styles.documentIconBg,
-                            ]}
-                          >
-                            <Feather
-                              name={isPhoto ? 'image' : 'file-text'}
-                              size={18}
-                              color={isPhoto ? Colors.accentRed : Colors.primary}
-                            />
-                          </View>
-                          <View style={styles.fileInfo}>
-                            <Text style={styles.fileName}>{file.name}</Text>
-                            <Text style={styles.fileSize}>
-                              {file.size} · {file.date}
-                            </Text>
-                          </View>
-                          <Feather
-                            name="chevron-right"
-                            size={16}
-                            color={Colors.textTertiary}
-                          />
-                        </TouchableOpacity>
-                      );
-                    })}
-                  </View>
-                </ScrollView>
+                )}
 
                 <TouchableOpacity
                   onPress={onClose}

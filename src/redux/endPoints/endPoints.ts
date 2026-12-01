@@ -2,16 +2,16 @@ import { Platform, NativeModules } from 'react-native';
 
 /**
  * Local development host configuration:
- * Current Mac Wi-Fi IP: 192.168.1.12
+ * Current Mac Wi-Fi IP: 192.168.1.32
  * (Find by running `ifconfig | grep "inet 192"` in Mac terminal)
  */
-export const DEV_MACHINE_IP = '192.168.1.12';
+export const DEV_MACHINE_IP = '192.168.1.32';
 
 /**
  * Automatically extracts the development host IP:
  * 1. Checks NativeModules.SourceCode.scriptURL (Metro packager IP)
- *    If Metro is accessed from 192.168.1.12, this dynamically resolves it!
- * 2. Falls back to DEV_MACHINE_IP (192.168.1.12) so real devices never call
+ *    If Metro is accessed from 192.168.1.32, this dynamically resolves it!
+ * 2. Falls back to DEV_MACHINE_IP (192.168.1.32) so real devices never call
  *    "localhost" (which points to the mobile device itself and causes Network Error).
  */
 export const resolveDevHost = (): string => {
@@ -244,6 +244,10 @@ const API_ROUTES = {
 
   // Support Endpoints (MNU-35)
   SUPPORT_REQUESTS: 'support/requests',
+
+  // Document Reader Endpoints (ADD-05 -> ADD-17)
+  DOCUMENTS_READ: 'documents/read',
+  DOCUMENTS_SAVE: 'documents/save',
 };
 
 export default API_ROUTES;

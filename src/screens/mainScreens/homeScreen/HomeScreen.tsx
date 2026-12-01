@@ -84,6 +84,7 @@ import {
   ScanDocumentModal,
   AskHosynQModal,
   UploadDocumentModal,
+  SelectedUploadFile,
   FamilyVaultModal,
   ConfirmationToast,
   ReminderItem,
@@ -183,6 +184,9 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
   const [compassInitialScreen, setCompassInitialScreen] = useState<CompassScreenMode>('compass');
   const [internalUploadedFile, setInternalUploadedFile] = useState<
     string | undefined
+  >(undefined);
+  const [internalUploadedFileObj, setInternalUploadedFileObj] = useState<
+    SelectedUploadFile | undefined
   >(undefined);
   const [selectedTaskForDetail, setSelectedTaskForDetail] = useState<TasksScreenTaskItem | null>(null);
   const [selectedEventForDetail, setSelectedEventForDetail] = useState<CalendarEvent | null>(null);
@@ -1478,6 +1482,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
         onClose={() => {
           setInternalScanVisible(false);
           setInternalUploadedFile(undefined);
+          setInternalUploadedFileObj(undefined);
         }}
         onItemsAdded={(count: number) => {
           showToast(`Added ${count} items to your family`);
@@ -1499,14 +1504,16 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
           showToast('Ignored. Nothing was added. The file is saved.', 'cancelled');
         }}
         scannedFileName={internalUploadedFile}
+        uploadedFile={internalUploadedFileObj}
       />
 
       {/* Upload Document Picker (ADD-07, ADD-08, ADD-09) */}
       <UploadDocumentModal
         visible={internalUploadVisible}
         onClose={() => setInternalUploadVisible(false)}
-        onFileSelected={(fileName: string) => {
+        onFileSelected={(fileName: string, file?: SelectedUploadFile) => {
           setInternalUploadedFile(fileName);
+          setInternalUploadedFileObj(file);
           setInternalUploadVisible(false);
           setInternalScanVisible(true);
         }}

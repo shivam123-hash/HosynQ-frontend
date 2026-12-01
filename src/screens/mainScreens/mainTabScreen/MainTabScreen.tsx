@@ -26,6 +26,7 @@ import {
   ScanDocumentModal,
   AskHosynQModal,
   UploadDocumentModal,
+  SelectedUploadFile,
   FamilyVaultModal,
   ConfirmationToast,
   ReminderItem,
@@ -120,6 +121,9 @@ const MainTabScreen: React.FC<MainTabScreenProps> = ({
   const [compassVisible, setCompassVisible] = useState(false);
   const [uploadedFileForScan, setUploadedFileForScan] = useState<
     string | undefined
+  >(undefined);
+  const [uploadedFileObjForScan, setUploadedFileObjForScan] = useState<
+    SelectedUploadFile | undefined
   >(undefined);
 
   const [toastConfig, setToastConfig] = useState<ToastConfig>({
@@ -433,6 +437,7 @@ const MainTabScreen: React.FC<MainTabScreenProps> = ({
         onClose={() => {
           setScanModalVisible(false);
           setUploadedFileForScan(undefined);
+          setUploadedFileObjForScan(undefined);
         }}
         onItemsAdded={(count: number) => {
           showToast(`Added ${count} items to your family`);
@@ -454,14 +459,16 @@ const MainTabScreen: React.FC<MainTabScreenProps> = ({
           showToast('Ignored. Nothing was added. The file is saved.', 'cancelled');
         }}
         scannedFileName={uploadedFileForScan}
+        uploadedFile={uploadedFileObjForScan}
       />
 
       {/* Upload Document Picker (ADD-07, ADD-08, ADD-09) */}
       <UploadDocumentModal
         visible={uploadModalVisible}
         onClose={() => setUploadModalVisible(false)}
-        onFileSelected={(fileName: string) => {
+        onFileSelected={(fileName: string, file?: SelectedUploadFile) => {
           setUploadedFileForScan(fileName);
+          setUploadedFileObjForScan(file);
           setUploadModalVisible(false);
           setScanModalVisible(true);
         }}
