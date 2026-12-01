@@ -1,13 +1,18 @@
 #import <Foundation/Foundation.h>
+#import <UIKit/UIKit.h>
 #import <React/RCTBridgeModule.h>
+#import <React/RCTUtils.h>
 #import <CoreLocation/CoreLocation.h>
 #import <AVFoundation/AVFoundation.h>
 #import <Photos/Photos.h>
 #import <UserNotifications/UserNotifications.h>
+#import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
-@interface HosynQPermissions : NSObject <RCTBridgeModule, CLLocationManagerDelegate>
+@interface HosynQPermissions : NSObject <RCTBridgeModule, CLLocationManagerDelegate, UIDocumentPickerDelegate>
 @property (nonatomic, strong, nullable) CLLocationManager *locationManager;
 @property (nonatomic, copy, nullable) RCTPromiseResolveBlock locationResolve;
+@property (nonatomic, copy, nullable) RCTPromiseResolveBlock documentResolve;
+@property (nonatomic, copy, nullable) RCTPromiseRejectBlock documentReject;
 @end
 
 @implementation HosynQPermissions
@@ -83,28 +88,15 @@ RCT_EXPORT_MODULE(HosynQPermissions);
 }
 
 - (NSString *)currentMicrophoneStatus {
-  if (@available(iOS 17.0, *)) {
-    AVAudioApplicationRecordPermission perm = AVAudioApplication.sharedApplication.recordPermission;
-    switch (perm) {
-      case AVAudioApplicationRecordPermissionGranted:
-        return @"allowed";
-      case AVAudioApplicationRecordPermissionDenied:
-        return @"denied";
-      case AVAudioApplicationRecordPermissionUndetermined:
-      default:
-        return @"not_asked";
-    }
-  } else {
-    AVAudioSessionRecordPermission perm = [[AVAudioSession sharedInstance] recordPermission];
-    switch (perm) {
-      case AVAudioSessionRecordPermissionGranted:
-        return @"allowed";
-      case AVAudioSessionRecordPermissionDenied:
-        return @"denied";
-      case AVAudioSessionRecordPermissionUndetermined:
-      default:
-        return @"not_asked";
-    }
+  AVAudioSessionRecordPermission perm = [[AVAudioSession sharedInstance] recordPermission];
+  switch (perm) {
+    case AVAudioSessionRecordPermissionGranted:
+      return @"allowed";
+    case AVAudioSessionRecordPermissionDenied:
+      return @"denied";
+    case AVAudioSessionRecordPermissionUndetermined:
+    default:
+      return @"not_asked";
   }
 }
 
@@ -181,15 +173,9 @@ RCT_EXPORT_METHOD(requestPermission:(NSString *)key
   }
 
   if ([key isEqualToString:@"microphone"]) {
-    if (@available(iOS 17.0, *)) {
-      [AVAudioApplication requestRecordPermissionWithCompletionHandler:^(BOOL granted) {
-        resolve(granted ? @"allowed" : @"denied");
-      }];
-    } else {
-      [[AVAudioSession sharedInstance] requestRecordPermission:^(BOOL granted) {
-        resolve(granted ? @"allowed" : @"denied");
-      }];
-    }
+    [[AVAudioSession sharedInstance] requestRecordPermission:^(BOOL granted) {
+      resolve(granted ? @"allowed" : @"denied");
+    }];
     return;
   }
 
@@ -252,6 +238,102 @@ RCT_EXPORT_METHOD(requestPermission:(NSString *)key
     self.locationManager.delegate = nil;
     self.locationManager = nil;
     res([self mapLocationStatus:status]);
+  }
+}
+
+#pragma mark - Native Document Picker (PDF / Images)
+
+RCT_EXPORT_METHOD(pickDocument:(RCTPromiseResolveBlock)resolve
+                  rejecter:(RCTPromiseRejectBlock)reject) {
+  dispatch_async(dispatch_get_main_queue(), ^{
+    UIViewController *presenter = RCTPresentedViewController();
+    if (!presenter) {
+      reject(@"NO_PRESENTER", @"Unable to find a view controller to present document picker.", nil);
+      return;
+    }
+
+    if (self.documentResolve) {
+      self.documentResolve([NSNull null]);
+      self.documentResolve = nil;
+      self.documentReject = nil;
+    }
+
+    self.documentResolve = resolve;
+    self.documentReject = reject;
+
+    UIDocumentPickerViewController *picker;
+    NSArray<UTType *> *types = @[UTTypePDF, UTTypeImage, UTTypeItem];
+    picker = [[UIDocumentPickerViewController alloc] initForOpeningContentTypes:types asCopy:YES];
+    picker.delegate = self;
+    picker.allowsMultipleSelection = NO;
+    [presenter presentViewController:picker animated:YES completion:nil];
+  });
+}
+
+- (NSString *)mimeTypeForExtension:(NSString *)ext {
+  NSString *lower = [ext lowercaseString];
+  if ([lower isEqualToString:@"pdf"]) return @"application/pdf";
+  if ([lower isEqualToString:@"png"]) return @"image/png";
+  if ([lower isEqualToString:@"jpg"] || [lower isEqualToString:@"jpeg"]) return @"image/jpeg";
+  if ([lower isEqualToString:@"heic"]) return @"image/heic";
+  if ([lower isEqualToString:@"webp"]) return @"image/webp";
+  if ([lower isEqualToString:@"gif"]) return @"image/gif";
+  if ([lower isEqualToString:@"doc"]) return @"application/msword";
+  if ([lower isEqualToString:@"docx"]) return @"application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+  if ([lower isEqualToString:@"xls"]) return @"application/vnd.ms-excel";
+  if ([lower isEqualToString:@"xlsx"]) return @"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+  if ([lower isEqualToString:@"ppt"]) return @"application/vnd.ms-powerpoint";
+  if ([lower isEqualToString:@"pptx"]) return @"application/vnd.openxmlformats-officedocument.presentationml.presentation";
+  if ([lower isEqualToString:@"txt"]) return @"text/plain";
+  if ([lower isEqualToString:@"csv"]) return @"text/csv";
+  if ([lower isEqualToString:@"rtf"]) return @"application/rtf";
+  return @"application/octet-stream";
+}
+
+- (void)documentPicker:(UIDocumentPickerViewController *)controller didPickDocumentsAtURLs:(NSArray<NSURL *> *)urls {
+  RCTPromiseResolveBlock res = self.documentResolve;
+  self.documentResolve = nil;
+  self.documentReject = nil;
+  if (!res) return;
+
+  NSURL *url = urls.firstObject;
+  if (!url) {
+    res([NSNull null]);
+    return;
+  }
+
+  BOOL secured = [url startAccessingSecurityScopedResource];
+  NSString *fileName = url.lastPathComponent ?: [NSString stringWithFormat:@"document_%lld", (long long)([[NSDate date] timeIntervalSince1970])];
+  NSString *tmpPath = [NSTemporaryDirectory() stringByAppendingPathComponent:
+      [NSString stringWithFormat:@"%@_%@", [[NSUUID UUID] UUIDString], fileName]];
+  NSURL *dstURL = [NSURL fileURLWithPath:tmpPath];
+
+  NSError *copyErr = nil;
+  [[NSFileManager defaultManager] copyItemAtURL:url toURL:dstURL error:&copyErr];
+  NSURL *finalURL = copyErr ? url : dstURL;
+
+  NSDictionary *attrs = [[NSFileManager defaultManager] attributesOfItemAtPath:finalURL.path error:nil];
+  NSNumber *fileSize = attrs[NSFileSize] ?: @(0);
+  NSString *mime = [self mimeTypeForExtension:fileName.pathExtension];
+
+  if (secured) {
+    [url stopAccessingSecurityScopedResource];
+  }
+
+  res(@{
+    @"uri": finalURL.absoluteString ?: @"",
+    @"name": fileName,
+    @"type": mime,
+    @"size": fileSize,
+  });
+}
+
+- (void)documentPickerWasCancelled:(UIDocumentPickerViewController *)controller {
+  RCTPromiseResolveBlock res = self.documentResolve;
+  self.documentResolve = nil;
+  self.documentReject = nil;
+  if (res) {
+    res([NSNull null]);
   }
 }
 

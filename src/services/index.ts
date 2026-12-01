@@ -34,6 +34,8 @@ export { default as dataRequestsServices } from './dataRequestsServices';
 export * from './dataRequestsServices';
 export { default as supportServices } from './supportServices';
 export * from './supportServices';
+export { default as documentsServices } from './documentsServices';
+export * from './documentsServices';
 export { default as chatServices } from './chatServices';
 export * from './chatServices';
 

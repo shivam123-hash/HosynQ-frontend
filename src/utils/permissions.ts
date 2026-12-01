@@ -198,6 +198,16 @@ export async function ensurePermission(
   key: PermKey,
   rationale?: { title: string; message: string },
 ): Promise<boolean> {
+  // If the native iOS permissions bridge isn't compiled into the running binary yet,
+  // allow the caller to proceed so the underlying native picker/camera can still prompt.
+  if (
+    Platform.OS === 'ios' &&
+    (!NativeModules.HosynQPermissions ||
+      typeof NativeModules.HosynQPermissions.getPermissionsStatus !== 'function')
+  ) {
+    return true;
+  }
+
   const all = await queryAllPermissions();
   const current = all[key];
 

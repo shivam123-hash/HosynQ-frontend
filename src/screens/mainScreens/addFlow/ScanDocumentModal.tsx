@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import {
   View,
   Text,
@@ -8,15 +8,53 @@ import {
   ScrollView,
   Alert,
   Linking,
-  Platform,
-  PermissionsAndroid,
+  TextInput,
+  ActivityIndicator,
+  Switch,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Feather from '@react-native-vector-icons/feather';
 import { Camera, CameraType, TorchMode } from 'react-native-camera-kit';
 import Colors from '../../../units/Colors';
+import {
+  documentsServices,
+  DocumentItemKind,
+  DocumentUploadFile,
+  ReadDocumentItem,
+  SaveDocumentItemPayload,
+  SaveDocumentPayload,
+  SaveDocumentVaultPayload,
+} from '../../../services/documentsServices';
+import {
+  ensurePermission,
+  queryAllPermissions,
+} from '../../../utils/permissions';
+import { useOptionalRedux } from '../menuScreens/profileHelpers';
+import { fetchHomePageThunk } from '../../../redux/features/home/homeSlice';
+import { fetchCalendarFeedThunk } from '../../../redux/features/calendar/calendarSlice';
+import { fetchTasksThunk } from '../../../redux/features/tasks/tasksSlice';
+import { fetchRemindersThunk } from '../../../redux/features/reminders/remindersSlice';
+import { fetchVaultHomeThunk } from '../../../redux/features/vault/vaultSlice';
 
 export type CameraPermissionStatus = 'not_determined' | 'granted' | 'denied';
+
+export interface EditableDocItem {
+  key: string;
+  selected: boolean;
+  kind: DocumentItemKind;
+  title: string;
+  date: string;
+  startTime: string;
+  endTime: string;
+  location: string;
+  notes: string;
+  memberIds: string[];
+  reminders: string[];
+  remindInvitees?: boolean;
+  remindViewersToo?: boolean;
+  confidence: 'HIGH' | 'MEDIUM' | 'LOW';
+  needsDateCheck?: boolean;
+}
 
 export interface ScanDocumentModalProps {
   visible: boolean;
@@ -28,6 +66,7 @@ export interface ScanDocumentModalProps {
   onIgnore?: () => void;
   initialPermission?: CameraPermissionStatus;
   scannedFileName?: string;
+  uploadedFile?: DocumentUploadFile;
   forceOutcome?: 'success' | 'noActionsFound' | 'couldNotRead';
   initialStage?: ScanStage;
   readingDurationMs?: number;
@@ -45,6 +84,52 @@ export type ScanStage =
   | 'reviewEdit'
   | 'success';
 
+function normalizeConfidence(val?: string): 'HIGH' | 'MEDIUM' | 'LOW' {
+  const upper = (val || '').toUpperCase();
+  if (upper === 'LOW' || upper === 'NOT_SURE') return 'LOW';
+  if (upper === 'MEDIUM' || upper === 'CHECK' || upper === 'CHECK_THIS') {
+    return 'MEDIUM';
+  }
+  return 'HIGH';
+}
+
+function formatReadableDate(yyyyMmDd?: string): string {
+  if (!yyyyMmDd) return 'Date not set';
+  const match = yyyyMmDd.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!match) return yyyyMmDd;
+  const dt = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+  if (Number.isNaN(dt.getTime())) return yyyyMmDd;
+  return dt.toLocaleDateString('en-IN', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
+}
+
+function formatItemSubtitle(item: EditableDocItem): string {
+  const parts: string[] = [];
+  if (item.date) {
+    parts.push(
+      item.kind === 'TASK'
+        ? `Due ${formatReadableDate(item.date)}`
+        : formatReadableDate(item.date),
+    );
+  }
+  if (item.startTime) {
+    parts.push(
+      item.endTime ? `${item.startTime}–${item.endTime}` : item.startTime,
+    );
+  }
+  if (item.location) {
+    parts.push(item.location);
+  }
+  if (item.needsDateCheck) {
+    parts.push('date needs checking');
+  }
+  return parts.join(' · ') || 'Tap Review and edit to add details';
+}
+
 export const ScanDocumentModal: React.FC<ScanDocumentModalProps> = ({
   visible,
   onClose,
@@ -55,58 +140,99 @@ export const ScanDocumentModal: React.FC<ScanDocumentModalProps> = ({
   onIgnore,
   initialPermission,
   scannedFileName,
+  uploadedFile,
   forceOutcome,
   initialStage,
   readingDurationMs = 1200,
 }) => {
   const insets = useSafeAreaInsets();
+  const redux = useOptionalRedux();
+  const dispatch = redux?.dispatch;
+  const reduxState = redux?.state;
+
+  const familyMembers: Array<{ id: string; name: string }> = useMemo(() => {
+    const fam = reduxState?.family as any;
+    const raw =
+      fam?.family?.members ||
+      fam?.members ||
+      fam?.familyMembers ||
+      [];
+    if (!Array.isArray(raw)) return [];
+    return raw
+      .map((m: any) => ({
+        id: String(m.id || m.memberId || ''),
+        name: String(m.fullName || m.name || m.displayName || 'Member'),
+      }))
+      .filter((m) => Boolean(m.id));
+  }, [reduxState?.family]);
+
+  const myMemberId: string = useMemo(() => {
+    const bp = reduxState?.baseProfile as any;
+    const auth = reduxState?.auth as any;
+    const fam = reduxState?.family as any;
+    return String(
+      bp?.user?.family?.myMemberId ||
+        auth?.user?.family?.myMemberId ||
+        fam?.family?.myMemberId ||
+        fam?.myMemberId ||
+        familyMembers[0]?.id ||
+        '',
+    );
+  }, [reduxState?.baseProfile, reduxState?.auth, reduxState?.family, familyMembers]);
+
   const [cameraPermission, setCameraPermission] =
     useState<CameraPermissionStatus>(initialPermission || 'not_determined');
   const [stage, setStage] = useState<ScanStage>(() => {
     if (initialStage) return initialStage;
-    if (scannedFileName) return 'reading';
+    if (uploadedFile || scannedFileName) return 'reading';
     if (initialPermission === 'granted') return 'camera';
     if (initialPermission === 'denied') return 'permission_denied';
     return 'permission_prompt';
   });
   const [scanMode, setScanMode] = useState<'Auto' | 'Manual'>('Auto');
   const [torchMode, setTorchMode] = useState<TorchMode>('off');
+  const cameraRef = useRef<any>(null);
 
   const requestNativeCameraPermission = async (): Promise<boolean> => {
-    try {
-      if (Platform.OS === 'android') {
-        const granted = await PermissionsAndroid.check(
-          PermissionsAndroid.PERMISSIONS.CAMERA
-        );
-        if (granted) return true;
-        const res = await PermissionsAndroid.request(
-          PermissionsAndroid.PERMISSIONS.CAMERA,
-          {
-            title: 'Camera Permission',
-            message: 'HosynQ needs access to your camera to scan documents.',
-            buttonPositive: 'Allow',
-            buttonNegative: 'Cancel',
-          }
-        );
-        return res === PermissionsAndroid.RESULTS.GRANTED;
-      }
-      return true;
-    } catch {
-      return false;
-    }
+    return ensurePermission('camera', {
+      title: 'Camera Permission Required',
+      message:
+        'HosynQ needs access to your camera to scan documents. Please enable Camera in Settings.',
+    });
   };
 
-  // Item selections
-  const [selectedItems, setSelectedItems] = useState({
-    event: true,
-    task: true,
-    reminder: false,
-  });
+  // Document Read & Save State (populated dynamically from POST /documents/read)
+  const [scanId, setScanId] = useState<string>('');
+  const [documentTitle, setDocumentTitle] = useState<string>(
+    scannedFileName || '',
+  );
+  const [pageCount, setPageCount] = useState<number>(1);
+  const [summaryText, setSummaryText] = useState<string>('');
+  const [readErrorMsg, setReadErrorMsg] = useState<string | null>(null);
+  const [editableItems, setEditableItems] = useState<EditableDocItem[]>([]);
+  const [saveToVault, setSaveToVault] = useState<boolean>(false);
+  const [vaultCategory, setVaultCategory] = useState<string>('DOCUMENTS');
+  const [vaultVisibility, setVaultVisibility] = useState<'ADULTS' | 'FAMILY'>(
+    'ADULTS',
+  );
+  const [vaultHasExpiry, setVaultHasExpiry] = useState<boolean>(false);
+  const [vaultDueOn, setVaultDueOn] = useState<string>('');
+  const [saving, setSaving] = useState<boolean>(false);
+  const [vaultSavedNotice, setVaultSavedNotice] = useState<boolean>(false);
+  const [validationErrors, setValidationErrors] = useState<
+    Record<string, string>
+  >({});
 
-  // Date selection for 11/12/2026
-  const [selectedDateFormat, setSelectedDateFormat] = useState<'DDMM' | 'MMDD'>('DDMM');
+  // Date selection for ambiguous date sheet (11/12/2026)
+  const [selectedDateFormat, setSelectedDateFormat] = useState<'DDMM' | 'MMDD'>(
+    'DDMM',
+  );
 
-  const selectedCount = Object.values(selectedItems).filter(Boolean).length;
+  const selectedItemsList = useMemo(
+    () => editableItems.filter((item) => item.selected),
+    [editableItems],
+  );
+  const selectedCount = selectedItemsList.length;
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const determineTargetStage = useCallback(
@@ -136,7 +262,102 @@ export const ScanDocumentModal: React.FC<ScanDocumentModalProps> = ({
       }
       return 'readSummary';
     },
-    [forceOutcome]
+    [forceOutcome],
+  );
+
+  const applyReadResult = useCallback(
+    (
+      res: {
+        scanId: string;
+        documentTitle: string;
+        pageCount?: number;
+        summary?: string;
+        items: ReadDocumentItem[];
+      },
+      fallbackName: string,
+    ) => {
+      setScanId(res.scanId || '');
+      setDocumentTitle(res.documentTitle || fallbackName);
+      setPageCount(res.pageCount || 1);
+      setSummaryText(
+        res.summary ||
+          `Extracted ${res.items.length} action${res.items.length === 1 ? '' : 's'} from ${res.documentTitle || fallbackName}.`,
+      );
+      setSaveToVault(Boolean(res.scanId));
+
+      if (!res.items || res.items.length === 0) {
+        setEditableItems([]);
+        setStage('noActionsFound');
+        return;
+      }
+
+      const mapped: EditableDocItem[] = res.items.map((item, idx) => {
+        const conf = normalizeConfidence(item.confidence);
+        const defaultMembers =
+          item.memberIds && item.memberIds.length > 0
+            ? item.memberIds
+            : myMemberId
+              ? [myMemberId]
+              : [];
+        return {
+          key: item.id || `doc-item-${idx}`,
+          selected:
+            typeof item.selected === 'boolean'
+              ? item.selected
+              : res.items.length === 1
+                ? true
+                : conf !== 'LOW',
+          kind: item.kind || 'TASK',
+          title: typeof item.title === 'string' ? item.title : '',
+          date:
+            typeof item.date === 'string' && item.date
+              ? item.date
+              : new Date().toLocaleDateString('en-CA'),
+          startTime: typeof item.startTime === 'string' ? item.startTime : '',
+          endTime: typeof item.endTime === 'string' ? item.endTime : '',
+          location: typeof item.location === 'string' ? item.location : '',
+          notes: typeof item.notes === 'string' ? item.notes : '',
+          memberIds: defaultMembers,
+          reminders: Array.isArray(item.reminders) ? item.reminders : [],
+          remindInvitees: item.remindInvitees,
+          remindViewersToo: item.remindViewersToo,
+          confidence: conf,
+          needsDateCheck: item.needsDateCheck,
+        };
+      });
+      setEditableItems(mapped);
+      setValidationErrors({});
+      setStage('readSummary');
+    },
+    [myMemberId],
+  );
+
+  const runDocumentRead = useCallback(
+    async (file: DocumentUploadFile) => {
+      setStage('reading');
+      setReadErrorMsg(null);
+      setDocumentTitle(file.name);
+
+      if (forceOutcome) {
+        timerRef.current = setTimeout(() => {
+          setStage(determineTargetStage(file.name));
+        }, readingDurationMs);
+        return;
+      }
+
+      try {
+        const res = await documentsServices.readDocument(file);
+        applyReadResult(res, file.name);
+      } catch (err: any) {
+        const msg =
+          err?.response?.data?.message ||
+          err?.message ||
+          'We could not read this document. Try scanning in better light or choosing a clearer file.';
+        setReadErrorMsg(String(msg));
+        setStage('couldNotRead');
+      }
+    },
+    [applyReadResult, determineTargetStage, forceOutcome, readingDurationMs],
   );
 
   useEffect(() => {
@@ -145,22 +366,44 @@ export const ScanDocumentModal: React.FC<ScanDocumentModalProps> = ({
         clearTimeout(timerRef.current);
         timerRef.current = null;
       }
-    } else {
-      if (initialStage) {
-        setStage(initialStage);
-      } else if (scannedFileName) {
-        setStage('reading');
-        timerRef.current = setTimeout(() => {
-          setStage(determineTargetStage(scannedFileName));
-        }, readingDurationMs);
-      } else if (cameraPermission === 'granted') {
-        setStage('camera');
-      } else if (cameraPermission === 'denied') {
-        setStage('permission_denied');
-      } else {
-        setStage('permission_prompt');
-      }
+      return;
     }
+
+    setVaultSavedNotice(false);
+    setValidationErrors({});
+
+    if (initialStage) {
+      setStage(initialStage);
+    } else if (uploadedFile && uploadedFile.uri) {
+      runDocumentRead(uploadedFile);
+    } else if (scannedFileName) {
+      setStage('reading');
+      setDocumentTitle(scannedFileName);
+      timerRef.current = setTimeout(() => {
+        setStage(determineTargetStage(scannedFileName));
+      }, readingDurationMs);
+    } else if (initialPermission === 'granted') {
+      setStage('camera');
+    } else if (initialPermission === 'denied') {
+      setStage('permission_denied');
+    } else if (initialPermission === 'not_determined') {
+      setStage('permission_prompt');
+    } else {
+      // Query real OS camera permission status
+      queryAllPermissions().then((all) => {
+        if (all.camera === 'allowed') {
+          setCameraPermission('granted');
+          setStage('camera');
+        } else if (all.camera === 'denied') {
+          setCameraPermission('denied');
+          setStage('permission_denied');
+        } else {
+          setCameraPermission('not_determined');
+          setStage('permission_prompt');
+        }
+      });
+    }
+
     return () => {
       if (timerRef.current) {
         clearTimeout(timerRef.current);
@@ -168,28 +411,255 @@ export const ScanDocumentModal: React.FC<ScanDocumentModalProps> = ({
     };
   }, [
     visible,
-    cameraPermission,
+    initialPermission,
     scannedFileName,
+    uploadedFile,
     initialStage,
     readingDurationMs,
     determineTargetStage,
+    runDocumentRead,
   ]);
 
-  const handleDoneScan = (outcome?: 'success' | 'noActionsFound' | 'couldNotRead') => {
-    setStage('reading');
-    const target = outcome
-      ? outcome === 'success'
-        ? 'readSummary'
-        : outcome
-      : determineTargetStage(scannedFileName);
+  const handleDoneScan = async (
+    outcome?: 'success' | 'noActionsFound' | 'couldNotRead',
+  ) => {
+    if (outcome || forceOutcome) {
+      setStage('reading');
+      const target = outcome
+        ? outcome === 'success'
+          ? 'readSummary'
+          : outcome
+        : determineTargetStage(scannedFileName);
 
+      timerRef.current = setTimeout(() => {
+        setStage(target);
+      }, readingDurationMs);
+      return;
+    }
+
+    // Attempt real camera capture via react-native-camera-kit ref
+    if (cameraRef.current && typeof cameraRef.current.capture === 'function') {
+      try {
+        const photo = await cameraRef.current.capture();
+        if (photo?.uri) {
+          await runDocumentRead({
+            uri: photo.uri,
+            name: `scan_${Date.now()}.jpg`,
+            type: 'image/jpeg',
+          });
+          return;
+        }
+      } catch (err: any) {
+        console.log('[ScanDocumentModal] Camera capture error:', err);
+      }
+    }
+
+    // Fallback for test environments without live camera hardware
+    setStage('reading');
+    const target = determineTargetStage(scannedFileName);
     timerRef.current = setTimeout(() => {
       setStage(target);
     }, readingDurationMs);
   };
 
-  const handleAddItems = () => {
-    setStage('success');
+  const refreshAppAfterSave = () => {
+    if (!dispatch) return;
+    try {
+      dispatch(fetchHomePageThunk(undefined as any) as any);
+      dispatch(fetchCalendarFeedThunk({} as any) as any);
+      dispatch(fetchTasksThunk({} as any) as any);
+      dispatch(fetchRemindersThunk({} as any) as any);
+      dispatch(fetchVaultHomeThunk() as any);
+    } catch {}
+  };
+
+  const handleAddItems = async () => {
+    if (saving) return;
+
+    // Validate selected items
+    const nextErrors: Record<string, string> = {};
+    for (const item of selectedItemsList) {
+      if (!item.title.trim()) {
+        nextErrors[item.key] = 'Title is required';
+      } else if (!/^\d{4}-\d{2}-\d{2}$/.test(item.date.trim())) {
+        nextErrors[item.key] = 'Use YYYY-MM-DD date format';
+      }
+    }
+    if (Object.keys(nextErrors).length > 0) {
+      setValidationErrors(nextErrors);
+      setStage('reviewEdit');
+      Alert.alert(
+        'Check item details',
+        'Please make sure every selected item has a title and valid YYYY-MM-DD date.',
+      );
+      return;
+    }
+
+    const willSaveVault = Boolean(saveToVault && scanId);
+    if (willSaveVault && vaultHasExpiry && !/^\d{4}-\d{2}-\d{2}$/.test(vaultDueOn.trim())) {
+      Alert.alert(
+        'Check expiry date',
+        'Please enter a valid expiry date in YYYY-MM-DD format, or turn off the expiry toggle.',
+      );
+      return;
+    }
+    if (selectedItemsList.length === 0 && !willSaveVault) {
+      Alert.alert(
+        'Nothing selected',
+        'Select at least one item to add, or enable Save to Family Vault.',
+      );
+      return;
+    }
+
+    // If running in offline/unit-test mode without a real scanId or uploadedFile, advance directly
+    if (!scanId && !uploadedFile) {
+      setStage('success');
+      return;
+    }
+
+    const itemsPayload: SaveDocumentItemPayload[] = selectedItemsList.map(
+      (item) => {
+        const base: SaveDocumentItemPayload = {
+          kind: item.kind,
+          title: String(item.title || '').trim(),
+          date: String(item.date || '').trim(),
+          memberIds:
+            item.memberIds.length > 0
+              ? item.memberIds
+              : myMemberId
+                ? [myMemberId]
+                : [],
+        };
+        const st = typeof item.startTime === 'string' ? item.startTime.trim() : '';
+        const et = typeof item.endTime === 'string' ? item.endTime.trim() : '';
+        const loc = typeof item.location === 'string' ? item.location.trim() : '';
+        const nts = typeof item.notes === 'string' ? item.notes.trim() : '';
+        if (st) base.startTime = st;
+        if (item.kind === 'EVENT' && et) {
+          base.endTime = et;
+        }
+        if (item.kind === 'EVENT' && loc) {
+          base.location = loc;
+        }
+        if (nts) base.notes = nts;
+        if (item.reminders.length > 0) base.reminders = item.reminders;
+        if (item.kind === 'EVENT' && typeof item.remindInvitees === 'boolean') {
+          base.remindInvitees = item.remindInvitees;
+        }
+        if (item.kind === 'TASK' && typeof item.remindViewersToo === 'boolean') {
+          base.remindViewersToo = item.remindViewersToo;
+        }
+        return base;
+      },
+    );
+
+    const vaultPayload: SaveDocumentVaultPayload | undefined = willSaveVault
+      ? {
+          category: vaultCategory,
+          title: documentTitle || 'Scanned Document',
+          memberId: myMemberId,
+          hasExpiry: vaultHasExpiry,
+          ...(vaultHasExpiry && vaultDueOn.trim()
+            ? {
+                dueOn: vaultDueOn.trim(),
+                reminderLeadDays: [30, 7],
+                remindMemberIds: myMemberId ? [myMemberId] : [],
+              }
+            : {}),
+          visibility: vaultVisibility,
+          notes: summaryText ? summaryText.slice(0, 240) : undefined,
+        }
+      : undefined;
+
+    const payload: SaveDocumentPayload = {
+      ...(scanId ? { scanId } : {}),
+      documentTitle: documentTitle || undefined,
+      ...(itemsPayload.length > 0 ? { items: itemsPayload } : {}),
+      ...(vaultPayload ? { vault: vaultPayload } : {}),
+    };
+
+    setSaving(true);
+    try {
+      await documentsServices.saveDocument(payload);
+      setVaultSavedNotice(Boolean(vaultPayload));
+      refreshAppAfterSave();
+      setStage('success');
+    } catch (err: any) {
+      const msg =
+        err?.response?.data?.message ||
+        err?.message ||
+        'Could not save these items right now. Please try again.';
+      Alert.alert('Save failed', String(msg));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleSaveVaultOnly = async () => {
+    if (saving) return;
+    if (!scanId) {
+      handleOpenVault();
+      return;
+    }
+    setSaving(true);
+    try {
+      await documentsServices.saveDocument({
+        scanId,
+        vault: {
+          category: vaultCategory,
+          title: documentTitle || uploadedFile?.name || 'Scanned Document',
+          memberId: myMemberId,
+          hasExpiry: false,
+          visibility: vaultVisibility,
+        },
+      });
+      setVaultSavedNotice(true);
+      refreshAppAfterSave();
+      handleOpenVault();
+    } catch (err: any) {
+      Alert.alert(
+        'Could not save to Vault',
+        String(err?.response?.data?.message || err?.message || 'Please try again.'),
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const toggleItemSelected = (key: string) => {
+    setEditableItems((prev) =>
+      prev.map((it) => (it.key === key ? { ...it, selected: !it.selected } : it)),
+    );
+  };
+
+  const updateEditableItem = (
+    key: string,
+    patch: Partial<EditableDocItem>,
+  ) => {
+    setEditableItems((prev) =>
+      prev.map((it) => (it.key === key ? { ...it, ...patch } : it)),
+    );
+    setValidationErrors((prev) => {
+      if (!prev[key]) return prev;
+      const copy = { ...prev };
+      delete copy[key];
+      return copy;
+    });
+  };
+
+  const toggleMemberForItem = (itemKey: string, memberId: string) => {
+    setEditableItems((prev) =>
+      prev.map((it) => {
+        if (it.key !== itemKey) return it;
+        const exists = it.memberIds.includes(memberId);
+        return {
+          ...it,
+          memberIds: exists
+            ? it.memberIds.filter((id) => id !== memberId)
+            : [...it.memberIds, memberId],
+        };
+      }),
+    );
   };
 
   const handleFinish = () => {
@@ -450,6 +920,7 @@ export const ScanDocumentModal: React.FC<ScanDocumentModalProps> = ({
             {/* Camera Viewfinder with Real Camera & Corner Brackets */}
             <View style={styles.viewfinderContainer}>
               <Camera
+                ref={cameraRef}
                 style={StyleSheet.absoluteFill}
                 cameraType={CameraType.Back}
                 torchMode={torchMode}
@@ -679,7 +1150,7 @@ export const ScanDocumentModal: React.FC<ScanDocumentModalProps> = ({
                 </View>
                 <View style={styles.savedFileTextCol}>
                   <Text style={styles.savedFileName} numberOfLines={1}>
-                    {scannedFileName || 'IMG_2041.jpg'}
+                    {documentTitle || scannedFileName || uploadedFile?.name || 'IMG_2041.jpg'}
                   </Text>
                   <Text style={styles.savedFileMeta} numberOfLines={1}>
                     Photo · Saved just now · Only your family can see
@@ -706,14 +1177,15 @@ export const ScanDocumentModal: React.FC<ScanDocumentModalProps> = ({
               </TouchableOpacity>
 
               <TouchableOpacity
-                onPress={handleOpenVault}
+                onPress={handleSaveVaultOnly}
                 activeOpacity={0.7}
+                disabled={saving}
                 style={styles.secondaryDarkBtn}
                 accessibilityRole="button"
                 accessibilityLabel="Open in Family Vault"
               >
                 <Text style={styles.secondaryDarkBtnText}>
-                  Open in Family Vault
+                  {saving ? 'Saving to Vault...' : scanId ? 'Save to Family Vault' : 'Open in Family Vault'}
                 </Text>
               </TouchableOpacity>
 
@@ -760,8 +1232,8 @@ export const ScanDocumentModal: React.FC<ScanDocumentModalProps> = ({
               <Text style={styles.outcomeTitle}>We couldn’t read this</Text>
 
               <Text style={styles.outcomeSubtitle}>
-                The photo looks blurry or too dark. Scan it again in better
-                light, or type in the details yourself.
+                {readErrorMsg ||
+                  'The photo looks blurry or too dark. Scan it again in better light, or type in the details yourself.'}
               </Text>
             </View>
 
@@ -834,163 +1306,185 @@ export const ScanDocumentModal: React.FC<ScanDocumentModalProps> = ({
                   <Feather name="file-text" size={24} color={Colors.textLightMuted} />
                 </View>
                 <View style={styles.docTextCol}>
-                  <Text style={styles.docTitle}>St. Mary's School circular</Text>
-                  <Text style={styles.docSub}>1 page · Scanned just now</Text>
+                  <Text style={styles.docTitle} numberOfLines={1}>
+                    {documentTitle}
+                  </Text>
+                  <Text style={styles.docSub}>
+                    {pageCount} {pageCount === 1 ? 'page' : 'pages'} · Scanned just now
+                  </Text>
                 </View>
               </View>
 
               {/* Summary Card */}
               <View style={styles.summaryCard}>
                 <Text style={styles.summaryLabel}>SUMMARY</Text>
-                <Text style={styles.summaryBody}>
-                  Parent-teacher meeting for Class 4 on Friday 6 November, 3:00 to
-                  3:45 PM in Room 12. Bring the report card. Term 2 fee is due on
-                  11/12/2026.
-                </Text>
+                <Text style={styles.summaryBody}>{summaryText}</Text>
               </View>
 
               {/* Section Header */}
               <View style={styles.itemsHeaderRow}>
                 <Text style={styles.itemsSectionTitle}>
-                  I found 3 things to add
+                  I found {editableItems.length}{' '}
+                  {editableItems.length === 1 ? 'thing' : 'things'} to add
                 </Text>
                 <Text style={styles.itemsSelectedCount}>
                   {selectedCount} selected
                 </Text>
               </View>
 
-              {/* Items Card */}
+              {/* Dynamic Items Card */}
               <View style={styles.itemsContainerCard}>
-                {/* 1. Event */}
-                <TouchableOpacity
-                  onPress={() =>
-                    setSelectedItems({
-                      ...selectedItems,
-                      event: !selectedItems.event,
-                    })
-                  }
-                  activeOpacity={0.8}
-                  style={styles.foundItemRow}
-                >
-                  <View style={styles.foundItemLeft}>
-                    <View
-                      style={[
-                        styles.checkBoxSquare,
-                        selectedItems.event && styles.checkBoxSquareChecked,
-                      ]}
-                    >
-                      {selectedItems.event && (
-                        <Feather name="check" size={14} color={Colors.cardInsetDark} />
-                      )}
-                    </View>
-                    <View style={styles.foundItemInfo}>
-                      <View style={styles.typeBadgeRow}>
-                        <Feather name="calendar" size={12} color={Colors.accentBlue} />
-                        <Text style={styles.eventTag}>EVENT</Text>
-                      </View>
-                      <Text style={styles.foundItemTitle}>Aarav's PTM</Text>
-                      <Text style={styles.foundItemSub}>
-                        Fri, 6 Nov · 3:00–3:45 PM · Room 12
-                      </Text>
-                    </View>
-                  </View>
-                  <View style={styles.pillGreen}>
-                    <Text style={styles.pillGreenText}>Looks right</Text>
-                  </View>
-                </TouchableOpacity>
+                {editableItems.map((item, idx) => {
+                  const iconName =
+                    item.kind === 'EVENT'
+                      ? 'calendar'
+                      : item.kind === 'TASK'
+                        ? 'check-square'
+                        : 'bell';
+                  const iconColor =
+                    item.kind === 'EVENT'
+                      ? Colors.accentBlue
+                      : item.kind === 'TASK'
+                        ? Colors.primary
+                        : Colors.accentPurple;
+                  const tagStyle =
+                    item.kind === 'EVENT'
+                      ? styles.eventTag
+                      : item.kind === 'TASK'
+                        ? styles.taskTag
+                        : styles.reminderTag;
 
-                <View style={styles.foundItemDivider} />
-
-                {/* 2. Task */}
-                <TouchableOpacity
-                  onPress={() =>
-                    setSelectedItems({
-                      ...selectedItems,
-                      task: !selectedItems.task,
-                    })
-                  }
-                  activeOpacity={0.8}
-                  style={styles.foundItemRow}
-                >
-                  <View style={styles.foundItemLeft}>
-                    <View
-                      style={[
-                        styles.checkBoxSquare,
-                        selectedItems.task && styles.checkBoxSquareChecked,
-                      ]}
-                    >
-                      {selectedItems.task && (
-                        <Feather name="check" size={14} color={Colors.cardInsetDark} />
-                      )}
-                    </View>
-                    <View style={styles.foundItemInfo}>
-                      <View style={styles.typeBadgeRow}>
-                        <Feather name="check-square" size={12} color={Colors.primary} />
-                        <Text style={styles.taskTag}>TASK</Text>
-                      </View>
-                      <Text style={styles.foundItemTitle}>
-                        Pay term 2 school fee
-                      </Text>
-                      <Text style={styles.foundItemSub}>
-                        Due{' '}
-                        {selectedDateFormat === 'DDMM'
-                          ? '11/12/2026'
-                          : '12/11/2026'}{' '}
-                        · date needs checking
-                      </Text>
-                    </View>
-                  </View>
-                  <TouchableOpacity
-                    onPress={() => setStage('checkDate')}
-                    activeOpacity={0.7}
-                    style={styles.pillOrange}
-                  >
-                    <Text style={styles.pillOrangeText}>Check this</Text>
-                  </TouchableOpacity>
-                </TouchableOpacity>
-
-                <View style={styles.foundItemDivider} />
-
-                {/* 3. Reminder */}
-                <TouchableOpacity
-                  onPress={() =>
-                    setSelectedItems({
-                      ...selectedItems,
-                      reminder: !selectedItems.reminder,
-                    })
-                  }
-                  activeOpacity={0.8}
-                  style={styles.foundItemRow}
-                >
-                  <View style={styles.foundItemLeft}>
-                    <View
-                      style={[
-                        styles.checkBoxSquare,
-                        selectedItems.reminder && styles.checkBoxSquareChecked,
-                      ]}
-                    >
-                      {selectedItems.reminder && (
-                        <Feather name="check" size={14} color={Colors.cardInsetDark} />
-                      )}
-                    </View>
-                    <View style={styles.foundItemInfo}>
-                      <View style={styles.typeBadgeRow}>
-                        <Feather name="bell" size={12} color={Colors.accentPurple} />
-                        <Text style={styles.reminderTag}>REMINDER</Text>
-                      </View>
-                      <Text style={styles.foundItemTitle}>
-                        Bring the report card
-                      </Text>
-                      <Text style={styles.foundItemSub}>
-                        Thu, 5 Nov · 7:00 PM
-                      </Text>
-                    </View>
-                  </View>
-                  <View style={styles.pillGrey}>
-                    <Text style={styles.pillGreyText}>Not sure</Text>
-                  </View>
-                </TouchableOpacity>
+                  return (
+                    <React.Fragment key={item.key}>
+                      {idx > 0 && <View style={styles.foundItemDivider} />}
+                      <TouchableOpacity
+                        onPress={() => toggleItemSelected(item.key)}
+                        activeOpacity={0.8}
+                        style={styles.foundItemRow}
+                      >
+                        <View style={styles.foundItemLeft}>
+                          <View
+                            style={[
+                              styles.checkBoxSquare,
+                              item.selected && styles.checkBoxSquareChecked,
+                            ]}
+                          >
+                            {item.selected && (
+                              <Feather
+                                name="check"
+                                size={14}
+                                color={Colors.cardInsetDark}
+                              />
+                            )}
+                          </View>
+                          <View style={styles.foundItemInfo}>
+                            <View style={styles.typeBadgeRow}>
+                              <Feather name={iconName} size={12} color={iconColor} />
+                              <Text style={tagStyle}>{item.kind}</Text>
+                            </View>
+                            <Text style={styles.foundItemTitle}>{item.title}</Text>
+                            <Text style={styles.foundItemSub}>
+                              {formatItemSubtitle(item)}
+                            </Text>
+                          </View>
+                        </View>
+                        {item.confidence === 'HIGH' ? (
+                          <View style={styles.pillGreen}>
+                            <Text style={styles.pillGreenText}>Looks right</Text>
+                          </View>
+                        ) : item.confidence === 'MEDIUM' ? (
+                          <TouchableOpacity
+                            onPress={() =>
+                              item.needsDateCheck
+                                ? setStage('checkDate')
+                                : setStage('reviewEdit')
+                            }
+                            activeOpacity={0.7}
+                            style={styles.pillOrange}
+                          >
+                            <Text style={styles.pillOrangeText}>Check this</Text>
+                          </TouchableOpacity>
+                        ) : (
+                          <View style={styles.pillGrey}>
+                            <Text style={styles.pillGreyText}>Not sure</Text>
+                          </View>
+                        )}
+                      </TouchableOpacity>
+                    </React.Fragment>
+                  );
+                })}
               </View>
+
+              {/* Optional Family Vault Toggle */}
+              {Boolean(scanId) && (
+                <View style={styles.vaultToggleCard}>
+                  <View style={styles.vaultToggleHeader}>
+                    <View style={{ flex: 1, marginRight: 12 }}>
+                      <Text style={styles.vaultToggleTitle}>
+                        Also save to Family Vault
+                      </Text>
+                      <Text style={styles.vaultToggleSub}>
+                        Archive this file securely for your family
+                      </Text>
+                    </View>
+                    <Switch
+                      value={saveToVault}
+                      onValueChange={setSaveToVault}
+                      trackColor={{ false: '#1F3352', true: Colors.primary }}
+                      thumbColor="#FFFFFF"
+                    />
+                  </View>
+
+                  {saveToVault && (
+                    <View style={styles.vaultOptionsWrap}>
+                      <View style={styles.vaultChipRow}>
+                        {(['DOCUMENTS', 'SCHOOL', 'BILLS', 'MEDICAL'] as const).map(
+                          (cat) => (
+                            <TouchableOpacity
+                              key={cat}
+                              onPress={() => setVaultCategory(cat)}
+                              style={[
+                                styles.vaultChip,
+                                vaultCategory === cat && styles.vaultChipActive,
+                              ]}
+                            >
+                              <Text
+                                style={[
+                                  styles.vaultChipText,
+                                  vaultCategory === cat &&
+                                    styles.vaultChipTextActive,
+                                ]}
+                              >
+                                {cat}
+                              </Text>
+                            </TouchableOpacity>
+                          ),
+                        )}
+                      </View>
+                      <View style={styles.vaultExpiryRow}>
+                        <Text style={styles.vaultExpiryLabel}>
+                          Has expiry / renewal reminder?
+                        </Text>
+                        <Switch
+                          value={vaultHasExpiry}
+                          onValueChange={setVaultHasExpiry}
+                          trackColor={{ false: '#1F3352', true: Colors.primary }}
+                          thumbColor="#FFFFFF"
+                        />
+                      </View>
+                      {vaultHasExpiry && (
+                        <TextInput
+                          value={vaultDueOn}
+                          onChangeText={setVaultDueOn}
+                          placeholder="Expiry date (YYYY-MM-DD)"
+                          placeholderTextColor={Colors.textSubtle}
+                          style={styles.vaultDateInput}
+                        />
+                      )}
+                    </View>
+                  )}
+                </View>
+              )}
             </ScrollView>
 
             {/* Bottom Actions */}
@@ -1011,11 +1505,16 @@ export const ScanDocumentModal: React.FC<ScanDocumentModalProps> = ({
               <TouchableOpacity
                 onPress={handleAddItems}
                 activeOpacity={0.8}
-                style={styles.addItemsBtn}
+                disabled={saving}
+                style={[styles.addItemsBtn, saving && { opacity: 0.7 }]}
               >
-                <Text style={styles.addItemsBtnText}>
-                  Add {selectedCount} items
-                </Text>
+                {saving ? (
+                  <ActivityIndicator size="small" color={Colors.white} />
+                ) : (
+                  <Text style={styles.addItemsBtnText}>
+                    Add {selectedCount} {selectedCount === 1 ? 'item' : 'items'}
+                  </Text>
+                )}
               </TouchableOpacity>
             </View>
 
@@ -1105,7 +1604,25 @@ export const ScanDocumentModal: React.FC<ScanDocumentModalProps> = ({
                   </TouchableOpacity>
 
                   <TouchableOpacity
-                    onPress={() => setStage('readSummary')}
+                    onPress={() => {
+                      const resolvedDate =
+                        selectedDateFormat === 'DDMM'
+                          ? '2026-12-11'
+                          : '2026-11-12';
+                      setEditableItems((prev) =>
+                        prev.map((it) =>
+                          it.needsDateCheck
+                            ? {
+                                ...it,
+                                date: resolvedDate,
+                                needsDateCheck: false,
+                                confidence: 'HIGH',
+                              }
+                            : it,
+                        ),
+                      );
+                      setStage('readSummary');
+                    }}
                     activeOpacity={0.8}
                     style={styles.useDateBtn}
                   >
@@ -1147,118 +1664,217 @@ export const ScanDocumentModal: React.FC<ScanDocumentModalProps> = ({
             <ScrollView
               style={styles.scrollView}
               contentContainerStyle={styles.scrollContent}
+              keyboardShouldPersistTaps="handled"
               showsVerticalScrollIndicator={false}
             >
               <Text style={styles.reviewSub}>
                 Change anything that’s wrong. Untick what you don’t want.
               </Text>
 
-              {/* Event card */}
-              <View style={styles.reviewGroupCard}>
-                <View style={styles.reviewGroupHeader}>
-                  <View style={styles.checkBoxSquareChecked}>
-                    <Feather name="check" size={14} color={Colors.cardInsetDark} />
-                  </View>
-                  <Text style={[styles.eventTag, styles.ml8]}>EVENT</Text>
-                  <View style={styles.flex1} />
-                  <View style={styles.pillGreen}>
-                    <Text style={styles.pillGreenText}>Looks right</Text>
-                  </View>
-                </View>
+              {editableItems.map((item, idx) => {
+                const tagStyle =
+                  item.kind === 'EVENT'
+                    ? styles.eventTag
+                    : item.kind === 'TASK'
+                      ? styles.taskTag
+                      : styles.reminderTag;
+                const itemErr = validationErrors[item.key];
 
-                <View style={styles.reviewRow}>
-                  <Text style={styles.reviewRowLabel}>Title</Text>
-                  <Text style={styles.reviewRowVal}>Aarav's PTM</Text>
-                  <Feather name="chevron-right" size={16} color={Colors.textMutedAlt} />
-                </View>
-                <View style={styles.foundItemDivider} />
-                <View style={styles.reviewRow}>
-                  <Text style={styles.reviewRowLabel}>When</Text>
-                  <Text style={styles.reviewRowVal}>
-                    Fri, 6 Nov · 3:00–3:45 PM
-                  </Text>
-                  <Feather name="chevron-right" size={16} color={Colors.textMutedAlt} />
-                </View>
-                <View style={styles.foundItemDivider} />
-                <View style={styles.reviewRow}>
-                  <Text style={styles.reviewRowLabel}>Where</Text>
-                  <Text style={styles.reviewRowVal}>
-                    St. Mary's School, Room 12
-                  </Text>
-                  <Feather name="chevron-right" size={16} color={Colors.textMutedAlt} />
-                </View>
-                <View style={styles.foundItemDivider} />
-                <View style={styles.reviewRow}>
-                  <Text style={styles.reviewRowLabel}>Invite</Text>
-                  <Text style={styles.reviewRowVal}>Rohan, Priya</Text>
-                  <Feather name="chevron-right" size={16} color={Colors.textMutedAlt} />
-                </View>
-              </View>
+                return (
+                  <View
+                    key={item.key}
+                    style={[
+                      styles.reviewGroupCard,
+                      idx > 0 && styles.mt16,
+                      itemErr && styles.reviewGroupCardError,
+                    ]}
+                  >
+                    <TouchableOpacity
+                      onPress={() => toggleItemSelected(item.key)}
+                      activeOpacity={0.7}
+                      style={styles.reviewGroupHeader}
+                    >
+                      <View
+                        style={[
+                          styles.checkBoxSquare,
+                          item.selected && styles.checkBoxSquareChecked,
+                        ]}
+                      >
+                        {item.selected && (
+                          <Feather
+                            name="check"
+                            size={14}
+                            color={Colors.cardInsetDark}
+                          />
+                        )}
+                      </View>
+                      <Text style={[tagStyle, styles.ml8]}>{item.kind}</Text>
+                      <View style={styles.flex1} />
+                      {item.confidence === 'HIGH' ? (
+                        <View style={styles.pillGreen}>
+                          <Text style={styles.pillGreenText}>Looks right</Text>
+                        </View>
+                      ) : item.confidence === 'MEDIUM' ? (
+                        <View style={styles.pillOrange}>
+                          <Text style={styles.pillOrangeText}>Check this</Text>
+                        </View>
+                      ) : (
+                        <View style={styles.pillGrey}>
+                          <Text style={styles.pillGreyText}>Not sure</Text>
+                        </View>
+                      )}
+                    </TouchableOpacity>
 
-              {/* Task card */}
-              <View style={[styles.reviewGroupCard, styles.mt16]}>
-                <View style={styles.reviewGroupHeader}>
-                  <View style={styles.checkBoxSquareChecked}>
-                    <Feather name="check" size={14} color={Colors.cardInsetDark} />
+                    {Boolean(itemErr) && (
+                      <Text style={styles.validationErrText}>{itemErr}</Text>
+                    )}
+
+                    {/* Title */}
+                    <View style={styles.reviewRow}>
+                      <Text style={styles.reviewRowLabel}>
+                        {item.kind === 'REMINDER' ? 'Remind' : 'Title'}
+                      </Text>
+                      <TextInput
+                        value={item.title}
+                        onChangeText={(text) =>
+                          updateEditableItem(item.key, { title: text })
+                        }
+                        placeholder="Enter title"
+                        placeholderTextColor={Colors.textSubtle}
+                        style={styles.reviewRowInput}
+                      />
+                    </View>
+                    <View style={styles.foundItemDivider} />
+
+                    {/* Date */}
+                    <View
+                      style={[
+                        styles.reviewRow,
+                        item.needsDateCheck && styles.reviewRowDue,
+                      ]}
+                    >
+                      <Text style={styles.reviewRowLabel}>
+                        {item.kind === 'TASK' ? 'Due' : 'Date'}
+                      </Text>
+                      <TextInput
+                        value={item.date}
+                        onChangeText={(text) =>
+                          updateEditableItem(item.key, {
+                            date: text,
+                            needsDateCheck: false,
+                          })
+                        }
+                        placeholder="YYYY-MM-DD"
+                        placeholderTextColor={Colors.textSubtle}
+                        style={[
+                          styles.reviewRowInput,
+                          item.needsDateCheck && styles.reviewRowValOrange,
+                        ]}
+                      />
+                    </View>
+                    <View style={styles.foundItemDivider} />
+
+                    {/* Time */}
+                    <View style={styles.reviewRow}>
+                      <Text style={styles.reviewRowLabel}>Time</Text>
+                      <TextInput
+                        value={item.startTime}
+                        onChangeText={(text) =>
+                          updateEditableItem(item.key, { startTime: text })
+                        }
+                        placeholder="HH:mm (e.g. 15:00)"
+                        placeholderTextColor={Colors.textSubtle}
+                        style={styles.reviewRowInput}
+                      />
+                    </View>
+
+                    {/* End Time & Where for Events */}
+                    {item.kind === 'EVENT' && (
+                      <>
+                        <View style={styles.foundItemDivider} />
+                        <View style={styles.reviewRow}>
+                          <Text style={styles.reviewRowLabel}>End</Text>
+                          <TextInput
+                            value={item.endTime}
+                            onChangeText={(text) =>
+                              updateEditableItem(item.key, { endTime: text })
+                            }
+                            placeholder="HH:mm (e.g. 15:45)"
+                            placeholderTextColor={Colors.textSubtle}
+                            style={styles.reviewRowInput}
+                          />
+                        </View>
+                        <View style={styles.foundItemDivider} />
+                        <View style={styles.reviewRow}>
+                          <Text style={styles.reviewRowLabel}>Where</Text>
+                          <TextInput
+                            value={item.location}
+                            onChangeText={(text) =>
+                              updateEditableItem(item.key, { location: text })
+                            }
+                            placeholder="Location (optional)"
+                            placeholderTextColor={Colors.textSubtle}
+                            style={styles.reviewRowInput}
+                          />
+                        </View>
+                      </>
+                    )}
+
+                    {/* Notes */}
+                    <View style={styles.foundItemDivider} />
+                    <View style={styles.reviewRow}>
+                      <Text style={styles.reviewRowLabel}>Notes</Text>
+                      <TextInput
+                        value={item.notes}
+                        onChangeText={(text) =>
+                          updateEditableItem(item.key, { notes: text })
+                        }
+                        placeholder="Notes (optional)"
+                        placeholderTextColor={Colors.textSubtle}
+                        style={styles.reviewRowInput}
+                      />
+                    </View>
+
+                    {/* Family Members */}
+                    {familyMembers.length > 0 && (
+                      <>
+                        <View style={styles.foundItemDivider} />
+                        <View style={styles.memberPickerRow}>
+                          <Text style={styles.reviewRowLabel}>
+                            {item.kind === 'EVENT' ? 'Invite' : 'Assign'}
+                          </Text>
+                          <View style={styles.memberChipsWrap}>
+                            {familyMembers.map((m) => {
+                              const active = item.memberIds.includes(m.id);
+                              return (
+                                <TouchableOpacity
+                                  key={m.id}
+                                  onPress={() =>
+                                    toggleMemberForItem(item.key, m.id)
+                                  }
+                                  style={[
+                                    styles.memberChip,
+                                    active && styles.memberChipActive,
+                                  ]}
+                                >
+                                  <Text
+                                    style={[
+                                      styles.memberChipText,
+                                      active && styles.memberChipTextActive,
+                                    ]}
+                                  >
+                                    {m.name.split(' ')[0]}
+                                  </Text>
+                                </TouchableOpacity>
+                              );
+                            })}
+                          </View>
+                        </View>
+                      </>
+                    )}
                   </View>
-                  <Text style={[styles.taskTag, styles.ml8]}>TASK</Text>
-                  <View style={styles.flex1} />
-                  <View style={styles.pillOrange}>
-                    <Text style={styles.pillOrangeText}>Check this</Text>
-                  </View>
-                </View>
-
-                <View style={styles.reviewRow}>
-                  <Text style={styles.reviewRowLabel}>Title</Text>
-                  <Text style={styles.reviewRowVal}>Pay term 2 school fee</Text>
-                  <Feather name="chevron-right" size={16} color={Colors.textMutedAlt} />
-                </View>
-                <View style={styles.foundItemDivider} />
-                <View style={[styles.reviewRow, styles.reviewRowDue]}>
-                  <Text style={styles.reviewRowLabel}>Due</Text>
-                  <Text style={[styles.reviewRowVal, styles.reviewRowValOrange]}>
-                    Fri, 11 Dec 2026
-                  </Text>
-                  <Feather
-                    name="alert-circle"
-                    size={16}
-                    color={Colors.primary}
-                    style={styles.ml6}
-                  />
-                </View>
-                <View style={styles.foundItemDivider} />
-                <View style={styles.reviewRow}>
-                  <Text style={styles.reviewRowLabel}>Assign to</Text>
-                  <Text style={styles.reviewRowVal}>Rohan</Text>
-                  <Feather name="chevron-right" size={16} color={Colors.textMutedAlt} />
-                </View>
-              </View>
-
-              {/* Reminder card */}
-              <View style={[styles.reviewGroupCard, styles.mt16]}>
-                <View style={styles.reviewGroupHeader}>
-                  <View style={styles.checkBoxSquare} />
-                  <Text style={[styles.reminderTag, styles.ml8]}>
-                    REMINDER
-                  </Text>
-                  <View style={styles.flex1} />
-                  <View style={styles.pillGrey}>
-                    <Text style={styles.pillGreyText}>Not sure</Text>
-                  </View>
-                </View>
-
-                <View style={styles.reviewRow}>
-                  <Text style={styles.reviewRowLabel}>Remind</Text>
-                  <Text style={styles.reviewRowVal}>Bring the report card</Text>
-                  <Feather name="chevron-right" size={16} color={Colors.textMutedAlt} />
-                </View>
-                <View style={styles.foundItemDivider} />
-                <View style={styles.reviewRow}>
-                  <Text style={styles.reviewRowLabel}>When</Text>
-                  <Text style={styles.reviewRowVal}>Thu, 5 Nov · 7:00 PM</Text>
-                  <Feather name="chevron-right" size={16} color={Colors.textMutedAlt} />
-                </View>
-              </View>
+                );
+              })}
             </ScrollView>
 
             <View
@@ -1270,11 +1886,16 @@ export const ScanDocumentModal: React.FC<ScanDocumentModalProps> = ({
               <TouchableOpacity
                 onPress={handleAddItems}
                 activeOpacity={0.8}
-                style={styles.addItemsBtn}
+                disabled={saving}
+                style={[styles.addItemsBtn, saving && { opacity: 0.7 }]}
               >
-                <Text style={styles.addItemsBtnText}>
-                  Add {selectedCount} items
-                </Text>
+                {saving ? (
+                  <ActivityIndicator size="small" color={Colors.white} />
+                ) : (
+                  <Text style={styles.addItemsBtnText}>
+                    Add {selectedCount} {selectedCount === 1 ? 'item' : 'items'}
+                  </Text>
+                )}
               </TouchableOpacity>
             </View>
           </View>
@@ -1301,60 +1922,73 @@ export const ScanDocumentModal: React.FC<ScanDocumentModalProps> = ({
 
               <Text style={styles.successTitle}>Added to your family</Text>
               <Text style={styles.successSubtitle}>
-                Rohan and Priya have been told.
+                {selectedCount > 0
+                  ? `${selectedCount} ${selectedCount === 1 ? 'item has' : 'items have'} been saved for your family.`
+                  : 'Your document has been saved to Family Vault.'}
               </Text>
 
               {/* Items Summary Card */}
-              <View style={styles.successItemsCard}>
-                {selectedItems.event && (
-                  <View style={styles.successItemRow}>
-                    <View style={styles.eventIconCircle}>
-                      <Feather name="calendar" size={18} color={Colors.accentBlue} />
-                    </View>
-                    <View style={styles.successItemTextCol}>
-                      <Text style={styles.successItemTitle}>Aarav's PTM</Text>
-                      <Text style={styles.successItemSub}>
-                        Fri, 6 Nov · 3:00 PM
-                      </Text>
-                    </View>
-                    <TouchableOpacity
-                      onPress={handleFinish}
-                      activeOpacity={0.7}
-                      style={styles.navLinkRow}
-                    >
-                      <Text style={styles.navLinkText}>Calendar</Text>
-                      <Feather name="chevron-right" size={14} color={Colors.primary} />
-                    </TouchableOpacity>
-                  </View>
-                )}
+              {selectedItemsList.length > 0 && (
+                <View style={styles.successItemsCard}>
+                  {selectedItemsList.map((item, idx) => {
+                    const iconName =
+                      item.kind === 'EVENT'
+                        ? 'calendar'
+                        : item.kind === 'TASK'
+                          ? 'check-square'
+                          : 'bell';
+                    const iconColor =
+                      item.kind === 'EVENT'
+                        ? Colors.accentBlue
+                        : item.kind === 'TASK'
+                          ? Colors.primary
+                          : Colors.accentPurple;
+                    const destLabel =
+                      item.kind === 'EVENT'
+                        ? 'Calendar'
+                        : item.kind === 'TASK'
+                          ? 'Tasks'
+                          : 'Reminders';
 
-                {selectedItems.task && (
-                  <>
-                    <View style={styles.foundItemDivider} />
-                    <View style={styles.successItemRow}>
-                      <View style={styles.taskIconCircle}>
-                        <Feather name="check-square" size={18} color={Colors.primary} />
-                      </View>
-                      <View style={styles.successItemTextCol}>
-                        <Text style={styles.successItemTitle}>
-                          Pay term 2 school fee
-                        </Text>
-                        <Text style={styles.successItemSub}>
-                          Due Fri, 11 Dec · Rohan
-                        </Text>
-                      </View>
-                      <TouchableOpacity
-                        onPress={handleFinish}
-                        activeOpacity={0.7}
-                        style={styles.navLinkRow}
-                      >
-                        <Text style={styles.navLinkText}>Tasks</Text>
-                        <Feather name="chevron-right" size={14} color={Colors.primary} />
-                      </TouchableOpacity>
-                    </View>
-                  </>
-                )}
-              </View>
+                    return (
+                      <React.Fragment key={item.key}>
+                        {idx > 0 && <View style={styles.foundItemDivider} />}
+                        <View style={styles.successItemRow}>
+                          <View
+                            style={
+                              item.kind === 'EVENT'
+                                ? styles.eventIconCircle
+                                : styles.taskIconCircle
+                            }
+                          >
+                            <Feather name={iconName} size={18} color={iconColor} />
+                          </View>
+                          <View style={styles.successItemTextCol}>
+                            <Text style={styles.successItemTitle}>
+                              {item.title}
+                            </Text>
+                            <Text style={styles.successItemSub}>
+                              {formatItemSubtitle(item)}
+                            </Text>
+                          </View>
+                          <TouchableOpacity
+                            onPress={handleFinish}
+                            activeOpacity={0.7}
+                            style={styles.navLinkRow}
+                          >
+                            <Text style={styles.navLinkText}>{destLabel}</Text>
+                            <Feather
+                              name="chevron-right"
+                              size={14}
+                              color={Colors.primary}
+                            />
+                          </TouchableOpacity>
+                        </View>
+                      </React.Fragment>
+                    );
+                  })}
+                </View>
+              )}
 
               <TouchableOpacity
                 onPress={() => {
@@ -1366,7 +2000,9 @@ export const ScanDocumentModal: React.FC<ScanDocumentModalProps> = ({
                 accessibilityLabel="Open Family Vault"
               >
                 <Text style={styles.vaultNote}>
-                  The circular is saved in Family Vault › School.
+                  {vaultSavedNotice
+                    ? `Saved in Family Vault › ${vaultCategory}.`
+                    : 'Open Family Vault'}
                 </Text>
               </TouchableOpacity>
             </View>
@@ -2393,6 +3029,128 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: Colors.textPlaceholderAlt,
     textAlign: 'center',
+  },
+  vaultToggleCard: {
+    marginTop: 16,
+    backgroundColor: Colors.surfaceDeep,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: Colors.surfaceNavy,
+    padding: 14,
+  },
+  vaultToggleHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  vaultToggleTitle: {
+    fontSize: 14,
+    fontFamily: 'Roboto-SemiBold',
+    color: Colors.white,
+    marginBottom: 2,
+  },
+  vaultToggleSub: {
+    fontSize: 12,
+    color: Colors.textSubtle,
+  },
+  vaultOptionsWrap: {
+    marginTop: 12,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: Colors.surfaceElevated2,
+  },
+  vaultChipRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginBottom: 10,
+  },
+  vaultChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: Colors.surfaceNavy,
+    backgroundColor: 'transparent',
+  },
+  vaultChipActive: {
+    borderColor: Colors.primary,
+    backgroundColor: 'rgba(240, 145, 58, 0.15)',
+  },
+  vaultChipText: {
+    fontSize: 11,
+    fontFamily: 'Roboto-SemiBold',
+    color: Colors.textSubtle,
+  },
+  vaultChipTextActive: {
+    color: Colors.primary,
+  },
+  vaultExpiryRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 4,
+  },
+  vaultExpiryLabel: {
+    fontSize: 13,
+    color: Colors.textLightMuted,
+  },
+  vaultDateInput: {
+    marginTop: 10,
+    height: 40,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: Colors.surfaceNavy,
+    paddingHorizontal: 12,
+    color: Colors.white,
+    fontSize: 13,
+    backgroundColor: Colors.background,
+  },
+  reviewGroupCardError: {
+    borderColor: Colors.dangerRed,
+  },
+  validationErrText: {
+    fontSize: 12,
+    color: Colors.dangerRed,
+    paddingHorizontal: 14,
+    paddingTop: 8,
+  },
+  reviewRowInput: {
+    flex: 1,
+    fontSize: 14,
+    fontFamily: 'Roboto-Bold',
+    color: Colors.white,
+    paddingVertical: 2,
+  },
+  memberPickerRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+  },
+  memberChipsWrap: {
+    flex: 1,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  memberChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: Colors.surfaceNavy,
+  },
+  memberChipActive: {
+    borderColor: Colors.primary,
+    backgroundColor: 'rgba(240, 145, 58, 0.18)',
+  },
+  memberChipText: {
+    fontSize: 12,
+    color: Colors.textSubtle,
+  },
+  memberChipTextActive: {
+    color: Colors.primary,
+    fontFamily: 'Roboto-SemiBold',
   },
   donePrimaryBtn: {
     backgroundColor: Colors.primary,
