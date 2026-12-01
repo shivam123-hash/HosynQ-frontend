@@ -52,12 +52,9 @@ RCT_EXPORT_MODULE(HosynQPermissions);
 }
 
 - (NSString *)mapPhotosStatus:(PHAuthorizationStatus)status {
-  if (@available(iOS 14, *)) {
-    if (status == PHAuthorizationStatusLimited) {
-      return @"limited";
-    }
-  }
   switch (status) {
+    case PHAuthorizationStatusLimited:
+      return @"limited";
     case PHAuthorizationStatusAuthorized:
       return @"allowed";
     case PHAuthorizationStatusDenied:
@@ -73,50 +70,49 @@ RCT_EXPORT_MODULE(HosynQPermissions);
   switch (status) {
     case UNAuthorizationStatusAuthorized:
     case UNAuthorizationStatusProvisional:
+    case UNAuthorizationStatusEphemeral:
       return @"allowed";
     case UNAuthorizationStatusDenied:
       return @"denied";
     case UNAuthorizationStatusNotDetermined:
     default:
-      if (@available(iOS 14.0, *)) {
-        if (status == UNAuthorizationStatusEphemeral) {
-          return @"allowed";
-        }
-      }
       return @"not_asked";
   }
 }
 
 - (NSString *)currentMicrophoneStatus {
-  AVAudioSessionRecordPermission perm = [[AVAudioSession sharedInstance] recordPermission];
-  switch (perm) {
-    case AVAudioSessionRecordPermissionGranted:
-      return @"allowed";
-    case AVAudioSessionRecordPermissionDenied:
-      return @"denied";
-    case AVAudioSessionRecordPermissionUndetermined:
-    default:
-      return @"not_asked";
+  if (@available(iOS 17.0, *)) {
+    AVAudioApplicationRecordPermission perm = [[AVAudioApplication sharedInstance] recordPermission];
+    switch (perm) {
+      case AVAudioApplicationRecordPermissionGranted:
+        return @"allowed";
+      case AVAudioApplicationRecordPermissionDenied:
+        return @"denied";
+      case AVAudioApplicationRecordPermissionUndetermined:
+      default:
+        return @"not_asked";
+    }
+  } else {
+    AVAudioSessionRecordPermission perm = [[AVAudioSession sharedInstance] recordPermission];
+    switch (perm) {
+      case AVAudioSessionRecordPermissionGranted:
+        return @"allowed";
+      case AVAudioSessionRecordPermissionDenied:
+        return @"denied";
+      case AVAudioSessionRecordPermissionUndetermined:
+      default:
+        return @"not_asked";
+    }
   }
 }
 
 - (NSDictionary *)syncStatusesExcludingNotifications {
-  CLAuthorizationStatus locStatus;
-  if (@available(iOS 14.0, *)) {
-    CLLocationManager *mgr = [[CLLocationManager alloc] init];
-    locStatus = mgr.authorizationStatus;
-  } else {
-    locStatus = [CLLocationManager authorizationStatus];
-  }
+  CLLocationManager *mgr = [[CLLocationManager alloc] init];
+  CLAuthorizationStatus locStatus = mgr.authorizationStatus;
 
   AVAuthorizationStatus camStatus = [AVCaptureDevice authorizationStatusForMediaType:AVMediaTypeVideo];
 
-  PHAuthorizationStatus photoStatus;
-  if (@available(iOS 14, *)) {
-    photoStatus = [PHPhotoLibrary authorizationStatusForAccessLevel:PHAccessLevelReadWrite];
-  } else {
-    photoStatus = [PHPhotoLibrary authorizationStatus];
-  }
+  PHAuthorizationStatus photoStatus = [PHPhotoLibrary authorizationStatusForAccessLevel:PHAccessLevelReadWrite];
 
   return @{
     @"location": [self mapLocationStatus:locStatus],
@@ -147,15 +143,9 @@ RCT_EXPORT_METHOD(requestPermission:(NSString *)key
   }
 
   if ([key isEqualToString:@"photos"]) {
-    if (@available(iOS 14, *)) {
-      [PHPhotoLibrary requestAuthorizationForAccessLevel:PHAccessLevelReadWrite handler:^(PHAuthorizationStatus status) {
-        resolve([self mapPhotosStatus:status]);
-      }];
-    } else {
-      [PHPhotoLibrary requestAuthorization:^(PHAuthorizationStatus status) {
-        resolve([self mapPhotosStatus:status]);
-      }];
-    }
+    [PHPhotoLibrary requestAuthorizationForAccessLevel:PHAccessLevelReadWrite handler:^(PHAuthorizationStatus status) {
+      resolve([self mapPhotosStatus:status]);
+    }];
     return;
   }
 
@@ -173,9 +163,15 @@ RCT_EXPORT_METHOD(requestPermission:(NSString *)key
   }
 
   if ([key isEqualToString:@"microphone"]) {
-    [[AVAudioSession sharedInstance] requestRecordPermission:^(BOOL granted) {
-      resolve(granted ? @"allowed" : @"denied");
-    }];
+    if (@available(iOS 17.0, *)) {
+      [AVAudioApplication requestRecordPermissionWithCompletionHandler:^(BOOL granted) {
+        resolve(granted ? @"allowed" : @"denied");
+      }];
+    } else {
+      [[AVAudioSession sharedInstance] requestRecordPermission:^(BOOL granted) {
+        resolve(granted ? @"allowed" : @"denied");
+      }];
+    }
     return;
   }
 
@@ -186,12 +182,7 @@ RCT_EXPORT_METHOD(requestPermission:(NSString *)key
         self.locationResolve = nil;
       }
       CLLocationManager *mgr = [[CLLocationManager alloc] init];
-      CLAuthorizationStatus current;
-      if (@available(iOS 14.0, *)) {
-        current = mgr.authorizationStatus;
-      } else {
-        current = [CLLocationManager authorizationStatus];
-      }
+      CLAuthorizationStatus current = mgr.authorizationStatus;
       if (current != kCLAuthorizationStatusNotDetermined) {
         resolve([self mapLocationStatus:current]);
         return;
@@ -210,25 +201,7 @@ RCT_EXPORT_METHOD(requestPermission:(NSString *)key
 #pragma mark - CLLocationManagerDelegate
 
 - (void)locationManagerDidChangeAuthorization:(CLLocationManager *)manager {
-  CLAuthorizationStatus status;
-  if (@available(iOS 14.0, *)) {
-    status = manager.authorizationStatus;
-  } else {
-    status = [CLLocationManager authorizationStatus];
-  }
-  if (status == kCLAuthorizationStatusNotDetermined) {
-    return;
-  }
-  if (self.locationResolve) {
-    RCTPromiseResolveBlock res = self.locationResolve;
-    self.locationResolve = nil;
-    self.locationManager.delegate = nil;
-    self.locationManager = nil;
-    res([self mapLocationStatus:status]);
-  }
-}
-
-- (void)locationManager:(CLLocationManager *)manager didChangeAuthorizationStatus:(CLAuthorizationStatus)status {
+  CLAuthorizationStatus status = manager.authorizationStatus;
   if (status == kCLAuthorizationStatusNotDetermined) {
     return;
   }
