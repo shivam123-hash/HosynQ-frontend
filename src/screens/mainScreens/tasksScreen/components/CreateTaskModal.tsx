@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -66,6 +66,7 @@ const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
   onUpdateTask,
 }) => {
   const insets = useSafeAreaInsets();
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const dispatch = useAppDispatch();
   const myMemberId = useAppSelector(
     (state) =>
@@ -349,13 +350,14 @@ const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
       animationType="slide"
       onRequestClose={handleClose}
     >
-      <KeyboardAvoidingView
-        style={[
-          styles.container,
-          { paddingTop: Math.max(insets.top, 16) },
-        ]}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
+      <View style={styles.container}>
+        <KeyboardAvoidingView
+          style={[
+            styles.container,
+            { paddingTop: Math.max(insets.top, 16) },
+          ]}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        >
         <StatusBar barStyle="light-content" />
 
         {/* Top Header */}
@@ -378,6 +380,8 @@ const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
         </View>
 
         <ScrollView
+          ref={scrollRef}
+          keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
           contentContainerStyle={[
             styles.scrollContent,
@@ -544,6 +548,11 @@ const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
               placeholderTextColor={Colors.textSecondaryMuted}
               value={notes}
               onChangeText={setNotes}
+              onFocus={() => {
+                setTimeout(() => {
+                  scrollRef.current?.scrollToEnd({ animated: true });
+                }, 150);
+              }}
               multiline
             />
           </View>
@@ -629,7 +638,8 @@ const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
           onKeepEditing={() => setShowDiscardModal(false)}
           onDiscard={handleDiscard}
         />
-      </KeyboardAvoidingView>
+        </KeyboardAvoidingView>
+      </View>
     </Modal>
   );
 };

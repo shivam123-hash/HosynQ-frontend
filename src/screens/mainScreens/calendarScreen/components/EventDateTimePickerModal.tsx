@@ -10,6 +10,8 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Feather from '@react-native-vector-icons/feather';
+import { AppDateTimePicker, parseDateTimeString, CommonBtn } from '../../../../components';
+import { Colors, Fonts, Typography } from '../../../../units';
 
 export interface EventDateTimePickerModalProps {
   visible: boolean;
@@ -55,9 +57,6 @@ const MONTHS_SHORT = [
 const DAYS_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const WEEKDAY_HEADERS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 
-const HOURS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
-const MINUTES = [':00', ':15', ':30', ':45'];
-const PERIODS: ('AM' | 'PM')[] = ['AM', 'PM'];
 const QUICK_TIMES = ['9:00 AM', '12:00 PM', '3:00 PM', '6:00 PM'];
 
 const isTestEnv =
@@ -186,15 +185,11 @@ export const EventDateTimePickerModal: React.FC<EventDateTimePickerModalProps> =
     parseInitialDate(initialDate).getMonth()
   );
 
-  const initialParsedTime = useMemo(() => parseInitialTime(initialTime), [initialTime]);
-  const [customHour, setCustomHour] = useState<number>(initialParsedTime.hour);
-  const [customMinute, setCustomMinute] = useState<string>(initialParsedTime.minute);
-  const [customPeriod, setCustomPeriod] = useState<'AM' | 'PM'>(initialParsedTime.period);
+  const [selectedTimeStr, setSelectedTimeStr] = useState<string>(() =>
+    initialTime && initialTime !== 'All day' ? initialTime : '10:00 AM',
+  );
   const [allDay, setAllDay] = useState<boolean>(Boolean(isAllDay));
-
-  const selectedTimeStr = useMemo(() => {
-    return `${customHour}:${customMinute} ${customPeriod}`;
-  }, [customHour, customMinute, customPeriod]);
+  const [isTimePickerVisible, setIsTimePickerVisible] = useState<boolean>(false);
 
   // Sync state when modal becomes visible
   useEffect(() => {
@@ -204,15 +199,36 @@ export const EventDateTimePickerModal: React.FC<EventDateTimePickerModalProps> =
       setDisplayedYear(parsed.getFullYear());
       setDisplayedMonth(parsed.getMonth());
       setAllDay(Boolean(isAllDay));
-
-      const parsedTime = parseInitialTime(initialTime);
-      setCustomHour(parsedTime.hour);
-      setCustomMinute(parsedTime.minute);
-      setCustomPeriod(parsedTime.period);
+      setSelectedTimeStr(
+        initialTime && initialTime !== 'All day' ? initialTime : '10:00 AM',
+      );
+      setIsTimePickerVisible(false);
     }
   }, [visible, initialDate, initialTime, isAllDay]);
 
   const todayDate = useMemo(() => getAppToday(), [visible]);
+  const tomorrowDate = useMemo(() => {
+    const d = getAppToday();
+    d.setDate(d.getDate() + 1);
+    return d;
+  }, [visible]);
+  const weekendDate = useMemo(() => {
+    const d = getAppToday();
+    const daysUntilSat = (6 - d.getDay() + 7) % 7 || 7;
+    d.setDate(d.getDate() + daysUntilSat);
+    return d;
+  }, [visible]);
+
+  const isSelectedToday = isSameDay(selectedDate, todayDate);
+  const isSelectedTomorrow = isSameDay(selectedDate, tomorrowDate);
+  const isSelectedWeekend = isSameDay(selectedDate, weekendDate);
+  const isPresetSelected = isSelectedToday || isSelectedTomorrow || isSelectedWeekend;
+
+  const selectQuickDate = (d: Date) => {
+    setSelectedDate(d);
+    setDisplayedMonth(d.getMonth());
+    setDisplayedYear(d.getFullYear());
+  };
 
   // Month navigation
   const handlePrevMonth = useCallback(() => {
@@ -304,10 +320,20 @@ export const EventDateTimePickerModal: React.FC<EventDateTimePickerModalProps> =
   }, [displayedMonth, displayedYear]);
 
   const handleQuickTimePress = (timeString: string) => {
-    const parsed = parseInitialTime(timeString);
-    setCustomHour(parsed.hour);
-    setCustomMinute(parsed.minute);
-    setCustomPeriod(parsed.period);
+    setSelectedTimeStr(timeString);
+    setAllDay(false);
+    setIsTimePickerVisible(false);
+  };
+
+  const handleConfirmCustomTime = (pickedDate: Date) => {
+    setIsTimePickerVisible(false);
+    let hours = pickedDate.getHours();
+    const minutes = pickedDate.getMinutes();
+    const ampm = hours >= 12 ? 'PM' : 'AM';
+    hours = hours % 12;
+    hours = hours ? hours : 12;
+    const strMinutes = minutes < 10 ? `0${minutes}` : `${minutes}`;
+    setSelectedTimeStr(`${hours}:${strMinutes} ${ampm}`);
     setAllDay(false);
   };
 
@@ -339,62 +365,129 @@ export const EventDateTimePickerModal: React.FC<EventDateTimePickerModalProps> =
         {/* Top Handle */}
         <View style={styles.handle} />
 
-        {/* Header Title Row matching Tasks Screen / Event Sheet (Image 3) */}
-        <View style={styles.titleRow}>
-          <View style={styles.titleTextCol}>
-            <Text style={styles.sheetTitle}>
-              {mode === 'starts' ? 'Starts' : 'Ends'}
-            </Text>
-            <Text style={styles.sheetSubtitle}>
-              {formatDisplayDate(selectedDate)}
-              {!allDay ? ` · ${selectedTimeStr}` : ' · All day'}
-            </Text>
-          </View>
-
-          <TouchableOpacity
-            style={styles.closeBtn}
-            onPress={handleDone}
-            activeOpacity={0.7}
-            accessibilityRole="button"
-            accessibilityLabel="Close picker"
-          >
-            <Feather name="x" size={18} color="#8A97AB" />
-          </TouchableOpacity>
-        </View>
+        {/* Centered Title matching "When is it due?" */}
+        <Text style={styles.sheetTitle}>
+          {mode === 'starts' ? 'Starts' : 'Ends'}
+        </Text>
 
         <ScrollView
           showsVerticalScrollIndicator={false}
           contentContainerStyle={styles.scrollContent}
         >
-          {/* Interactive Calendar Card (Image 3) */}
+          {/* Quick Date Chips matching "When is it due?" */}
+          <View style={styles.quickDateChipsContainer}>
+            <View style={styles.quickDateChipsRow}>
+              <TouchableOpacity
+                style={[
+                  styles.quickChip,
+                  isSelectedToday && styles.quickChipSelected,
+                ]}
+                onPress={() => selectQuickDate(todayDate)}
+                activeOpacity={0.7}
+                accessibilityRole="button"
+                accessibilityLabel="Today"
+              >
+                <Text
+                  style={[
+                    styles.quickChipText,
+                    isSelectedToday && styles.quickChipTextSelected,
+                  ]}
+                >
+                  Today
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[
+                  styles.quickChip,
+                  isSelectedTomorrow && styles.quickChipSelected,
+                ]}
+                onPress={() => selectQuickDate(tomorrowDate)}
+                activeOpacity={0.7}
+                accessibilityRole="button"
+                accessibilityLabel="Tomorrow"
+              >
+                <Text
+                  style={[
+                    styles.quickChipText,
+                    isSelectedTomorrow && styles.quickChipTextSelected,
+                  ]}
+                >
+                  Tomorrow
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[
+                  styles.quickChip,
+                  isSelectedWeekend && styles.quickChipSelected,
+                ]}
+                onPress={() => selectQuickDate(weekendDate)}
+                activeOpacity={0.7}
+                accessibilityRole="button"
+                accessibilityLabel="This weekend"
+              >
+                <Text
+                  style={[
+                    styles.quickChipText,
+                    isSelectedWeekend && styles.quickChipTextSelected,
+                  ]}
+                >
+                  This weekend
+                </Text>
+              </TouchableOpacity>
+            </View>
+
+            <View style={styles.selectedDatePillRow}>
+              <TouchableOpacity
+                style={[
+                  styles.quickChip,
+                  !isPresetSelected && styles.quickChipSelected,
+                ]}
+                onPress={() => selectQuickDate(selectedDate)}
+                activeOpacity={0.7}
+                accessibilityRole="button"
+                accessibilityLabel={formatDisplayDate(selectedDate)}
+              >
+                <Text
+                  style={[
+                    styles.quickChipText,
+                    !isPresetSelected && styles.quickChipTextSelected,
+                  ]}
+                >
+                  {formatDisplayDate(selectedDate)}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+
+          {/* Interactive Calendar Card */}
           <View style={styles.calendarCard}>
-            {/* Header: Month / Year on left, Chevrons on right */}
+            {/* Header with Month / Year and Chevrons */}
             <View style={styles.calendarHeaderRow}>
+              <TouchableOpacity
+                style={styles.chevronBtn}
+                onPress={handlePrevMonth}
+                activeOpacity={0.7}
+                accessibilityRole="button"
+                accessibilityLabel="Previous month"
+              >
+                <Feather name="chevron-left" size={20} color={Colors.textLightMutedAlt} />
+              </TouchableOpacity>
+
               <Text style={styles.monthTitle}>
                 {`${MONTH_NAMES[displayedMonth]} ${displayedYear}`}
               </Text>
 
-              <View style={styles.chevronsGroup}>
-                <TouchableOpacity
-                  style={styles.chevronBtn}
-                  onPress={handlePrevMonth}
-                  activeOpacity={0.7}
-                  accessibilityRole="button"
-                  accessibilityLabel="Previous month"
-                >
-                  <Feather name="chevron-left" size={18} color="#CAD4DF" />
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={styles.chevronBtn}
-                  onPress={handleNextMonth}
-                  activeOpacity={0.7}
-                  accessibilityRole="button"
-                  accessibilityLabel="Next month"
-                >
-                  <Feather name="chevron-right" size={18} color="#CAD4DF" />
-                </TouchableOpacity>
-              </View>
+              <TouchableOpacity
+                style={styles.chevronBtn}
+                onPress={handleNextMonth}
+                activeOpacity={0.7}
+                accessibilityRole="button"
+                accessibilityLabel="Next month"
+              >
+                <Feather name="chevron-right" size={20} color={Colors.textLightMutedAlt} />
+              </TouchableOpacity>
             </View>
 
             {/* Day of Week Labels (M T W T F S S) */}
@@ -421,6 +514,7 @@ export const EventDateTimePickerModal: React.FC<EventDateTimePickerModalProps> =
                     <View
                       style={[
                         styles.dayCircle,
+                        !cell.isSelected && cell.isToday && styles.todayCircle,
                         cell.isSelected && styles.selectedDayCircle,
                       ]}
                     >
@@ -428,7 +522,6 @@ export const EventDateTimePickerModal: React.FC<EventDateTimePickerModalProps> =
                         style={[
                           styles.dayText,
                           !cell.isCurrentMonth && styles.otherMonthDayText,
-                          cell.isToday && !cell.isSelected && styles.todayText,
                           cell.isSelected && styles.selectedDayText,
                         ]}
                       >
@@ -441,159 +534,119 @@ export const EventDateTimePickerModal: React.FC<EventDateTimePickerModalProps> =
             </View>
           </View>
 
-          {/* TIME Section (Image 3) */}
+          {/* TIME Section matching "When is it due?" */}
           <Text style={styles.sectionHeader}>TIME</Text>
 
-          {/* Quick Time Pills */}
-          <View style={styles.quickTimeRow}>
-            {QUICK_TIMES.map((timePreset) => {
-              const isSelected = !allDay && selectedTimeStr === timePreset;
-              return (
-                <TouchableOpacity
-                  key={timePreset}
-                  style={[
-                    styles.quickTimeChip,
-                    isSelected && styles.quickTimeChipSelected,
-                    allDay && styles.chipDisabled,
-                  ]}
-                  onPress={() => handleQuickTimePress(timePreset)}
-                  disabled={allDay}
-                  activeOpacity={0.7}
-                  accessibilityRole="button"
-                  accessibilityLabel={timePreset}
-                >
-                  <Text
-                    style={[
-                      styles.quickTimeChipText,
-                      isSelected && styles.quickTimeChipTextSelected,
-                      allDay && styles.chipDisabledText,
-                    ]}
-                  >
-                    {timePreset}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
+          <View style={styles.quickTimeGridRow}>
+            <TouchableOpacity
+              style={[
+                styles.quickTimeChip,
+                !allDay && selectedTimeStr === '9:00 AM' && styles.quickChipSelected,
+                allDay && styles.chipDisabled,
+              ]}
+              onPress={() => handleQuickTimePress('9:00 AM')}
+              disabled={allDay}
+              activeOpacity={0.7}
+              accessibilityRole="button"
+              accessibilityLabel="Morning 9:00 AM"
+            >
+              <Text
+                style={[
+                  styles.quickChipText,
+                  !allDay && selectedTimeStr === '9:00 AM' && styles.quickChipTextSelected,
+                  allDay && styles.chipDisabledText,
+                ]}
+              >
+                Morning 9:00
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[
+                styles.quickTimeChip,
+                !allDay && selectedTimeStr === '2:00 PM' && styles.quickChipSelected,
+                allDay && styles.chipDisabled,
+              ]}
+              onPress={() => handleQuickTimePress('2:00 PM')}
+              disabled={allDay}
+              activeOpacity={0.7}
+              accessibilityRole="button"
+              accessibilityLabel="Afternoon 2:00 PM"
+            >
+              <Text
+                style={[
+                  styles.quickChipText,
+                  !allDay && selectedTimeStr === '2:00 PM' && styles.quickChipTextSelected,
+                  allDay && styles.chipDisabledText,
+                ]}
+              >
+                Afternoon 2:00
+              </Text>
+            </TouchableOpacity>
           </View>
 
-          {/* Custom Time Selector Card (Image 3) */}
-          <View style={styles.timePickerCard}>
-            {/* Hour Row */}
-            <Text style={styles.timePickerSubLabel}>Hour</Text>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.timePickerScrollRow}
+          <View style={styles.quickTimeGridRow}>
+            <TouchableOpacity
+              style={[
+                styles.quickTimeChip,
+                !allDay && selectedTimeStr === '6:00 PM' && styles.quickChipSelected,
+                allDay && styles.chipDisabled,
+              ]}
+              onPress={() => handleQuickTimePress('6:00 PM')}
+              disabled={allDay}
+              activeOpacity={0.7}
+              accessibilityRole="button"
+              accessibilityLabel="Evening 6:00 PM"
             >
-              {HOURS.map((h) => {
-                const isActive = !allDay && customHour === h;
-                return (
-                  <TouchableOpacity
-                    key={h}
-                    style={[
-                      styles.hourPill,
-                      isActive && styles.timePillActive,
-                      allDay && styles.chipDisabled,
-                    ]}
-                    onPress={() => {
-                      setCustomHour(h);
-                      setAllDay(false);
-                    }}
-                    disabled={allDay}
-                    activeOpacity={0.7}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Hour ${h}`}
-                  >
-                    <Text
-                      style={[
-                        styles.timePillText,
-                        isActive && styles.timePillTextActive,
-                      ]}
-                    >
-                      {h}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </ScrollView>
+              <Text
+                style={[
+                  styles.quickChipText,
+                  !allDay && selectedTimeStr === '6:00 PM' && styles.quickChipTextSelected,
+                  allDay && styles.chipDisabledText,
+                ]}
+              >
+                Evening 6:00
+              </Text>
+            </TouchableOpacity>
 
-            {/* Minute & Period Columns */}
-            <View style={styles.minutePeriodRow}>
-              {/* Minute Column */}
-              <View style={styles.minuteColumn}>
-                <Text style={styles.timePickerSubLabel}>Minute</Text>
-                <View style={styles.pillsRow}>
-                  {MINUTES.map((m) => {
-                    const cleanM = m.replace(':', '');
-                    const isActive = !allDay && customMinute === cleanM;
-                    return (
-                      <TouchableOpacity
-                        key={m}
-                        style={[
-                          styles.minutePeriodPill,
-                          isActive && styles.timePillActive,
-                          allDay && styles.chipDisabled,
-                        ]}
-                        onPress={() => {
-                          setCustomMinute(cleanM);
-                          setAllDay(false);
-                        }}
-                        disabled={allDay}
-                        activeOpacity={0.7}
-                        accessibilityRole="button"
-                        accessibilityLabel={`Minute ${m}`}
-                      >
-                        <Text
-                          style={[
-                            styles.timePillText,
-                            isActive && styles.timePillTextActive,
-                          ]}
-                        >
-                          {m}
-                        </Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
-              </View>
-
-              {/* Period Column */}
-              <View style={styles.periodColumn}>
-                <Text style={styles.timePickerSubLabel}>Period</Text>
-                <View style={styles.pillsRow}>
-                  {PERIODS.map((p) => {
-                    const isActive = !allDay && customPeriod === p;
-                    return (
-                      <TouchableOpacity
-                        key={p}
-                        style={[
-                          styles.minutePeriodPill,
-                          isActive && styles.timePillActive,
-                          allDay && styles.chipDisabled,
-                        ]}
-                        onPress={() => {
-                          setCustomPeriod(p);
-                          setAllDay(false);
-                        }}
-                        disabled={allDay}
-                        activeOpacity={0.7}
-                        accessibilityRole="button"
-                        accessibilityLabel={`Period ${p}`}
-                      >
-                        <Text
-                          style={[
-                            styles.timePillText,
-                            isActive && styles.timePillTextActive,
-                          ]}
-                        >
-                          {p}
-                        </Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
-              </View>
-            </View>
+            <TouchableOpacity
+              style={[
+                styles.quickTimeChip,
+                !allDay &&
+                  selectedTimeStr !== '9:00 AM' &&
+                  selectedTimeStr !== '2:00 PM' &&
+                  selectedTimeStr !== '6:00 PM' &&
+                  styles.quickChipSelected,
+                allDay && styles.chipDisabled,
+              ]}
+              onPress={() => {
+                setAllDay(false);
+                setIsTimePickerVisible(true);
+              }}
+              disabled={allDay}
+              activeOpacity={0.7}
+              accessibilityRole="button"
+              accessibilityLabel="Pick a time"
+            >
+              <Text
+                style={[
+                  styles.quickChipText,
+                  !allDay &&
+                    selectedTimeStr !== '9:00 AM' &&
+                    selectedTimeStr !== '2:00 PM' &&
+                    selectedTimeStr !== '6:00 PM' &&
+                    styles.quickChipTextSelected,
+                  allDay && styles.chipDisabledText,
+                ]}
+              >
+                {!allDay &&
+                selectedTimeStr !== '9:00 AM' &&
+                selectedTimeStr !== '2:00 PM' &&
+                selectedTimeStr !== '6:00 PM'
+                  ? selectedTimeStr
+                  : 'Pick a time'}
+              </Text>
+            </TouchableOpacity>
           </View>
 
           {/* Toggle: All day */}
@@ -602,23 +655,38 @@ export const EventDateTimePickerModal: React.FC<EventDateTimePickerModalProps> =
             <Switch
               value={allDay}
               onValueChange={setAllDay}
-              trackColor={{ false: '#3A4556', true: '#F0913A' }}
-              thumbColor="#FFFFFF"
+              trackColor={{ false: Colors.borderMutedAlt, true: Colors.primary }}
+              thumbColor={Colors.white}
             />
           </View>
 
           {/* Done Button */}
-          <TouchableOpacity
-            style={styles.doneBtn}
+          <CommonBtn
+            title="Done"
             onPress={handleDone}
-            activeOpacity={0.8}
-            accessibilityRole="button"
-            accessibilityLabel="Apply date and time"
-          >
-            <Text style={styles.doneBtnText}>Done</Text>
-          </TouchableOpacity>
+            backgroundColor={Colors.primary}
+            height={52}
+            borderRadius={26}
+            marginTop={24}
+            fontSize={16}
+          />
         </ScrollView>
       </View>
+
+      {/* Native Wheel Time Picker */}
+      <AppDateTimePicker
+        visible={isTimePickerVisible}
+        mode="time"
+        title="Pick a time"
+        confirmText="Confirm"
+        cancelText="Cancel"
+        theme="dark"
+        buttonColor={Colors.primary}
+        dividerColor={Colors.borderBold}
+        date={parseDateTimeString(selectedTimeStr, 'time')}
+        onConfirm={handleConfirmCustomTime}
+        onCancel={() => setIsTimePickerVisible(false)}
+      />
     </View>
   );
 
@@ -651,61 +719,36 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(0,0,0,0.65)',
   },
   sheetContainer: {
-    backgroundColor: '#0F1E33',
+    backgroundColor: Colors.cardBackground,
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     maxHeight: '92%',
-    paddingTop: 10,
-    paddingHorizontal: 16,
-    borderWidth: 1,
-    borderColor: '#1F3352',
+    paddingTop: 12,
+    paddingHorizontal: 20,
   },
   handle: {
     width: 40,
     height: 4,
     borderRadius: 2,
-    backgroundColor: '#3A4D6B',
+    backgroundColor: Colors.borderMutedAlt,
     alignSelf: 'center',
-    marginBottom: 12,
-  },
-  titleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
     marginBottom: 16,
   },
-  titleTextCol: {
-    flex: 1,
-  },
   sheetTitle: {
-    fontSize: 20,
-    fontFamily: 'Roboto-Bold',
-    color: '#FFFFFF',
-    marginBottom: 2,
-  },
-  sheetSubtitle: {
-    fontSize: 13,
-    fontFamily: 'Roboto-Regular',
-    color: '#8A97AB',
-  },
-  closeBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: '#16283E',
-    borderWidth: 1,
-    borderColor: '#1F3352',
-    justifyContent: 'center',
-    alignItems: 'center',
+    fontSize: Typography.size.titleLarge,
+    fontFamily: Fonts.bold,
+    color: Colors.white,
+    textAlign: 'center',
+    marginBottom: 16,
   },
   scrollContent: {
     paddingBottom: 16,
   },
   calendarCard: {
-    backgroundColor: '#0B1726',
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: '#1F3352',
+    backgroundColor: Colors.transparent,
+    borderRadius: 20,
+    borderWidth: 1.5,
+    borderColor: Colors.borderMutedAlt,
     padding: 14,
     marginBottom: 16,
   },
@@ -713,38 +756,31 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 14,
+    marginBottom: 10,
   },
   monthTitle: {
-    fontSize: 16,
-    fontFamily: 'Roboto-Bold',
-    color: '#FFFFFF',
-  },
-  chevronsGroup: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
+    fontSize: Typography.size.subtitle,
+    fontFamily: Fonts.bold,
+    color: Colors.white,
   },
   chevronBtn: {
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: '#16283E',
-    borderWidth: 1,
-    borderColor: '#1F3352',
     justifyContent: 'center',
     alignItems: 'center',
   },
   weekHeadersRow: {
     flexDirection: 'row',
-    marginBottom: 10,
+    justifyContent: 'space-between',
+    marginBottom: 8,
   },
   weekHeaderText: {
-    width: '14.28%',
+    flex: 1,
     textAlign: 'center',
-    fontSize: 11,
-    fontFamily: 'Roboto-Bold',
-    color: '#8A97AB',
+    fontSize: Typography.size.caption,
+    fontFamily: Fonts.semiBold,
+    color: Colors.textSecondaryMuted,
   },
   daysGrid: {
     flexDirection: 'row',
@@ -752,85 +788,115 @@ const styles = StyleSheet.create({
   },
   dayCell: {
     width: '14.28%',
-    height: 40,
+    height: 36,
     justifyContent: 'center',
     alignItems: 'center',
     marginVertical: 1,
   },
   dayCircle: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
     overflow: 'hidden',
     backgroundColor: 'transparent',
     borderWidth: 0,
     justifyContent: 'center',
     alignItems: 'center',
   },
+  todayCircle: {
+    borderWidth: 1.5,
+    borderColor: Colors.borderSlate,
+  },
   selectedDayCircle: {
-    backgroundColor: '#F0913A',
-    borderWidth: 0,
+    backgroundColor: Colors.primary,
   },
   dayText: {
-    fontSize: 14,
-    fontFamily: 'Roboto-SemiBold',
-    color: '#FFFFFF',
-    includeFontPadding: false,
-    textAlign: 'center',
+    fontSize: Typography.size.body,
+    fontFamily: Fonts.semiBold,
+    color: Colors.white,
   },
   otherMonthDayText: {
-    color: '#4B5970',
-  },
-  todayText: {
-    color: '#F0913A',
-    fontFamily: 'Roboto-Bold',
+    color: Colors.textPlaceholder,
   },
   selectedDayText: {
-    color: '#FFFFFF',
-    fontFamily: 'Roboto-Bold',
+    color: Colors.background,
+    fontFamily: Fonts.bold,
   },
   sectionHeader: {
-    fontSize: 11,
-    fontFamily: 'Roboto-Bold',
+    fontSize: Typography.size.captionSmall,
+    fontFamily: Fonts.bold,
     letterSpacing: 1.2,
-    color: '#8A97AB',
+    color: Colors.textSecondaryMuted,
     marginBottom: 10,
     textTransform: 'uppercase',
   },
-  quickTimeRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    gap: 8,
-    marginBottom: 12,
+  quickDateChipsContainer: {
+    marginBottom: 16,
   },
-  quickTimeChip: {
-    flex: 1,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: '#16283E',
-    borderWidth: 1,
-    borderColor: '#1F3352',
+  quickDateChipsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginBottom: 8,
+  },
+  selectedDatePillRow: {
+    flexDirection: 'row',
+  },
+  quickChip: {
+    height: 36,
+    paddingHorizontal: 16,
+    borderRadius: 8,
+    borderWidth: 1.5,
+    borderColor: Colors.borderMutedAlt,
+    backgroundColor: Colors.transparent,
     justifyContent: 'center',
     alignItems: 'center',
   },
-  quickTimeChipSelected: {
-    borderColor: '#F0913A',
-    backgroundColor: '#203957',
+  quickChipSelected: {
+    backgroundColor: Colors.primary,
+    borderColor: Colors.primary,
   },
-  quickTimeChipText: {
-    fontSize: 12,
-    fontFamily: 'Roboto-SemiBold',
-    color: '#CAD4DF',
+  quickChipText: {
+    fontSize: Typography.size.body,
+    fontFamily: Fonts.semiBold,
+    color: Colors.textLightMutedAlt,
   },
-  quickTimeChipTextSelected: {
-    color: '#FFFFFF',
-    fontFamily: 'Roboto-Bold',
+  quickChipTextSelected: {
+    color: Colors.background,
+    fontFamily: Fonts.bold,
+  },
+  quickTimeGridRow: {
+    flexDirection: 'row',
+    gap: 10,
+    marginBottom: 10,
+  },
+  quickTimeChip: {
+    flex: 1,
+    height: 36,
+    borderRadius: 8,
+    backgroundColor: Colors.transparent,
+    borderWidth: 1.5,
+    borderColor: Colors.borderMutedAlt,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   chipDisabled: {
     opacity: 0.4,
   },
   chipDisabledText: {
-    color: '#55657E',
+    color: Colors.textSecondaryMuted,
+  },
+  pickTimeBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    height: 44,
+    borderRadius: 12,
+    backgroundColor: '#16283E',
+    borderWidth: 1,
+    borderColor: '#1F3352',
+    marginBottom: 16,
   },
   timePickerCard: {
     backgroundColor: '#0B1726',
@@ -904,15 +970,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: 12,
-    borderTopWidth: 1,
-    borderTopColor: '#1F3352',
-    marginBottom: 12,
+    paddingVertical: 10,
+    marginBottom: 10,
   },
   switchLabel: {
-    fontSize: 14,
-    fontFamily: 'Roboto-Medium',
-    color: '#CAD4DF',
+    fontSize: Typography.size.subtitle,
+    fontFamily: Fonts.semiBold,
+    color: Colors.white,
   },
   doneBtn: {
     height: 48,

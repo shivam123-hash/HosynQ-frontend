@@ -5,25 +5,35 @@ import { Platform, NativeModules } from 'react-native';
  * Current Mac Wi-Fi IP: 192.168.1.32
  * (Find by running `ifconfig | grep "inet 192"` in Mac terminal)
  */
-export const DEV_MACHINE_IP = '192.168.29.41';
+export const DEV_MACHINE_IP = '5.222.45.221';
+
+const isPrivateOrLocalHost = (host: string): boolean => {
+  return (
+    host === 'localhost' ||
+    host === '127.0.0.1' ||
+    host.startsWith('192.168.') ||
+    host.startsWith('10.') ||
+    /^172\.(1[6-9]|2\d|3[01])\./.test(host)
+  );
+};
 
 /**
- * Automatically extracts the development host IP:
- * 1. Checks NativeModules.SourceCode.scriptURL (Metro packager IP)
- *    If Metro is accessed from 192.168.1.32, this dynamically resolves it!
- * 2. Falls back to DEV_MACHINE_IP (192.168.1.32) so real devices never call
- *    "localhost" (which points to the mobile device itself and causes Network Error).
+ * Automatically resolves the API host:
+ * 1. If DEV_MACHINE_IP is a live/public IP (e.g. '5.222.45.221'), always use it
+ *    on both iOS and Android so simulator/device hit the live server.
+ * 2. Otherwise (local dev), extract Metro's host from SourceCode.scriptURL.
  */
 export const resolveDevHost = (): string => {
+  if (DEV_MACHINE_IP && !isPrivateOrLocalHost(DEV_MACHINE_IP)) {
+    return DEV_MACHINE_IP;
+  }
+
   try {
     const scriptURL: string | undefined = NativeModules?.SourceCode?.scriptURL;
     if (scriptURL) {
       const match = scriptURL.match(/^https?:\/\/([^:/]+)/i);
       const host = match?.[1];
       if (host) {
-        // On iOS simulator, localhost routes directly to the Mac.
-        // On Android physical devices, localhost hits the phone unless tcp:5000 is adb-reversed,
-        // so prefer DEV_MACHINE_IP (which reaches the Mac over Wi-Fi on both physical device & emulator).
         if (host === 'localhost' || host === '127.0.0.1') {
           return Platform.OS === 'android' ? DEV_MACHINE_IP : 'localhost';
         }
