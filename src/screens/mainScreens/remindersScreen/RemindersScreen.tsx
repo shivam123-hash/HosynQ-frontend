@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Animated,
+  LayoutChangeEvent,
   Modal,
   NativeScrollEvent,
   NativeSyntheticEvent,
@@ -68,6 +70,47 @@ export const RemindersScreen: React.FC<RemindersScreenProps> = ({
     useState<ReminderStatus>(initialStatus);
   const [refreshing, setRefreshing] = useState(false);
   const didInitialLoadRef = useRef(false);
+  const [trackWidth, setTrackWidth] = useState<number>(0);
+  const isUpcoming = activeStatus === 'UPCOMING';
+  const tabAnim = useRef(new Animated.Value(isUpcoming ? 0 : 1)).current;
+
+  useEffect(() => {
+    Animated.spring(tabAnim, {
+      toValue: isUpcoming ? 0 : 1,
+      useNativeDriver: true,
+      tension: 68,
+      friction: 10,
+    }).start();
+  }, [isUpcoming, tabAnim]);
+
+  const handleTrackLayout = (e: LayoutChangeEvent) => {
+    const width = e.nativeEvent.layout.width;
+    if (width > 0 && width !== trackWidth) {
+      setTrackWidth(width);
+    }
+  };
+
+  const pillWidth = trackWidth > 8 ? (trackWidth - 8) / 2 : 0;
+  const translateX = tabAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0, pillWidth],
+  });
+  const upcomingActiveOpacity = tabAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [1, 0],
+  });
+  const upcomingInactiveOpacity = tabAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0, 1],
+  });
+  const pastActiveOpacity = tabAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0, 1],
+  });
+  const pastInactiveOpacity = tabAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [1, 0],
+  });
   const [createVisible, setCreateVisible] = useState(false);
   const [detailReminder, setDetailReminder] = useState<{
     id: string;
@@ -267,47 +310,73 @@ export const RemindersScreen: React.FC<RemindersScreenProps> = ({
         </TouchableOpacity>
       </View>
 
-      {/* Segmented Status Tabs: UPCOMING / PAST */}
+      {/* Segmented Status Tabs: UPCOMING / PAST (Animated Sliding Pill) */}
       <View style={styles.tabsWrapper}>
-        <View style={styles.tabsTrack}>
+        <View style={styles.tabsTrack} onLayout={handleTrackLayout}>
+          {pillWidth > 0 && (
+            <Animated.View
+              style={[
+                styles.animatedSlider,
+                {
+                  width: pillWidth,
+                  transform: [{ translateX }],
+                },
+              ]}
+            />
+          )}
+
           <TouchableOpacity
             onPress={() => handleSelectStatus('UPCOMING')}
-            activeOpacity={0.8}
-            style={[
-              styles.tabBtn,
-              activeStatus === 'UPCOMING' && styles.tabBtnActive,
-            ]}
+            activeOpacity={0.85}
+            style={styles.tabBtn}
             accessibilityRole="button"
-            accessibilityState={{ selected: activeStatus === 'UPCOMING' }}
+            accessibilityState={{ selected: isUpcoming }}
           >
-            <Text
-              style={[
-                styles.tabText,
-                activeStatus === 'UPCOMING' && styles.tabTextActive,
-              ]}
+            <Animated.View
+              style={[styles.tabLabelLayer, { opacity: upcomingActiveOpacity }]}
+              pointerEvents="none"
             >
-              Upcoming ({upCount})
-            </Text>
+              <Text style={[styles.tabText, styles.tabTextActive]}>
+                Upcoming ({upCount})
+              </Text>
+            </Animated.View>
+            <Animated.View
+              style={[
+                styles.tabLabelLayer,
+                styles.tabAbsoluteLayer,
+                { opacity: upcomingInactiveOpacity },
+              ]}
+              pointerEvents="none"
+            >
+              <Text style={styles.tabText}>Upcoming ({upCount})</Text>
+            </Animated.View>
           </TouchableOpacity>
 
           <TouchableOpacity
             onPress={() => handleSelectStatus('PAST')}
-            activeOpacity={0.8}
-            style={[
-              styles.tabBtn,
-              activeStatus === 'PAST' && styles.tabBtnActive,
-            ]}
+            activeOpacity={0.85}
+            style={styles.tabBtn}
             accessibilityRole="button"
-            accessibilityState={{ selected: activeStatus === 'PAST' }}
+            accessibilityState={{ selected: !isUpcoming }}
           >
-            <Text
+            <Animated.View
               style={[
-                styles.tabText,
-                activeStatus === 'PAST' && styles.tabTextActive,
+                styles.tabLabelLayer,
+                styles.tabAbsoluteLayer,
+                { opacity: pastActiveOpacity },
               ]}
+              pointerEvents="none"
             >
-              Past ({pastCount})
-            </Text>
+              <Text style={[styles.tabText, styles.tabTextActive]}>
+                Past ({pastCount})
+              </Text>
+            </Animated.View>
+            <Animated.View
+              style={[styles.tabLabelLayer, { opacity: pastInactiveOpacity }]}
+              pointerEvents="none"
+            >
+              <Text style={styles.tabText}>Past ({pastCount})</Text>
+            </Animated.View>
           </TouchableOpacity>
         </View>
       </View>
@@ -593,22 +662,48 @@ const styles = StyleSheet.create({
   },
   tabsTrack: {
     flexDirection: 'row',
+    alignItems: 'center',
     backgroundColor: Colors.cardBackground,
     borderRadius: 22,
     borderWidth: 1,
     borderColor: Colors.borderBold,
     padding: 4,
-    gap: 6,
+    position: 'relative',
+    height: 46,
+  },
+  animatedSlider: {
+    position: 'absolute',
+    left: 4,
+    top: 4,
+    bottom: 4,
+    backgroundColor: Colors.primary,
+    borderRadius: 18,
+    shadowColor: Colors.primary,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.35,
+    shadowRadius: 5,
+    elevation: 4,
   },
   tabBtn: {
     flex: 1,
-    height: 36,
+    height: '100%',
     borderRadius: 18,
     alignItems: 'center',
     justifyContent: 'center',
+    position: 'relative',
   },
-  tabBtnActive: {
-    backgroundColor: Colors.primary,
+  tabLabelLayer: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tabAbsoluteLayer: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    left: 0,
+    right: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   tabText: {
     fontSize: 13.5,
