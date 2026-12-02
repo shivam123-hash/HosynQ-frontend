@@ -545,7 +545,7 @@ export const ChatConversationModal: React.FC<ChatConversationModalProps> = ({
 
               {/* Message Bubble Wrapper with Corner-Attached Reactions */}
               <View style={styles.outgoingBubbleWrapper}>
-                {item.kind === 'ITEM' && item.card ? (
+                {item.kind === 'ITEM' ? (
                   renderSharedCard(item, true)
                 ) : item.kind === 'PHOTO' && item.photoUrl ? (
                   /* Photo Message */
@@ -638,7 +638,7 @@ export const ChatConversationModal: React.FC<ChatConversationModalProps> = ({
 
                   {/* Message Bubble Wrapper with Corner-Attached Reactions */}
                   <View style={styles.incomingBubbleWrapper}>
-                    {item.kind === 'ITEM' && item.card ? (
+                    {item.kind === 'ITEM' ? (
                       renderSharedCard(item, false)
                     ) : item.kind === 'PHOTO' && item.photoUrl ? (
                       <TouchableOpacity
@@ -746,7 +746,23 @@ export const ChatConversationModal: React.FC<ChatConversationModalProps> = ({
   // Render Shared Card for Task, Event, or List
   const renderSharedCard = (msg: ApiChatMessage, _isMine: boolean) => {
     const card = msg.card;
-    if (!card || !card.available) {
+    if (!card) {
+      const itemLabel =
+        msg.item?.type === 'EVENT'
+          ? 'event'
+          : msg.item?.type === 'LIST'
+            ? 'list'
+            : 'task';
+      return (
+        <View style={styles.sharedCardUnavailable}>
+          <Text style={styles.sharedCardUnavailableText}>
+            Loading shared {itemLabel}...
+          </Text>
+        </View>
+      );
+    }
+
+    if (!card.available) {
       return (
         <View style={styles.sharedCardUnavailable}>
           <Text style={styles.sharedCardUnavailableText}>

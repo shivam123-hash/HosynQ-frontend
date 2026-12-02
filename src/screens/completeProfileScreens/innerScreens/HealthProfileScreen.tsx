@@ -199,7 +199,15 @@ const HealthProfileScreen: React.FC<HealthProfileScreenProps> = ({
       lifeProfileHealth?.data ||
       lifeProfileHealth;
 
-    if (rawHealth && (rawHealth.primaryDoctor || rawHealth.doctorPhone || rawHealth.clinicName || rawHealth.allergies?.length)) {
+    if (
+      rawHealth &&
+      (rawHealth.primaryDoctor ||
+        rawHealth.doctorPhone ||
+        rawHealth.clinicName ||
+        rawHealth.doctorClinicLocation ||
+        rawHealth.preferredHospital ||
+        rawHealth.allergies?.length)
+    ) {
       const mapped = mapBackendToHealthForm(rawHealth);
       setFormData(mapped);
     }
@@ -315,6 +323,8 @@ const HealthProfileScreen: React.FC<HealthProfileScreenProps> = ({
             rawHealth?.primaryDoctor ||
             rawHealth?.doctorPhone ||
             rawHealth?.clinicName ||
+            rawHealth?.doctorClinicLocation ||
+            rawHealth?.preferredHospital ||
             rawHealth?.allergies?.length
           );
           if (hasSavedHealth) {

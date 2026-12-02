@@ -5,6 +5,7 @@ import { Provider } from 'react-redux';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { store } from '../src/redux/store';
 import { setMyFamilyData } from '../src/redux/features/family/familySlice';
+import { fetchChatThreads } from '../src/redux/features/chat/chatSlice';
 import { FamilyHubModal } from '../src/screens/mainScreens/familyPulse/FamilyHubModal';
 import { FamilyHubSkeleton } from '../src/components/SkeletonLoader';
 
@@ -140,11 +141,11 @@ describe('FAM-01 · Family Hub Modal (Dynamic GET /api/v1/family/my-family API)'
     expect(texts).toContain('Aa');
     expect(texts).toContain('D');
 
-    // Location / Status subtitles
+    // Role / You subtitles (real member role instead of hardcoded locations)
     expect(texts).toContain('You');
-    expect(texts).toContain('Office');
-    expect(texts).toContain('School');
-    expect(texts).toContain('Home');
+    expect(texts).toContain('Admin');
+    expect(texts).toContain('Child');
+    expect(texts).toContain('Member');
 
     // "+ Add" button
     expect(texts).toContain('Add');
@@ -241,5 +242,59 @@ describe('FAM-01 · Family Hub Modal (Dynamic GET /api/v1/family/my-family API)'
       headerInviteBtn?.props.onPress();
     });
     expect(onInviteMember).toHaveBeenCalledTimes(2);
+  });
+
+  it('renders live Family chat preview, unread badge, and navigates via onOpenChat when tapped', async () => {
+    store.dispatch(
+      fetchChatThreads.fulfilled(
+        {
+          success: true,
+          familyChat: {
+            id: 'thread-fam-1',
+            kind: 'FAMILY',
+            title: 'Family chat',
+            unreadCount: 3,
+            lastReadAt: null,
+            lastMessage: {
+              id: 'msg-1',
+              kind: 'TEXT',
+              sender: { memberId: 'mem-rohan', fullName: 'Rohan Sharma' },
+              text: 'Dinner ready?',
+              createdAt: new Date().toISOString(),
+              isMine: false,
+            },
+          },
+          justUs: [],
+          canStartJustUs: true,
+        },
+        'req-1',
+        undefined
+      )
+    );
+
+    const onClose = jest.fn();
+    const onOpenChat = jest.fn();
+    const renderer = await renderWithProvider(
+      <FamilyHubModal
+        visible={true}
+        onClose={onClose}
+        onOpenChat={onOpenChat}
+      />
+    );
+
+    const texts = renderer.root.findAllByType(Text).map((t) => t.props.children);
+    expect(texts).toContain('Rohan: Dinner ready?');
+    expect(texts).toContain(3);
+
+    const chatCard = renderer.root
+      .findAllByType(TouchableOpacity)
+      .find((b) => b.props.accessibilityLabel === 'Family chat, 3 unread messages');
+    expect(chatCard).toBeDefined();
+
+    await ReactTestRenderer.act(async () => {
+      chatCard?.props.onPress();
+    });
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(onOpenChat).toHaveBeenCalledTimes(1);
   });
 });

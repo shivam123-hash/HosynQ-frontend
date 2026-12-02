@@ -15,6 +15,14 @@ export function navigateFromNotification(
       navigationRef.navigate('JoinRequests' as any);
       return;
     }
+    if (
+      type.includes('INVITE_ACCEPTED') ||
+      type.includes('INVITE_DECLINED') ||
+      type.includes('MEMBER')
+    ) {
+      navigationRef.navigate('Members' as any);
+      return;
+    }
     if (type.includes('TASK')) {
       navigationRef.navigate('Home', { initialTab: 'tasks' });
       return;

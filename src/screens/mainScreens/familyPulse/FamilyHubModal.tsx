@@ -24,6 +24,7 @@ import {
   fetchPulseHomeThunk,
   setTodayMoodThunk,
 } from '../../../redux/features/pulse/pulseSlice';
+import { fetchChatThreads } from '../../../redux/features/chat/chatSlice';
 import {
   MOOD_API_MAP,
   isJestTestEnv,
@@ -36,6 +37,7 @@ export interface FamilyHubModalProps {
   onClose: () => void;
   onOpenVault?: () => void;
   onOpenPulse?: () => void;
+  onOpenChat?: () => void;
   onInviteMember?: () => void;
   onThemePress?: () => void;
   onOpenCompass?: () => void;
@@ -79,7 +81,7 @@ const FALLBACK_MEMBERS: MemberHub[] = [
     initial: 'R',
     bgColor: '#1F3A66',
     textColor: Colors.white,
-    statusLocation: 'Office',
+    statusLocation: 'Admin',
     isOnline: true,
   },
   {
@@ -88,7 +90,7 @@ const FALLBACK_MEMBERS: MemberHub[] = [
     initial: 'A',
     bgColor: '#6E2042',
     textColor: Colors.white,
-    statusLocation: 'Home',
+    statusLocation: 'Member',
     isOnline: true,
   },
   {
@@ -97,7 +99,7 @@ const FALLBACK_MEMBERS: MemberHub[] = [
     initial: 'Aa',
     bgColor: '#5A4E1B',
     textColor: Colors.white,
-    statusLocation: 'School',
+    statusLocation: 'Child',
     isOnline: true,
   },
   {
@@ -106,7 +108,7 @@ const FALLBACK_MEMBERS: MemberHub[] = [
     initial: 'D',
     bgColor: '#24422E',
     textColor: Colors.white,
-    statusLocation: 'Home',
+    statusLocation: 'Member',
     isOnline: false,
   },
 ];
@@ -127,27 +129,24 @@ const getMemberInitial = (name: string): string => {
 };
 
 /**
- * Resolves location / status subtitle text:
+ * Resolves subtitle under each member avatar using real data:
  * - Current User: "You"
- * - Child: "School"
- * - Adult Account: "Office" / "Home"
- * - Managed elder: "Home"
+ * - Real location if provided by backend
+ * - Otherwise member's actual family role ("Owner", "Admin", "Child", "Member")
  */
 const getMemberStatusLocation = (member: any): string => {
   if (member.isYou) return 'You';
-  if (member.role === 'DEPENDENT_CHILD_PROFILE' || (member.age && member.age < 18)) {
-    return 'School';
+  if (typeof member.statusLocation === 'string' && member.statusLocation.trim()) {
+    return member.statusLocation.trim();
   }
-  if (
-    member.familyRole?.toUpperCase() === 'GRANDMOTHER' ||
-    member.familyRole?.toUpperCase() === 'GRANDFATHER'
-  ) {
-    return 'Home';
+  if (typeof member.locationLabel === 'string' && member.locationLabel.trim()) {
+    return member.locationLabel.trim();
   }
-  if (member.hasAccount) {
-    return 'Office';
-  }
-  return 'Home';
+  const roleUpper = String(member.role || '').toUpperCase();
+  if (roleUpper === 'FAMILY_OWNER') return 'Owner';
+  if (roleUpper === 'FAMILY_ADMIN') return 'Admin';
+  if (roleUpper === 'DEPENDENT_CHILD_PROFILE') return 'Child';
+  return 'Member';
 };
 
 const MOOD_OPTIONS: { id: MoodType; label: string }[] = [
@@ -158,11 +157,31 @@ const MOOD_OPTIONS: { id: MoodType; label: string }[] = [
   { id: 'stressed', label: 'Stressed' },
 ];
 
+const formatFamilyChatPreview = (lastMessage: any): string => {
+  if (!lastMessage) return 'Say hello';
+  const senderName = lastMessage.isMine
+    ? 'You'
+    : lastMessage.sender?.fullName?.trim()?.split(/\s+/)[0] || 'Member';
+
+  if (lastMessage.kind === 'PHOTO') {
+    return lastMessage.text ? `📷 ${lastMessage.text}` : `${senderName}: 📷 Photo`;
+  }
+  if (lastMessage.kind === 'ITEM') {
+    const itemType = (lastMessage.itemType || lastMessage.item?.type || 'item').toLowerCase();
+    return `${senderName}: Shared a ${itemType}`;
+  }
+  if (lastMessage.text) {
+    return `${senderName}: ${lastMessage.text}`;
+  }
+  return 'Say hello';
+};
+
 export const FamilyHubModal: React.FC<FamilyHubModalProps> = ({
   visible,
   onClose,
   onOpenVault,
   onOpenPulse,
+  onOpenChat,
   onInviteMember,
   onThemePress,
   onOpenCompass,
@@ -172,11 +191,14 @@ export const FamilyHubModal: React.FC<FamilyHubModalProps> = ({
   const insets = useSafeAreaInsets();
   const dispatch = useAppDispatch();
 
-  // Redux: fetch & select family & pulse state
+  // Redux: fetch & select family, pulse & chat state
   const { myFamilyData, family, myFamilyLoading, pendingRequests } = useAppSelector(
     (state: RootState) => state.family
   );
   const pulseState = useAppSelector((state: RootState) => state.pulse);
+  const familyChat = useAppSelector(
+    (state: RootState) => state.chat?.threads?.familyChat ?? null
+  );
   const isTestEnv = isJestTestEnv();
 
   useEffect(() => {
@@ -184,6 +206,7 @@ export const FamilyHubModal: React.FC<FamilyHubModalProps> = ({
       dispatch(getMyFamilyThunk());
       if (!isTestEnv) {
         dispatch(fetchPulseHomeThunk());
+        dispatch(fetchChatThreads());
       }
     }
   }, [visible, dispatch, isTestEnv]);
@@ -556,10 +579,27 @@ export const FamilyHubModal: React.FC<FamilyHubModalProps> = ({
                 {/* Family Chat */}
                 <TouchableOpacity
                   style={styles.gridCard}
+                  onPress={() => {
+                    onClose();
+                    onOpenChat?.();
+                  }}
                   activeOpacity={0.85}
                   accessibilityRole="button"
-                  accessibilityLabel="Family chat, 2 unread messages"
+                  accessibilityLabel={`Family chat${
+                    (familyChat?.unreadCount || 0) > 0
+                      ? `, ${familyChat?.unreadCount} unread messages`
+                      : ''
+                  }`}
                 >
+                  {(familyChat?.unreadCount || 0) > 0 && (
+                    <View style={styles.chatCornerBadge}>
+                      <Text style={styles.chatCornerBadgeText}>
+                        {(familyChat?.unreadCount || 0) > 99
+                          ? '99+'
+                          : familyChat?.unreadCount}
+                      </Text>
+                    </View>
+                  )}
                   <View style={styles.gridCardTopRow}>
                     <View style={styles.gridIconCircleChat}>
                       <Feather
@@ -568,14 +608,11 @@ export const FamilyHubModal: React.FC<FamilyHubModalProps> = ({
                         color={Colors.accentBlue}
                       />
                     </View>
-                    <View style={styles.counterBadge}>
-                      <Text style={styles.counterBadgeText}>2</Text>
-                    </View>
                   </View>
                   <View style={styles.gridCardBottomGroup}>
                     <Text style={styles.gridCardTitle}>Family chat</Text>
-                    <Text style={styles.gridCardSubtitle}>
-                      Anaya: Can someone pick me up?
+                    <Text style={styles.gridCardSubtitle} numberOfLines={2}>
+                      {formatFamilyChatPreview(familyChat?.lastMessage)}
                     </Text>
                   </View>
                 </TouchableOpacity>
@@ -826,14 +863,14 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   familyName: {
-    fontSize: Platform.OS === 'ios' ? 17 : 12,
+    fontSize: Platform.OS === 'ios' ? 15 : 12,
     fontFamily: 'Roboto-Bold',
     color: Colors.white,
     letterSpacing: -0.2,
     marginBottom: 3,
   },
   familyMeta: {
-    fontSize: Platform.OS === 'ios' ? 13 : 10,
+    fontSize: Platform.OS === 'ios' ? 11 : 10,
     fontFamily: 'Roboto-Regular',
     color: Colors.textSubtle,
   },
@@ -942,6 +979,7 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   gridCard: {
+    position: 'relative',
     width: '47%',
     backgroundColor: Colors.cardBackground,
     borderRadius: 20,
@@ -1013,14 +1051,33 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontFamily: 'Roboto-Bold',
   },
+  chatCornerBadge: {
+    position: 'absolute',
+    top: 10,
+    right: 10,
+    minWidth: 18,
+    height: 18,
+    borderRadius: 9,
+    paddingHorizontal: 5,
+    backgroundColor: Colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 2,
+  },
+  chatCornerBadgeText: {
+    color: Colors.black,
+    fontSize: 10,
+    fontFamily: 'Roboto-Bold',
+    lineHeight: 12,
+  },
   gridCardTitle: {
-    fontSize: 16,
+    fontSize: Platform.OS === 'ios' ? 16 : 14,
     fontFamily: 'Roboto-Bold',
     color: Colors.white,
     marginBottom: 4,
   },
   gridCardSubtitle: {
-    fontSize: 12.5,
+    fontSize: Platform.OS === 'ios' ? 12.5 : 11,
     color: Colors.textSubtle,
     lineHeight: 17,
   },
@@ -1051,14 +1108,14 @@ const styles = StyleSheet.create({
     marginRight: 12,
   },
   vaultTitle: {
-    fontSize: 17,
+    fontSize: Platform.OS === 'ios' ? 17 : 15,
     fontFamily: 'Roboto-Bold',
     color: Colors.white,
     letterSpacing: -0.2,
     marginBottom: 4,
   },
   vaultSubtitle: {
-    fontSize: 13,
+    fontSize: Platform.OS === 'ios' ? 13 : 11,
     fontFamily: 'Roboto-Regular',
     color: Colors.textSubtle,
     lineHeight: 18,

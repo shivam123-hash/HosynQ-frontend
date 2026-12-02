@@ -1,4 +1,5 @@
 import React from 'react';
+import { Alert, TextInput } from 'react-native';
 import ReactTestRenderer from 'react-test-renderer';
 import { Provider } from 'react-redux';
 import { configureStore } from '@reduxjs/toolkit';
@@ -10,7 +11,9 @@ import {
   formatEyePower,
   formatDoctorPhone,
 } from '../src/screens/completeProfileScreens/innerScreens/healthPayloadUtils';
-import { DEFAULT_HEALTH_FORM_VALUES } from '../src/screens/completeProfileScreens/innerScreens/HealthProfileInputScreen';
+import HealthProfileInputScreen, {
+  DEFAULT_HEALTH_FORM_VALUES,
+} from '../src/screens/completeProfileScreens/innerScreens/HealthProfileInputScreen';
 import {
   convertTo24Hour,
   parseUnitsLeft,
@@ -288,6 +291,97 @@ describe('Health and Medicine Integration Tests', () => {
       const root = renderer!.root;
       expect(root.findByProps({ subtitle: 'Priya · Section 3 of 5 · Edit' })).toBeTruthy();
       expect(root.findByProps({ title: 'Save' })).toBeTruthy();
+    });
+
+    test('HealthProfileInputScreen allows typing clinicLocation & preferredHospital and uses custom dropdown modal without Alert', () => {
+      const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(jest.fn());
+      const onSaveMock = jest.fn();
+
+      let renderer: ReactTestRenderer.ReactTestRenderer;
+      ReactTestRenderer.act(() => {
+        renderer = ReactTestRenderer.create(
+          <SafeAreaProvider initialMetrics={safeAreaMetrics}>
+            <HealthProfileInputScreen userName="Priya" onSave={onSaveMock} />
+          </SafeAreaProvider>,
+        );
+      });
+
+      const root = renderer!.root;
+
+      // No hardcoded helper text from mockup
+      expect(
+        root.findAllByProps({ children: 'Opens Choose hospital (LPS-47)' }),
+      ).toHaveLength(0);
+
+      // Clinic location and Preferred hospital are editable TextInputs
+      const inputs = root.findAllByType(TextInput);
+      const clinicLocInput = inputs.find(
+        (i) => i.props.placeholder === 'e.g. Sector 47, Gurugram',
+      );
+      const hospitalInput = inputs.find(
+        (i) => i.props.placeholder === 'e.g. CityCare Hospital, Sector 38',
+      );
+      expect(clinicLocInput).toBeTruthy();
+      expect(hospitalInput).toBeTruthy();
+
+      ReactTestRenderer.act(() => {
+        clinicLocInput!.props.onChangeText('Indiranagar, Bengaluru');
+        hospitalInput!.props.onChangeText('Manipal Hospital');
+      });
+
+      const findPressableAncestor = (node: any) => {
+        let curr = node;
+        while (curr && typeof curr.props?.onPress !== 'function') {
+          curr = curr.parent;
+        }
+        return curr;
+      };
+
+      // Open Speciality dropdown -> must NOT call Alert.alert, must open custom modal
+      const specialityBtn = findPressableAncestor(
+        root.findByProps({ children: 'Select speciality' }),
+      );
+      ReactTestRenderer.act(() => {
+        specialityBtn.props.onPress();
+      });
+      expect(alertSpy).not.toHaveBeenCalled();
+
+      const cardiologistOption = findPressableAncestor(
+        root.findByProps({ children: 'Cardiologist' }),
+      );
+      ReactTestRenderer.act(() => {
+        cardiologistOption.props.onPress();
+      });
+
+      // Open Repeat every dropdown -> must NOT call Alert.alert, must open custom modal
+      const repeatBtn = findPressableAncestor(
+        root.findByProps({ children: '1 year' }),
+      );
+      ReactTestRenderer.act(() => {
+        repeatBtn.props.onPress();
+      });
+      expect(alertSpy).not.toHaveBeenCalled();
+
+      const sixMonthsOption = findPressableAncestor(
+        root.findByProps({ children: '6 months' }),
+      );
+      ReactTestRenderer.act(() => {
+        sixMonthsOption.props.onPress();
+      });
+
+      const saveBtn = root.findByProps({ title: 'Save' });
+      ReactTestRenderer.act(() => {
+        saveBtn.props.onPress();
+      });
+
+      expect(onSaveMock).toHaveBeenCalledTimes(1);
+      const saved = onSaveMock.mock.calls[0][0];
+      expect(saved.doctor.clinicLocation).toBe('Indiranagar, Bengaluru');
+      expect(saved.hospital.preferredHospital).toBe('Manipal Hospital');
+      expect(saved.doctor.speciality).toBe('Cardiologist');
+      expect(saved.checkups.repeatEvery).toBe('6 months');
+
+      alertSpy.mockRestore();
     });
   });
 });

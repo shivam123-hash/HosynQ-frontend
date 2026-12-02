@@ -23,6 +23,11 @@ import {
 import { fetchLifeProfileFullThunk } from '../redux/features/lifeProfile/lifeProfileSlice';
 import { getDeviceInfo } from '../units/DeviceInfo';
 import { signInWithGoogle, signInWithApple, authServices } from '../services';
+import {
+  registerPushDevice,
+  requestPushSystemPermission,
+  setPushPreferenceEnabled,
+} from '../services/pushNotificationService';
 import { saveMyMemberId } from '../units/AsyncStorageManager';
 // Onboarding Screens
 import OnboardingScreen from '../screens/onBordingScreens/OnboardingScreen';
@@ -669,12 +674,18 @@ const NotificationPermissionWrapper: React.FC<
         navigation.navigate('DeviceSecurity');
       }
     }}
-    onTurnOnNotifications={() => {
-      console.log('Notifications enabled');
+    onTurnOnNotifications={async () => {
+      const granted = await requestPushSystemPermission();
+      await setPushPreferenceEnabled(granted);
+      console.log('[NotificationPermission] Turn on pressed, granted:', granted);
+      if (granted) {
+        registerPushDevice({ force: true, promptPermission: false });
+      }
       navigation.navigate('SetUpFamily');
     }}
-    onNotNow={() => {
-      console.log('Notifications skipped');
+    onNotNow={async () => {
+      await setPushPreferenceEnabled(false);
+      console.log('[NotificationPermission] Notifications skipped (Not now)');
       navigation.navigate('SetUpFamily');
     }}
   />
@@ -682,29 +693,38 @@ const NotificationPermissionWrapper: React.FC<
 
 const SetUpFamilyWrapper: React.FC<AuthScreenProps<'SetUpFamily'>> = ({
   navigation,
-}) => (
-  <SetUpFamilyScreen
-    onBack={() => {
-      if (navigation.canGoBack()) {
-        navigation.goBack();
-      } else {
-        navigation.navigate('NotificationPermission');
-      }
-    }}
-    onContinue={(selectedType) => {
-      console.log('Setup family option:', selectedType);
-      if (selectedType === 'join') {
+}) => {
+  const rootNav = useNavigation<RootNavigationProp>();
+  return (
+    <SetUpFamilyScreen
+      onBack={() => {
+        if (navigation.canGoBack()) {
+          navigation.goBack();
+        } else {
+          navigation.navigate('NotificationPermission');
+        }
+      }}
+      onContinue={(selectedType) => {
+        console.log('Setup family option:', selectedType);
+        if (selectedType === 'join') {
+          navigation.navigate('JoinFamilyId');
+        } else {
+          navigation.navigate('CreateFamily');
+        }
+      }}
+      onJoinFamily={() => {
+        console.log('Join family chosen');
         navigation.navigate('JoinFamilyId');
-      } else {
-        navigation.navigate('CreateFamily');
-      }
-    }}
-    onJoinFamily={() => {
-      console.log('Join family chosen');
-      navigation.navigate('JoinFamilyId');
-    }}
-  />
-);
+      }}
+      onInviteAccepted={({ memberId }) => {
+        rootNav.navigate('Profile', {
+          screen: 'MyLifeProfile',
+          params: { memberId },
+        });
+      }}
+    />
+  );
+};
 
 const JoinFamilyIdWrapper: React.FC<AuthScreenProps<'JoinFamilyId'>> = ({
   navigation,

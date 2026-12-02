@@ -94,6 +94,9 @@ const MainTabScreen: React.FC<MainTabScreenProps> = ({
   const dispatch = useAppDispatch();
   const authUser = useAppSelector((state) => state.auth?.user);
   const familyState = useAppSelector((state) => state.family);
+  const homeProfileMemberId = useAppSelector(
+    (state) => state.home?.sections?.PROFILE_CARD?.memberId
+  );
   const familyMembersList = useMemo(() => {
     return extractFamilyMembersFromState(familyState);
   }, [familyState]);
@@ -247,6 +250,17 @@ const MainTabScreen: React.FC<MainTabScreenProps> = ({
             onSearchPress={onSearchPress}
             onAllTasksPress={() => setActiveTab('tasks')}
             onOpenCalendar={() => setActiveTab('calendar')}
+            onOpenChat={() => setActiveTab('chat')}
+            onContinueProfile={() => {
+              const targetMemberId =
+                homeProfileMemberId ||
+                familyState?.myMemberId ||
+                familyState?.myFamilyData?.family?.myMemberId;
+              navigation?.navigate?.('Profile', {
+                screen: 'MyLifeProfile',
+                params: targetMemberId ? { memberId: targetMemberId } : undefined,
+              });
+            }}
             onAddTaskPress={() => setCreateTaskModalVisible(true)}
             onAddEventPress={() => setCreateEventModalVisible(true)}
             onScanPress={requestScanAccess}

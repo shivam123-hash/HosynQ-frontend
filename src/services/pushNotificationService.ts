@@ -5,7 +5,6 @@ import {
   TurboModuleRegistry,
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { v4 as uuidv4 } from 'uuid';
 import notificationServices from './notificationServices';
 
 const PUSH_DEVICE_ID_KEY = '@hosynq_push_device_id';
@@ -181,7 +180,9 @@ export async function getOrCreatePushDeviceId(): Promise<string> {
   try {
     const existing = await AsyncStorage.getItem(PUSH_DEVICE_ID_KEY);
     if (existing) return existing;
-    const nextId = uuidv4();
+    const nextId = `${Platform.OS}-${Date.now()}-${Math.random()
+      .toString(36)
+      .slice(2, 10)}`;
     await AsyncStorage.setItem(PUSH_DEVICE_ID_KEY, nextId);
     return nextId;
   } catch {
@@ -337,7 +338,9 @@ export async function displayForegroundNotification(remoteMessage: any): Promise
         timestamp: Date.now(),
         showTimestamp: true,
         ...(isChat ? { category: nf.AndroidCategory?.MESSAGE ?? 'msg' } : {}),
-        smallIcon: 'ic_launcher',
+        smallIcon: 'ic_notification',
+        color: '#F0913A',
+        largeIcon: 'ic_launcher',
         pressAction: {
           id: 'default',
         },

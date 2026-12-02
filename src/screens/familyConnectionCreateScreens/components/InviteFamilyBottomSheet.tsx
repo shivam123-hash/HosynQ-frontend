@@ -18,6 +18,7 @@ import Colors from '../../../units/Colors';
 import QRCodeView from '../../../components/QRCodeView';
 import CircleThreeDotsLoader from '../../../components/CircleThreeDotsLoader';
 import { useAppDispatch, useAppSelector } from '../../../redux';
+import { SERVER_BASE_URL } from '../../../redux/endPoints/endPoints';
 import { createInvitationThunk } from '../../../redux/features/family/familySlice';
 
 export interface InviteFamilyBottomSheetProps {
@@ -311,7 +312,7 @@ const InviteFamilyBottomSheet: React.FC<InviteFamilyBottomSheetProps> = ({
                   </View>
                 ) : (
                   <QRCodeView
-                    value={inviteUrl || `http://192.168.1.8:5000/invite/${familyId}`}
+                    value={inviteUrl || `${SERVER_BASE_URL}/invite/${familyId}`}
                     size={200}
                     padding={12}
                   />

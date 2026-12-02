@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   View,
   Text,
@@ -16,8 +16,8 @@ import { NotificationPreviewCard } from './components';
 
 export interface NotificationPermissionScreenProps {
   onBack?: () => void;
-  onTurnOnNotifications?: () => void;
-  onNotNow?: () => void;
+  onTurnOnNotifications?: () => void | Promise<void>;
+  onNotNow?: () => void | Promise<void>;
 }
 
 const NotificationPermissionScreen: React.FC<NotificationPermissionScreenProps> = ({
@@ -26,6 +26,27 @@ const NotificationPermissionScreen: React.FC<NotificationPermissionScreenProps> 
   onNotNow,
 }) => {
   const insets = useSafeAreaInsets();
+  const [isHandlingAction, setIsHandlingAction] = useState(false);
+
+  const handleTurnOn = async () => {
+    if (isHandlingAction) return;
+    setIsHandlingAction(true);
+    try {
+      await onTurnOnNotifications?.();
+    } finally {
+      setIsHandlingAction(false);
+    }
+  };
+
+  const handleNotNow = async () => {
+    if (isHandlingAction) return;
+    setIsHandlingAction(true);
+    try {
+      await onNotNow?.();
+    } finally {
+      setIsHandlingAction(false);
+    }
+  };
 
   return (
     <View style={[styles.container, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
@@ -95,7 +116,8 @@ const NotificationPermissionScreen: React.FC<NotificationPermissionScreenProps> 
         <View style={styles.bottomSection}>
           <CommonBtn
             title="Turn on notifications"
-            onPress={onTurnOnNotifications}
+            onPress={handleTurnOn}
+            disabled={isHandlingAction}
             backgroundColor={Colors.primary}
             textColor="#FFFFFF"
             height={56}
@@ -105,7 +127,8 @@ const NotificationPermissionScreen: React.FC<NotificationPermissionScreenProps> 
 
           <TouchableOpacity
             activeOpacity={0.7}
-            onPress={onNotNow}
+            onPress={handleNotNow}
+            disabled={isHandlingAction}
             style={styles.notNowButton}
           >
             <Text style={styles.notNowText}>Not now</Text>
