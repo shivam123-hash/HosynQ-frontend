@@ -16,9 +16,14 @@ import {
   PermKey,
   PermState,
   PermStatus,
+  isPermissionGranted,
   queryAllPermissions,
   requestSinglePermission,
 } from '../../../utils/permissions';
+import {
+  registerPushDevice,
+  setPushPreferenceEnabled,
+} from '../../../services/pushNotificationService';
 
 // ─── Permission badge mapping ─────────────────────────────────────────────────
 
@@ -69,6 +74,7 @@ export const PrivacyConsentScreen: React.FC<PrivacyConsentScreenProps> = ({
 }) => {
   const insets = useSafeAreaInsets();
   const appState = useRef<AppStateStatus>((AppState.currentState ?? 'active') as AppStateStatus);
+  const pendingNotificationSettingsReturn = useRef(false);
 
   const [perms, setPerms] = useState<PermState>({
     location: 'not_asked',
@@ -81,16 +87,25 @@ export const PrivacyConsentScreen: React.FC<PrivacyConsentScreenProps> = ({
   const refresh = useCallback(async () => {
     const next = await queryAllPermissions();
     setPerms(next);
+    return next;
   }, []);
 
   useEffect(() => {
     refresh();
-    const sub = AppState.addEventListener('change', (next: AppStateStatus) => {
+    const sub = AppState.addEventListener('change', async (next: AppStateStatus) => {
       if (
         appState.current.match(/inactive|background/) &&
         next === 'active'
       ) {
-        refresh();
+        const updated = await refresh();
+        if (
+          pendingNotificationSettingsReturn.current &&
+          isPermissionGranted(updated.notifications)
+        ) {
+          await setPushPreferenceEnabled(true);
+          registerPushDevice({ force: true, promptPermission: false });
+        }
+        pendingNotificationSettingsReturn.current = false;
       }
       appState.current = next;
     });
@@ -104,7 +119,15 @@ export const PrivacyConsentScreen: React.FC<PrivacyConsentScreenProps> = ({
     if (currentStatus === 'not_asked') {
       const next = await requestSinglePermission(key);
       await refresh();
+      if (key === 'notifications' && isPermissionGranted(next)) {
+        await setPushPreferenceEnabled(true);
+        registerPushDevice({ force: true, promptPermission: false });
+        return;
+      }
       if (next === 'denied') {
+        if (key === 'notifications') {
+          pendingNotificationSettingsReturn.current = true;
+        }
         try {
           await Linking.openSettings();
         } catch {}
@@ -112,6 +135,9 @@ export const PrivacyConsentScreen: React.FC<PrivacyConsentScreenProps> = ({
       return;
     }
 
+    if (key === 'notifications') {
+      pendingNotificationSettingsReturn.current = true;
+    }
     try {
       await Linking.openSettings();
     } catch {}

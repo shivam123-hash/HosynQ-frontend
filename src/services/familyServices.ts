@@ -201,11 +201,13 @@ export interface GetSentInvitesResponse {
 
 export interface MyInviteData {
   id: string;
-  familyId: string;
+  familyId?: string;
   familyName: string;
-  familyType: string;
+  familyType?: string;
+  memberCount?: number;
   role: string;
-  invitedBy: string;
+  invitedBy: string | null;
+  expiresAt?: string;
   createdAt: string;
 }
 
@@ -217,11 +219,14 @@ export interface GetMyInvitesResponse {
 export interface AcceptInviteResponse {
   success: boolean;
   message: string;
+  memberId?: string;
+  role?: string;
   family: {
     id: string;
     name: string;
-    role: string;
-    memberId: string;
+    familyCode?: string;
+    role?: string;
+    memberId?: string;
   };
 }
 

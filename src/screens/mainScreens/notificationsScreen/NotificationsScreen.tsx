@@ -32,7 +32,7 @@ import {
 const isUUID = (str: string): boolean =>
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(str);
 
-const mapNotificationDataToItem = (item: NotificationItemData): NotificationItem => {
+export const mapNotificationDataToItem = (item: NotificationItemData): NotificationItem => {
   const isUnread = !item.readAt;
   const typeLower = (item.type || '').toLowerCase();
 
@@ -52,6 +52,7 @@ const mapNotificationDataToItem = (item: NotificationItemData): NotificationItem
   } else if (
     typeLower.includes('family') ||
     typeLower.includes('member') ||
+    typeLower.includes('invite') ||
     typeLower.includes('join')
   ) {
     category = 'family';
@@ -87,6 +88,11 @@ const mapNotificationDataToItem = (item: NotificationItemData): NotificationItem
     timeAgo = `${diffMins}m ago`;
   }
 
+  const isJoinRequest =
+    typeLower.includes('join_request') ||
+    (typeLower.includes('join') && typeLower.includes('request')) ||
+    typeLower === 'join';
+
   return {
     id: item.id,
     category,
@@ -100,7 +106,7 @@ const mapNotificationDataToItem = (item: NotificationItemData): NotificationItem
     subtitle: item.body,
     timestamp: timeAgo,
     isUnread,
-    actionType: typeLower.includes('join') ? 'join_request' : 'default',
+    actionType: isJoinRequest ? 'join_request' : 'default',
   };
 };
 

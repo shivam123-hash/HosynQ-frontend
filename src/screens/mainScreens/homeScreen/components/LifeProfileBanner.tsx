@@ -10,17 +10,26 @@ export interface LifeProfileBannerProps {
 }
 
 const LifeProfileBanner: React.FC<LifeProfileBannerProps> = ({
-  progressPercent = 35,
-  completedSections = 2,
-  totalSections = 6,
+  progressPercent = 0,
+  completedSections = 0,
+  totalSections = 5,
   onContinue,
 }) => {
+  const clampedPercent = Math.min(Math.max(Math.round(progressPercent), 0), 100);
+  const ctaLabel = clampedPercent === 0 ? 'Start' : 'Continue';
+
   return (
-    <View style={styles.card}>
+    <TouchableOpacity
+      style={styles.card}
+      onPress={onContinue}
+      activeOpacity={0.85}
+      accessibilityRole="button"
+      accessibilityLabel={`Life Profile ${clampedPercent}% complete, ${ctaLabel}`}
+    >
       {/* Top Header */}
       <View style={styles.topRow}>
         <Text style={styles.tagText}>LIFE PROFILE</Text>
-        <Text style={styles.percentText}>{progressPercent}%</Text>
+        <Text style={styles.percentText}>{clampedPercent}%</Text>
       </View>
 
       {/* Main Copy */}
@@ -31,23 +40,19 @@ const LifeProfileBanner: React.FC<LifeProfileBannerProps> = ({
 
       {/* Progress Bar */}
       <View style={styles.progressBarTrack}>
-        <View style={[styles.progressBarFill, { width: `${progressPercent}%` }]} />
+        <View style={[styles.progressBarFill, { width: `${clampedPercent}%` }]} />
       </View>
 
-      {/* Footer Meta & Continue Link */}
+      {/* Footer Meta & Start/Continue Link */}
       <View style={styles.footerRow}>
         <Text style={styles.metaText}>
           {completedSections} of {totalSections} sections done
         </Text>
-        <TouchableOpacity
-          onPress={onContinue}
-          activeOpacity={0.7}
-          style={styles.continueTouch}
-        >
-          <Text style={styles.continueText}>Continue</Text>
-        </TouchableOpacity>
+        <View style={styles.continueTouch}>
+          <Text style={styles.continueText}>{ctaLabel}</Text>
+        </View>
       </View>
-    </View>
+    </TouchableOpacity>
   );
 };
 

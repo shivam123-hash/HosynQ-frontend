@@ -5,6 +5,7 @@ import {
   socketReactionReceived,
   socketReadReceived,
   setSocketConnected,
+  fetchChatMessages,
   fetchChatThreads,
   markChatThreadRead,
 } from './chatSlice';
@@ -65,9 +66,18 @@ export const initChatSocketBridge = (accessToken?: string) => {
 
     // If this thread is currently open on user screen, auto-mark as read
     const activeThreadId = state.chat?.activeThreadId;
-    const threadId = message.threadId || (message as any).thread_id;
+    const threadId =
+      message.threadId ||
+      (message as any).thread_id ||
+      activeThreadId ||
+      state.chat?.threads?.familyChat?.id;
     if (activeThreadId && threadId && activeThreadId === threadId && !isMine) {
       currentStore.dispatch(markChatThreadRead(threadId));
+    }
+
+    // Socket bare events for shared ITEM messages omit `card`; hydrate full card immediately
+    if (message.kind === 'ITEM' && !message.card && threadId) {
+      currentStore.dispatch(fetchChatMessages({ threadId }));
     }
   });
 

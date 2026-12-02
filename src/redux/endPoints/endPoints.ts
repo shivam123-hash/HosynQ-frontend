@@ -1,54 +1,11 @@
-import { Platform, NativeModules } from 'react-native';
+export const SERVER_HOST = '5.222.45.221';
+export const SERVER_BASE_URL = `http://${SERVER_HOST}:5000`;
+export const DEV_MACHINE_IP = SERVER_HOST;
 
-/**
- * Local development host configuration:
- * Current Mac Wi-Fi IP: 192.168.1.32
- * (Find by running `ifconfig | grep "inet 192"` in Mac terminal)
- */
-export const DEV_MACHINE_IP = '5.222.45.221';
+export const resolveDevHost = (): string => SERVER_HOST;
 
-const isPrivateOrLocalHost = (host: string): boolean => {
-  return (
-    host === 'localhost' ||
-    host === '127.0.0.1' ||
-    host.startsWith('192.168.') ||
-    host.startsWith('10.') ||
-    /^172\.(1[6-9]|2\d|3[01])\./.test(host)
-  );
-};
-
-/**
- * Automatically resolves the API host:
- * 1. If DEV_MACHINE_IP is a live/public IP (e.g. '5.222.45.221'), always use it
- *    on both iOS and Android so simulator/device hit the live server.
- * 2. Otherwise (local dev), extract Metro's host from SourceCode.scriptURL.
- */
-export const resolveDevHost = (): string => {
-  if (DEV_MACHINE_IP && !isPrivateOrLocalHost(DEV_MACHINE_IP)) {
-    return DEV_MACHINE_IP;
-  }
-
-  try {
-    const scriptURL: string | undefined = NativeModules?.SourceCode?.scriptURL;
-    if (scriptURL) {
-      const match = scriptURL.match(/^https?:\/\/([^:/]+)/i);
-      const host = match?.[1];
-      if (host) {
-        if (host === 'localhost' || host === '127.0.0.1') {
-          return Platform.OS === 'android' ? DEV_MACHINE_IP : 'localhost';
-        }
-        return host;
-      }
-    }
-  } catch (e) {
-    // fallback below
-  }
-
-  return DEV_MACHINE_IP;
-};
-
-export const API_BASE_URL = `http://${resolveDevHost()}:5000/api/v1`;
-export const API_SOCKET_CHAT_URL = `http://${resolveDevHost()}:5000/chat`;
+export const API_BASE_URL = `${SERVER_BASE_URL}/api/v1`;
+export const API_SOCKET_CHAT_URL = `${SERVER_BASE_URL}/chat`;
 
 const API_ROUTES = {
   // Auth & Session Endpoints

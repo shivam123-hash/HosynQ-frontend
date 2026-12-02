@@ -131,6 +131,7 @@ export interface HomeScreenProps {
   onExplorePress?: () => void;
   onCompassPress?: () => void;
   onOpenCalendar?: () => void;
+  onOpenChat?: () => void;
   onAllTasksPress?: () => void;
   onContinueProfile?: () => void;
   onOpenPulse?: () => void;
@@ -155,6 +156,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
   onExplorePress,
   onCompassPress,
   onOpenCalendar,
+  onOpenChat,
   onAllTasksPress,
   onContinueProfile,
   onOpenPulse,
@@ -263,6 +265,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
   const notificationsState = useAppSelector((state) => state.notifications);
   const remindersState = useAppSelector((state) => state.reminders);
   const needsAttentionState = useAppSelector((state) => state.needsAttention);
+  const lifeProfileState = useAppSelector((state) => state.lifeProfile);
 
   const authUser = authState?.user || emailAuthState?.user;
   const fullName =
@@ -430,11 +433,8 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
 
     // 3. Screen focus listener: when navigating back to HomeScreen
     const navUnsub = navigation?.addListener
-      ? navigation.addListener('focus', async () => {
-          const hasPerm = await checkLocationPermission();
-          if (hasPerm) {
-            syncLocationAndFeed(false);
-          }
+      ? navigation.addListener('focus', () => {
+          syncLocationAndFeed(false);
         })
       : undefined;
 
@@ -477,27 +477,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
     const needsAttentionData = homeSections.NEEDS_ATTENTION;
     if (needsAttentionData) {
       const itemsList = Array.isArray(needsAttentionData.items) ? needsAttentionData.items : [];
-      const mapped: AttentionItem[] = itemsList.map((item: any) => ({
-        id: item.id || `att-${item.title}`,
-        title: item.title,
-        subtitle:
-          item.subtitle ||
-          (item.daysLeft !== undefined
-            ? item.daysLeft < 0
-              ? `${Math.abs(item.daysLeft)}d overdue`
-              : item.daysLeft === 0
-              ? 'Due today'
-              : `Due in ${item.daysLeft}d`
-            : 'Urgent attention required'),
-        type:
-          item.daysLeft !== undefined && item.daysLeft < 0
-            ? 'urgent'
-            : item.daysLeft !== undefined && item.daysLeft <= 1
-            ? 'warning'
-            : 'info',
-        dueDate: item.dueOn || 'Today',
-        category: (item.kind?.toLowerCase() || 'household') as any,
-      }));
+      const mapped = itemsList.map(mapHomeAttentionToHomeItem);
       setAttentionItems(mapped);
     } else if (needsAttentionState?.items && needsAttentionState.items.length > 0) {
       const mapped = needsAttentionState.items.slice(0, 5).map(mapHomeAttentionToHomeItem);
@@ -682,11 +662,73 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
     return extractFamilyMembersFromState(familyState);
   }, [familyState]);
 
-  // Dynamic Family Pulse metrics from Home API sections
+  // Dynamic Family Pulse & Profile metrics from Home API sections
   const todaySection = homeSections.TODAY;
   const weatherSection = homeSections.WEATHER;
   const pulseSection = homeSections.FAMILY_PULSE;
   const importantDateSection = homeSections.IMPORTANT_DATE;
+  const profileCardSection = homeSections.PROFILE_CARD;
+
+  const fullProfileData: any = lifeProfileState?.full;
+  const matchesFullProfileMember =
+    !profileCardSection?.memberId ||
+    fullProfileData?.member?.id === profileCardSection.memberId;
+
+  const profileCompletionPercent = useMemo(() => {
+    if (
+      matchesFullProfileMember &&
+      typeof fullProfileData?.progress?.completionPercentage === 'number'
+    ) {
+      return fullProfileData.progress.completionPercentage;
+    }
+    if (typeof profileCardSection?.completionPercentage === 'number') {
+      return profileCardSection.completionPercentage;
+    }
+    return 0;
+  }, [matchesFullProfileMember, fullProfileData, profileCardSection]);
+
+  const profileTotalSections = useMemo(() => {
+    if (
+      matchesFullProfileMember &&
+      typeof fullProfileData?.progress?.totalSteps === 'number' &&
+      fullProfileData.progress.totalSteps > 0
+    ) {
+      return fullProfileData.progress.totalSteps;
+    }
+    return 5;
+  }, [matchesFullProfileMember, fullProfileData]);
+
+  const profileCompletedSections = useMemo(() => {
+    if (
+      matchesFullProfileMember &&
+      typeof fullProfileData?.progress?.completedStepsCount === 'number'
+    ) {
+      return fullProfileData.progress.completedStepsCount;
+    }
+    return Math.min(
+      profileTotalSections,
+      Math.max(0, Math.round((profileCompletionPercent / 100) * profileTotalSections))
+    );
+  }, [matchesFullProfileMember, fullProfileData, profileCompletionPercent, profileTotalSections]);
+
+  const shouldShowLifeProfileBanner =
+    Boolean(showLifeProfileBanner) ||
+    (Boolean(profileCardSection) && profileCompletionPercent < 100);
+
+  const handleContinueProfile = useCallback(() => {
+    if (onContinueProfile) {
+      onContinueProfile();
+    } else if (navigation?.navigate) {
+      const targetMemberId =
+        profileCardSection?.memberId ||
+        familyState?.myMemberId ||
+        familyState?.myFamilyData?.family?.myMemberId;
+      navigation.navigate('Profile', {
+        screen: 'MyLifeProfile',
+        params: targetMemberId ? { memberId: targetMemberId } : undefined,
+      });
+    }
+  }, [onContinueProfile, navigation, profileCardSection?.memberId, familyState]);
 
   const todayMetricsText = useMemo(() => {
     if (todaySection) {
@@ -1091,6 +1133,16 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
               userName={firstName}
             />
 
+            {/* Life Profile Progress Card (Shown from Home API PROFILE_CARD while < 100%) */}
+            {shouldShowLifeProfileBanner && (
+              <LifeProfileBanner
+                progressPercent={profileCompletionPercent}
+                completedSections={profileCompletedSections}
+                totalSections={profileTotalSections}
+                onContinue={handleContinueProfile}
+              />
+            )}
+
             {/* AI Daily Brief Card */}
             <BriefCard
               todayBriefText={dynamicBriefText}
@@ -1290,16 +1342,6 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
             setSelectedTaskForDetail(detailTask);
           }}
         />
-
-        {/* Life Profile Progress Card (Optional - from Pic 2 spec) */}
-        {showLifeProfileBanner && (
-          <LifeProfileBanner
-            progressPercent={35}
-            completedSections={2}
-            totalSections={6}
-            onContinue={onContinueProfile}
-          />
-        )}
 
         {/* Family Pulse Status & AI Suggestion */}
         <FamilyPulseSection
@@ -1601,6 +1643,14 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
           setInternalFamilyHubVisible(false);
           setCompassInitialScreen('compass');
           setInternalCompassVisible(true);
+        }}
+        onOpenChat={() => {
+          setInternalFamilyHubVisible(false);
+          if (onOpenChat) {
+            onOpenChat();
+          } else {
+            setActiveTab('chat');
+          }
         }}
         onInviteMember={() => {
           setInternalFamilyHubVisible(false);

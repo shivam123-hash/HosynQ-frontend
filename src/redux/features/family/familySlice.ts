@@ -347,8 +347,9 @@ export const acceptMemberInviteThunk = createAsyncThunk<
     console.log('[acceptMemberInvite API] Accepting invite:', inviteId);
     const response = await familyServices.acceptMemberInvite(inviteId);
     console.log('[acceptMemberInvite API] Success Response:', response);
-    if (response.family?.memberId) {
-      await saveMyMemberId(response.family.memberId);
+    const resolvedMemberId = response.memberId || response.family?.memberId;
+    if (resolvedMemberId) {
+      await saveMyMemberId(resolvedMemberId);
     }
     dispatch(getMyFamilyThunk());
     return response;
@@ -924,9 +925,20 @@ const familySlice = createSlice({
         state.actionLoading = true;
         state.actionError = null;
       })
-      .addCase(acceptMemberInviteThunk.fulfilled, (state) => {
+      .addCase(acceptMemberInviteThunk.fulfilled, (state, action) => {
         state.actionLoading = false;
         state.actionSuccess = 'Joined family successfully.';
+        if (action.payload.family?.familyCode) {
+          state.familyCode = action.payload.family.familyCode;
+        }
+        const resolvedMemberId =
+          action.payload.memberId || action.payload.family?.memberId;
+        if (resolvedMemberId) {
+          state.myMemberId = resolvedMemberId;
+        }
+        state.myInvites = state.myInvites.filter(
+          (i) => i.id !== action.meta.arg
+        );
       })
       .addCase(acceptMemberInviteThunk.rejected, (state, action) => {
         state.actionLoading = false;
@@ -934,8 +946,17 @@ const familySlice = createSlice({
       })
 
       // 11. Decline Direct Invite
+      .addCase(declineMemberInviteThunk.pending, (state) => {
+        state.actionLoading = true;
+        state.actionError = null;
+      })
       .addCase(declineMemberInviteThunk.fulfilled, (state, action) => {
+        state.actionLoading = false;
         state.myInvites = state.myInvites.filter((i) => i.id !== action.payload);
+      })
+      .addCase(declineMemberInviteThunk.rejected, (state, action) => {
+        state.actionLoading = false;
+        state.actionError = action.payload || 'Failed to decline invitation.';
       })
 
       // 12. Create Invitation Link

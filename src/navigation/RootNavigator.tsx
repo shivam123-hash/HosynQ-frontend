@@ -254,7 +254,7 @@ const RootNavigator: React.FC<RootNavigatorProps> = ({
                 props.navigation.navigate('YourBrief');
               } else if (
                 item.category === 'family' &&
-                item.title.toLowerCase().includes('join')
+                item.actionType === 'join_request'
               ) {
                 props.navigation.navigate('JoinRequests');
               } else if (item.category === 'family') {

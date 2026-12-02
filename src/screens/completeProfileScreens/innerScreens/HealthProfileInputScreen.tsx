@@ -9,7 +9,8 @@ import {
   TouchableOpacity,
   KeyboardAvoidingView,
   Platform,
-  Alert,
+  Modal,
+  Pressable,
   Keyboard,
   findNodeHandle,
 } from 'react-native';
@@ -20,10 +21,28 @@ import Colors from '../../../units/Colors';
 import CommonBtn from '../../../components/CommonBtn';
 import {
   AppDateTimePicker,
+  AppImagePickerBottomSheet,
+  SelectedImage,
   formatDate,
   parseDateTimeString,
 } from '../../../components';
 import { PersonalInfoHeader } from '../components';
+
+const SPECIALITY_OPTIONS = [
+  'General physician',
+  'Pediatrician',
+  'Gynaecologist',
+  'Cardiologist',
+  'Other',
+];
+
+const REPEAT_FREQUENCY_OPTIONS = [
+  '3 months',
+  '6 months',
+  '1 year',
+  '2 years',
+  'Once',
+];
 
 export interface HealthDoctorData {
   doctorName: string;
@@ -152,6 +171,60 @@ const HealthProfileInputScreen: React.FC<HealthProfileInputScreenProps> = ({
     title: '',
     format: 'DD MMM YYYY',
   });
+
+  const [dropdownConfig, setDropdownConfig] = useState<{
+    visible: boolean;
+    target: 'speciality' | 'repeatEvery' | null;
+    title: string;
+    subtitle: string;
+    options: string[];
+  }>({
+    visible: false,
+    target: null,
+    title: '',
+    subtitle: '',
+    options: [],
+  });
+
+  const [showReportPicker, setShowReportPicker] = useState(false);
+  const hasEditedRef = useRef(false);
+
+  const updateForm = (
+    updater: (prev: HealthProfileFormValues) => HealthProfileFormValues,
+  ) => {
+    hasEditedRef.current = true;
+    setForm(updater);
+  };
+
+  useEffect(() => {
+    if (!initialValues || hasEditedRef.current) return;
+    setForm({
+      ...DEFAULT_HEALTH_FORM_VALUES,
+      ...initialValues,
+      doctor: {
+        ...DEFAULT_HEALTH_FORM_VALUES.doctor,
+        ...(initialValues.doctor || {}),
+      },
+      hospital: {
+        ...DEFAULT_HEALTH_FORM_VALUES.hospital,
+        ...(initialValues.hospital || {}),
+      },
+      checkups: {
+        ...DEFAULT_HEALTH_FORM_VALUES.checkups,
+        ...(initialValues.checkups || {}),
+      },
+      eyesight: {
+        ...DEFAULT_HEALTH_FORM_VALUES.eyesight,
+        ...(initialValues.eyesight || {}),
+      },
+      allergies:
+        initialValues.allergies || DEFAULT_HEALTH_FORM_VALUES.allergies,
+      conditions:
+        initialValues.conditions || DEFAULT_HEALTH_FORM_VALUES.conditions,
+      medications:
+        initialValues.medications || DEFAULT_HEALTH_FORM_VALUES.medications,
+    });
+  }, [initialValues]);
 
   // Adding chip state
   const [newAllergyText, setNewAllergyText] = useState('');
@@ -358,7 +431,7 @@ const HealthProfileInputScreen: React.FC<HealthProfileInputScreenProps> = ({
               placeholderTextColor="#60728B"
               onFocus={handleInputFocus}
               onChangeText={(text) =>
-                setForm((prev) => ({
+                updateForm((prev) => ({
                   ...prev,
                   doctor: { ...prev.doctor, doctorName: text },
                 }))
@@ -372,45 +445,23 @@ const HealthProfileInputScreen: React.FC<HealthProfileInputScreenProps> = ({
             <TouchableOpacity
               activeOpacity={0.7}
               style={styles.pickerField}
-              onPress={() => {
-                Alert.alert(
-                  'Speciality',
-                  'Select doctor speciality',
-                  [
-                    {
-                      text: 'General physician',
-                      onPress: () =>
-                        setForm((prev) => ({
-                          ...prev,
-                          doctor: {
-                            ...prev.doctor,
-                            speciality: 'General physician',
-                          },
-                        })),
-                    },
-                    {
-                      text: 'Pediatrician',
-                      onPress: () =>
-                        setForm((prev) => ({
-                          ...prev,
-                          doctor: { ...prev.doctor, speciality: 'Pediatrician' },
-                        })),
-                    },
-                    {
-                      text: 'Cardiologist',
-                      onPress: () =>
-                        setForm((prev) => ({
-                          ...prev,
-                          doctor: { ...prev.doctor, speciality: 'Cardiologist' },
-                        })),
-                    },
-                    { text: 'Cancel', style: 'cancel' },
-                  ],
-                );
-              }}
+              onPress={() =>
+                setDropdownConfig({
+                  visible: true,
+                  target: 'speciality',
+                  title: 'Speciality',
+                  subtitle: 'Select doctor speciality',
+                  options: SPECIALITY_OPTIONS,
+                })
+              }
             >
-              <Text style={styles.pickerValueText}>
-                {form.doctor.speciality || 'General physician'}
+              <Text
+                style={[
+                  styles.pickerValueText,
+                  !form.doctor.speciality && styles.pickerPlaceholderText,
+                ]}
+              >
+                {form.doctor.speciality || 'Select speciality'}
               </Text>
               <Feather name="chevron-down" size={18} color="#8E9BAE" />
             </TouchableOpacity>
@@ -433,7 +484,7 @@ const HealthProfileInputScreen: React.FC<HealthProfileInputScreenProps> = ({
                 keyboardType="phone-pad"
                 onFocus={handleInputFocus}
                 onChangeText={(text) =>
-                  setForm((prev) => ({
+                  updateForm((prev) => ({
                     ...prev,
                     doctor: { ...prev.doctor, phoneNumber: text },
                   }))
@@ -452,7 +503,7 @@ const HealthProfileInputScreen: React.FC<HealthProfileInputScreenProps> = ({
               placeholderTextColor="#60728B"
               onFocus={handleInputFocus}
               onChangeText={(text) =>
-                setForm((prev) => ({
+                updateForm((prev) => ({
                   ...prev,
                   doctor: { ...prev.doctor, clinicName: text },
                 }))
@@ -463,24 +514,27 @@ const HealthProfileInputScreen: React.FC<HealthProfileInputScreenProps> = ({
           {/* Clinic location */}
           <View style={styles.fieldGroup}>
             <Text style={styles.fieldLabel}>Clinic location</Text>
-            <TouchableOpacity
-              activeOpacity={0.7}
-              style={styles.locationCard}
-              onPress={onSelectClinicLocation}
-            >
-              <View style={styles.locationLeftRow}>
-                <Feather
-                  name="map-pin"
-                  size={16}
-                  color="#8E9BAE"
-                  style={styles.locationPinIcon}
-                />
-                <Text style={styles.locationText}>
-                  {form.doctor.clinicLocation || 'Sector 47, Gurugram'}
-                </Text>
-              </View>
-              <Feather name="chevron-right" size={18} color="#8E9BAE" />
-            </TouchableOpacity>
+            <View style={styles.iconInputContainer}>
+              <Feather
+                name="map-pin"
+                size={16}
+                color="#8E9BAE"
+                style={styles.inputLeftIcon}
+              />
+              <TextInput
+                style={styles.iconTextInput}
+                value={form.doctor.clinicLocation}
+                placeholder="e.g. Sector 47, Gurugram"
+                placeholderTextColor="#60728B"
+                onFocus={handleInputFocus}
+                onChangeText={(text) =>
+                  updateForm((prev) => ({
+                    ...prev,
+                    doctor: { ...prev.doctor, clinicLocation: text },
+                  }))
+                }
+              />
+            </View>
           </View>
 
           {/* SECTION 2: HOSPITAL */}
@@ -491,28 +545,27 @@ const HealthProfileInputScreen: React.FC<HealthProfileInputScreenProps> = ({
           {/* Preferred hospital */}
           <View style={styles.fieldGroup}>
             <Text style={styles.fieldLabel}>Preferred hospital</Text>
-            <TouchableOpacity
-              activeOpacity={0.7}
-              style={styles.searchPickerField}
-              onPress={onSelectHospital}
-            >
-              <View style={styles.searchPickerLeft}>
-                <Feather
-                  name="search"
-                  size={16}
-                  color="#8E9BAE"
-                  style={styles.searchIcon}
-                />
-                <Text style={styles.searchPickerText}>
-                  {form.hospital.preferredHospital ||
-                    'CityCare Hospital, Sector 38'}
-                </Text>
-              </View>
-              <Feather name="chevron-down" size={18} color="#8E9BAE" />
-            </TouchableOpacity>
-            <Text style={styles.helperText}>
-              Opens Choose hospital (LPS-47)
-            </Text>
+            <View style={styles.iconInputContainer}>
+              <Feather
+                name="home"
+                size={16}
+                color="#8E9BAE"
+                style={styles.inputLeftIcon}
+              />
+              <TextInput
+                style={styles.iconTextInput}
+                value={form.hospital.preferredHospital}
+                placeholder="e.g. CityCare Hospital, Sector 38"
+                placeholderTextColor="#60728B"
+                onFocus={handleInputFocus}
+                onChangeText={(text) =>
+                  updateForm((prev) => ({
+                    ...prev,
+                    hospital: { ...prev.hospital, preferredHospital: text },
+                  }))
+                }
+              />
+            </View>
           </View>
 
           {/* SECTION 3: ALLERGIES AND CONDITIONS */}
@@ -741,38 +794,23 @@ const HealthProfileInputScreen: React.FC<HealthProfileInputScreenProps> = ({
             <TouchableOpacity
               activeOpacity={0.7}
               style={styles.pickerField}
-              onPress={() => {
-                Alert.alert('Repeat every', 'Select frequency', [
-                  {
-                    text: '6 months',
-                    onPress: () =>
-                      setForm((prev) => ({
-                        ...prev,
-                        checkups: { ...prev.checkups, repeatEvery: '6 months' },
-                      })),
-                  },
-                  {
-                    text: '1 year',
-                    onPress: () =>
-                      setForm((prev) => ({
-                        ...prev,
-                        checkups: { ...prev.checkups, repeatEvery: '1 year' },
-                      })),
-                  },
-                  {
-                    text: '2 years',
-                    onPress: () =>
-                      setForm((prev) => ({
-                        ...prev,
-                        checkups: { ...prev.checkups, repeatEvery: '2 years' },
-                      })),
-                  },
-                  { text: 'Cancel', style: 'cancel' },
-                ]);
-              }}
+              onPress={() =>
+                setDropdownConfig({
+                  visible: true,
+                  target: 'repeatEvery',
+                  title: 'Repeat every',
+                  subtitle: 'Select checkup frequency',
+                  options: REPEAT_FREQUENCY_OPTIONS,
+                })
+              }
             >
-              <Text style={styles.pickerValueText}>
-                {form.checkups.repeatEvery}
+              <Text
+                style={[
+                  styles.pickerValueText,
+                  !form.checkups.repeatEvery && styles.pickerPlaceholderText,
+                ]}
+              >
+                {form.checkups.repeatEvery || 'Select frequency'}
               </Text>
               <Feather name="chevron-down" size={18} color="#8E9BAE" />
             </TouchableOpacity>
@@ -883,16 +921,13 @@ const HealthProfileInputScreen: React.FC<HealthProfileInputScreenProps> = ({
           <TouchableOpacity
             activeOpacity={0.7}
             style={styles.attachBtn}
-            onPress={() => {
-              Alert.alert(
-                'Attach Report',
-                'Select report or prescription file from device.',
-              );
-            }}
+            onPress={() => setShowReportPicker(true)}
           >
             <Feather name="paperclip" size={17} color="#F0913A" />
-            <Text style={styles.attachBtnText}>
-              Attach prescription or reports
+            <Text style={styles.attachBtnText} numberOfLines={1}>
+              {form.eyesight.attachedReport
+                ? `Attached: ${form.eyesight.attachedReport.split('/').pop()}`
+                : 'Attach prescription or reports'}
             </Text>
           </TouchableOpacity>
         </ScrollView>
@@ -954,6 +989,119 @@ const HealthProfileInputScreen: React.FC<HealthProfileInputScreenProps> = ({
         onCancel={() =>
           setPickerConfig((prev) => ({ ...prev, visible: false }))
         }
+      />
+
+      {/* Custom Dark Dropdown Modal (replaces native Alert dropdowns) */}
+      <Modal
+        animationType="fade"
+        transparent
+        visible={dropdownConfig.visible}
+        onRequestClose={() =>
+          setDropdownConfig((prev) => ({ ...prev, visible: false }))
+        }
+        statusBarTranslucent
+      >
+        <Pressable
+          style={styles.dropdownOverlay}
+          onPress={() =>
+            setDropdownConfig((prev) => ({ ...prev, visible: false }))
+          }
+        >
+          <Pressable
+            style={styles.dropdownCard}
+            onPress={(e) => e.stopPropagation()}
+          >
+            <View style={styles.dropdownHeader}>
+              <View>
+                <Text style={styles.dropdownTitle}>{dropdownConfig.title}</Text>
+                {Boolean(dropdownConfig.subtitle) && (
+                  <Text style={styles.dropdownSubtitle}>
+                    {dropdownConfig.subtitle}
+                  </Text>
+                )}
+              </View>
+              <TouchableOpacity
+                onPress={() =>
+                  setDropdownConfig((prev) => ({ ...prev, visible: false }))
+                }
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              >
+                <Feather name="x" size={20} color="#8E9BAE" />
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView
+              style={styles.dropdownOptionsList}
+              showsVerticalScrollIndicator={false}
+              bounces={false}
+            >
+              {dropdownConfig.options.map((opt) => {
+                const currentVal =
+                  dropdownConfig.target === 'speciality'
+                    ? form.doctor.speciality
+                    : form.checkups.repeatEvery;
+                const isSelected = currentVal === opt;
+                return (
+                  <TouchableOpacity
+                    key={opt}
+                    activeOpacity={0.7}
+                    style={[
+                      styles.dropdownOptionItem,
+                      isSelected && styles.dropdownOptionItemSelected,
+                    ]}
+                    onPress={() => {
+                      if (dropdownConfig.target === 'speciality') {
+                        updateForm((prev) => ({
+                          ...prev,
+                          doctor: { ...prev.doctor, speciality: opt },
+                        }));
+                      } else if (dropdownConfig.target === 'repeatEvery') {
+                        updateForm((prev) => ({
+                          ...prev,
+                          checkups: { ...prev.checkups, repeatEvery: opt },
+                        }));
+                      }
+                      setDropdownConfig((prev) => ({ ...prev, visible: false }));
+                    }}
+                  >
+                    <Text
+                      style={[
+                        styles.dropdownOptionText,
+                        isSelected && styles.dropdownOptionTextSelected,
+                      ]}
+                    >
+                      {opt}
+                    </Text>
+                    {isSelected ? (
+                      <View style={styles.dropdownCheckCircle}>
+                        <Feather name="check" size={14} color="#FFFFFF" />
+                      </View>
+                    ) : (
+                      <View style={styles.dropdownEmptyCircle} />
+                    )}
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+          </Pressable>
+        </Pressable>
+      </Modal>
+
+      <AppImagePickerBottomSheet
+        visible={showReportPicker}
+        title="Attach Report"
+        subtitle="Take a photo or choose a prescription/report from your gallery"
+        onSelectImage={(img: SelectedImage) => {
+          updateForm((prev) => ({
+            ...prev,
+            eyesight: {
+              ...prev.eyesight,
+              attachedReport: img.fileName || img.path,
+            },
+          }));
+          setShowReportPicker(false);
+        }}
+        onClose={() => setShowReportPicker(false)}
       />
     </View>
   );
@@ -1022,6 +1170,105 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: RFValue(13.5),
     fontFamily: 'Roboto-Medium',
+  },
+  pickerPlaceholderText: {
+    color: '#60728B',
+    fontFamily: 'Roboto-Regular',
+  },
+  iconInputContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#12243F',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.1)',
+    borderRadius: 14,
+    height: 50,
+    paddingHorizontal: 16,
+  },
+  inputLeftIcon: {
+    marginRight: 10,
+  },
+  iconTextInput: {
+    flex: 1,
+    color: '#FFFFFF',
+    fontSize: RFValue(13.5),
+    paddingVertical: 0,
+  },
+  dropdownOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.7)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 24,
+  },
+  dropdownCard: {
+    width: '100%',
+    maxHeight: '70%',
+    backgroundColor: '#101E31',
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: '#1C2F46',
+    paddingVertical: 20,
+    paddingHorizontal: 20,
+  },
+  dropdownHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingBottom: 14,
+    paddingHorizontal: 4,
+    borderBottomWidth: 1,
+    borderBottomColor: '#1A2D44',
+  },
+  dropdownTitle: {
+    fontSize: RFValue(15.5),
+    fontFamily: 'Roboto-Bold',
+    color: '#FFFFFF',
+  },
+  dropdownSubtitle: {
+    fontSize: RFValue(11.5),
+    color: '#8E9BAE',
+    marginTop: 2,
+  },
+  dropdownOptionsList: {
+    marginTop: 8,
+  },
+  dropdownOptionItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 14,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+    marginVertical: 2,
+  },
+  dropdownOptionItemSelected: {
+    backgroundColor: '#16283F',
+  },
+  dropdownOptionText: {
+    fontSize: RFValue(13.5),
+    color: '#CBD5E1',
+    fontFamily: 'Roboto-Regular',
+    flex: 1,
+  },
+  dropdownOptionTextSelected: {
+    color: '#FFFFFF',
+    fontFamily: 'Roboto-SemiBold',
+  },
+  dropdownCheckCircle: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: '#F0913A',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  dropdownEmptyCircle: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    borderWidth: 1.5,
+    borderColor: '#263C55',
   },
   phoneInputContainer: {
     flexDirection: 'row',

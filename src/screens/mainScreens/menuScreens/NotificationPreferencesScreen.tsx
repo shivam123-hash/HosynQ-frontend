@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -7,11 +7,14 @@ import {
   ScrollView,
   Switch,
   StatusBar,
+  AppState,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Feather from '@react-native-vector-icons/feather';
 import { ensurePermission } from '../../../utils/permissions';
 import {
+  checkPushSystemPermission,
+  getPushPreferenceEnabled,
   registerPushDevice,
   setPushPreferenceEnabled,
 } from '../../../services/pushNotificationService';
@@ -35,6 +38,29 @@ export const NotificationPreferencesScreen: React.FC<NotificationPreferencesScre
   const [locationEnabled, setLocationEnabled] = useState(true);
   const [briefEnabled, setBriefEnabled] = useState(true);
   const [renewalsEnabled, setRenewalsEnabled] = useState(true);
+
+  useEffect(() => {
+    let mounted = true;
+    const syncPushState = async () => {
+      const [prefEnabled, sysGranted] = await Promise.all([
+        getPushPreferenceEnabled(),
+        checkPushSystemPermission(),
+      ]);
+      if (mounted) {
+        setPushEnabled(prefEnabled && sysGranted);
+      }
+    };
+    syncPushState();
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') {
+        syncPushState();
+      }
+    });
+    return () => {
+      mounted = false;
+      sub.remove();
+    };
+  }, []);
 
   return (
     <View style={[styles.container, { paddingTop: Math.max(insets.top, 20) + 8 }]}>
