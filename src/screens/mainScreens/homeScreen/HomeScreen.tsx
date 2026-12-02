@@ -13,7 +13,9 @@ import {
   TouchableOpacity,
   AppState,
   Linking,
+  Modal,
 } from 'react-native';
+import ComingSoonScreen from '../ComingSoonScreen';
 import Feather from '@react-native-vector-icons/feather';
 import { RFValue } from 'react-native-responsive-fontsize';
 import { isJestTestEnv } from '../familyPulse/pulseApiHelpers';
@@ -1602,25 +1604,20 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
         onDeny={handleDenyConsent}
       />
 
-      {/* Ask HosynQ AI Assistant Flow (ADD-19 -> ADD-24) */}
-      <AskHosynQModal
+      {/* Ask HosynQ AI Assistant Flow (Coming Soon) */}
+      <Modal
         visible={internalAskVisible}
-        onClose={() => setInternalAskVisible(false)}
-        onConfirmAdded={(title: string) => {
-          showToast(`Added "${title}" to your family`);
-        }}
-        onCancelProposal={() => {
-          showToast('Cancelled. Nothing was changed.', 'cancelled');
-        }}
-        onMakeTask={() => {
-          setInternalAskVisible(false);
-          setInternalCreateTaskVisible(true);
-        }}
-        onMakeEvent={() => {
-          setInternalAskVisible(false);
-          setInternalEventVisible(true);
-        }}
-      />
+        animationType="slide"
+        onRequestClose={() => setInternalAskVisible(false)}
+      >
+        <ComingSoonScreen
+          title="Ask HosynQ"
+          featureName="Ask HosynQ"
+          description="Our AI family assistant for creating tasks, events, and reminders from natural language is coming soon."
+          icon="zap"
+          onBack={() => setInternalAskVisible(false)}
+        />
+      </Modal>
 
       {/* Family Vault (ADD-13) */}
       <FamilyVaultModal

@@ -241,6 +241,14 @@ export type RootStackParamList = {
   ContactSupport: undefined;
   Policies: undefined;
   AboutUs: undefined;
+  ComingSoon:
+    | {
+        title?: string;
+        featureName?: string;
+        description?: string;
+        icon?: string;
+      }
+    | undefined;
 };
 
 // Navigation Prop Types

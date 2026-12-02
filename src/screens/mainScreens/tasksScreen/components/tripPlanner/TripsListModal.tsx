@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
 import {
   View,
   Text,
@@ -8,6 +8,8 @@ import {
   ScrollView,
   StatusBar,
   RefreshControl,
+  Animated,
+  LayoutChangeEvent,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Feather from '@react-native-vector-icons/feather';
@@ -51,6 +53,48 @@ export const TripsListModal: React.FC<TripsListModalProps> = ({
   const tripsState = useAppSelector((state) => state.trips);
   const [activeTab, setActiveTab] = useState<TripTab>(initialTab);
   const [refreshing, setRefreshing] = useState(false);
+  const [trackWidth, setTrackWidth] = useState<number>(0);
+
+  const isUpcoming = activeTab === 'UPCOMING';
+  const tabAnim = useRef(new Animated.Value(isUpcoming ? 0 : 1)).current;
+
+  useEffect(() => {
+    Animated.spring(tabAnim, {
+      toValue: isUpcoming ? 0 : 1,
+      useNativeDriver: true,
+      tension: 68,
+      friction: 10,
+    }).start();
+  }, [isUpcoming, tabAnim]);
+
+  const handleTrackLayout = (e: LayoutChangeEvent) => {
+    const width = e.nativeEvent.layout.width;
+    if (width > 0 && width !== trackWidth) {
+      setTrackWidth(width);
+    }
+  };
+
+  const pillWidth = trackWidth > 8 ? (trackWidth - 8) / 2 : 0;
+  const translateX = tabAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0, pillWidth],
+  });
+  const upcomingActiveOpacity = tabAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [1, 0],
+  });
+  const upcomingInactiveOpacity = tabAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0, 1],
+  });
+  const pastActiveOpacity = tabAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0, 1],
+  });
+  const pastInactiveOpacity = tabAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [1, 0],
+  });
   const isTestEnv = isJestTestEnv();
 
   useEffect(() => {
@@ -128,40 +172,68 @@ export const TripsListModal: React.FC<TripsListModalProps> = ({
           </TouchableOpacity>
         </View>
 
-        {/* Segmented Upcoming / Past Tabs */}
-        <View style={styles.tabsRow}>
-          <TouchableOpacity
-            style={[styles.tabPill, activeTab === 'UPCOMING' && styles.tabPillActive]}
-            onPress={() => setActiveTab('UPCOMING')}
-            activeOpacity={0.75}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: activeTab === 'UPCOMING' }}
-          >
-            <Text
+        {/* Segmented Upcoming / Past Tabs (Animated Sliding Pill) */}
+        <View style={styles.tabsRow} onLayout={handleTrackLayout}>
+          {pillWidth > 0 && (
+            <Animated.View
               style={[
-                styles.tabText,
-                activeTab === 'UPCOMING' && styles.tabTextActive,
+                styles.animatedSlider,
+                {
+                  width: pillWidth,
+                  transform: [{ translateX }],
+                },
               ]}
+            />
+          )}
+
+          <TouchableOpacity
+            style={styles.tabPill}
+            onPress={() => setActiveTab('UPCOMING')}
+            activeOpacity={0.85}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: isUpcoming }}
+          >
+            <Animated.View
+              style={[styles.tabLabelLayer, { opacity: upcomingActiveOpacity }]}
+              pointerEvents="none"
             >
-              Upcoming{tripsState.counts.upcoming > 0 ? ` (${tripsState.counts.upcoming})` : ''}
-            </Text>
+              <Text style={[styles.tabText, styles.tabTextActive]}>
+                Upcoming{tripsState.counts.upcoming > 0 ? ` (${tripsState.counts.upcoming})` : ''}
+              </Text>
+            </Animated.View>
+            <Animated.View
+              style={[styles.tabLabelLayer, styles.tabAbsoluteLayer, { opacity: upcomingInactiveOpacity }]}
+              pointerEvents="none"
+            >
+              <Text style={styles.tabText}>
+                Upcoming{tripsState.counts.upcoming > 0 ? ` (${tripsState.counts.upcoming})` : ''}
+              </Text>
+            </Animated.View>
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={[styles.tabPill, activeTab === 'PAST' && styles.tabPillActive]}
+            style={styles.tabPill}
             onPress={() => setActiveTab('PAST')}
-            activeOpacity={0.75}
+            activeOpacity={0.85}
             accessibilityRole="tab"
-            accessibilityState={{ selected: activeTab === 'PAST' }}
+            accessibilityState={{ selected: !isUpcoming }}
           >
-            <Text
-              style={[
-                styles.tabText,
-                activeTab === 'PAST' && styles.tabTextActive,
-              ]}
+            <Animated.View
+              style={[styles.tabLabelLayer, styles.tabAbsoluteLayer, { opacity: pastActiveOpacity }]}
+              pointerEvents="none"
             >
-              Past{tripsState.counts.past > 0 ? ` (${tripsState.counts.past})` : ''}
-            </Text>
+              <Text style={[styles.tabText, styles.tabTextActive]}>
+                Past{tripsState.counts.past > 0 ? ` (${tripsState.counts.past})` : ''}
+              </Text>
+            </Animated.View>
+            <Animated.View
+              style={[styles.tabLabelLayer, { opacity: pastInactiveOpacity }]}
+              pointerEvents="none"
+            >
+              <Text style={styles.tabText}>
+                Past{tripsState.counts.past > 0 ? ` (${tripsState.counts.past})` : ''}
+              </Text>
+            </Animated.View>
           </TouchableOpacity>
         </View>
 
@@ -371,24 +443,51 @@ const styles = StyleSheet.create({
   },
   tabsRow: {
     flexDirection: 'row',
-    backgroundColor: Colors.cardBackground,
+    alignItems: 'center',
+    backgroundColor: Colors.tasksTrackBg,
     borderRadius: 24,
     padding: 4,
     marginHorizontal: 20,
     marginTop: 6,
     marginBottom: 14,
-    borderWidth: 1,
+    borderWidth: 1.5,
     borderColor: Colors.borderBold,
+    position: 'relative',
+    height: 46,
+  },
+  animatedSlider: {
+    position: 'absolute',
+    left: 4,
+    top: 4,
+    bottom: 4,
+    backgroundColor: Colors.primary,
+    borderRadius: 20,
+    shadowColor: Colors.primary,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.35,
+    shadowRadius: 5,
+    elevation: 4,
   },
   tabPill: {
     flex: 1,
-    paddingVertical: 10,
+    height: '100%',
     borderRadius: 20,
     alignItems: 'center',
     justifyContent: 'center',
+    position: 'relative',
   },
-  tabPillActive: {
-    backgroundColor: Colors.primary,
+  tabLabelLayer: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tabAbsoluteLayer: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    left: 0,
+    right: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   tabText: {
     fontSize: Typography.size.bodySmall,

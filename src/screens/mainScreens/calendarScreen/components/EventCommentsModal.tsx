@@ -127,13 +127,14 @@ export const EventCommentsModal: React.FC<EventCommentsModalProps> = ({
   };
 
   const content = (
-    <KeyboardAvoidingView
-      style={[
-        styles.container,
-        { paddingTop: insets.top, paddingBottom: insets.bottom },
-      ]}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-    >
+    <View style={styles.container}>
+      <KeyboardAvoidingView
+        style={[
+          styles.container,
+          { paddingTop: insets.top, paddingBottom: insets.bottom },
+        ]}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      >
       <StatusBar barStyle="light-content" />
 
       {/* Header (CAL-07) */}
@@ -239,7 +240,8 @@ export const EventCommentsModal: React.FC<EventCommentsModalProps> = ({
           />
         </TouchableOpacity>
       </View>
-    </KeyboardAvoidingView>
+        </KeyboardAvoidingView>
+    </View>
   );
 
   if (asModal) {
@@ -285,7 +287,7 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: '#122440',
+    backgroundColor: 'transparent',
     borderWidth: 1,
     borderColor: '#1F3352',
     justifyContent: 'center',

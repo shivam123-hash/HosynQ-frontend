@@ -4,7 +4,9 @@ import {
   StyleSheet,
   StatusBar,
   BackHandler,
+  Modal,
 } from 'react-native';
+import ComingSoonScreen from '../ComingSoonScreen';
 import Colors from '../../../units/Colors';
 import BottomNavBar from '../homeScreen/components/BottomNavBar';
 import { NavigationTab, BriefTimeframe } from '../homeScreen/types';
@@ -531,25 +533,20 @@ const MainTabScreen: React.FC<MainTabScreenProps> = ({
         onDeny={handleDenyConsent}
       />
 
-      {/* Ask HosynQ AI Assistant Flow (ADD-19 -> ADD-24) */}
-      <AskHosynQModal
+      {/* Ask HosynQ AI Assistant Flow (Coming Soon) */}
+      <Modal
         visible={askModalVisible}
-        onClose={() => setAskModalVisible(false)}
-        onConfirmAdded={(title: string) => {
-          showToast(`Added "${title}" to your family`);
-        }}
-        onCancelProposal={() => {
-          showToast('Cancelled. Nothing was changed.', 'cancelled');
-        }}
-        onMakeTask={() => {
-          setAskModalVisible(false);
-          setCreateTaskModalVisible(true);
-        }}
-        onMakeEvent={() => {
-          setAskModalVisible(false);
-          setCreateEventModalVisible(true);
-        }}
-      />
+        animationType="slide"
+        onRequestClose={() => setAskModalVisible(false)}
+      >
+        <ComingSoonScreen
+          title="Ask HosynQ"
+          featureName="Ask HosynQ"
+          description="Our AI family assistant for creating tasks, events, and reminders from natural language is coming soon."
+          icon="zap"
+          onBack={() => setAskModalVisible(false)}
+        />
+      </Modal>
 
       {/* Family Vault (ADD-13) */}
       <FamilyVaultModal

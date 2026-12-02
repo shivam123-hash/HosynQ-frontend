@@ -8,6 +8,7 @@ import SearchScreen from '../screens/mainScreens/searchScreen/SearchScreen';
 import NeedsAttentionScreen from '../screens/mainScreens/needsAttentionScreen/NeedsAttentionScreen';
 import { RemindersScreen } from '../screens/mainScreens/remindersScreen';
 import NotificationsScreen from '../screens/mainScreens/notificationsScreen/NotificationsScreen';
+import ComingSoonScreen from '../screens/mainScreens/ComingSoonScreen';
 import MainTabScreen from '../screens/mainScreens/mainTabScreen/MainTabScreen';
 import MembersScreen from '../screens/mainScreens/familyPulse/MembersScreen';
 import JoinRequestsScreen from '../screens/mainScreens/familyPulse/JoinRequestsScreen';
@@ -768,12 +769,12 @@ const RootNavigator: React.FC<RootNavigatorProps> = ({
       </Stack.Screen>
       <Stack.Screen name="Subscription">
         {(props) => (
-          <SubscriptionScreen
+          <ComingSoonScreen
+            title="Subscription"
+            featureName="HosynQ Premium"
+            description="Flexible family plans and subscription management are coming soon."
+            icon="award"
             onBack={() => props.navigation.goBack()}
-            onChangePlan={() => props.navigation.navigate('UpgradeDowngrade')}
-            onPaymentMethod={() => props.navigation.navigate('PlansTrial')}
-            onInvoicesHistory={() => props.navigation.navigate('InvoicesHistory')}
-            onCancelSubscription={() => props.navigation.navigate('CancelSubscription')}
           />
         )}
       </Stack.Screen>
@@ -1023,6 +1024,17 @@ const RootNavigator: React.FC<RootNavigatorProps> = ({
           <AboutUsScreen
             onBack={() => props.navigation.goBack()}
             onWriteToUs={() => props.navigation.navigate('ContactSupport')}
+          />
+        )}
+      </Stack.Screen>
+      <Stack.Screen name="ComingSoon">
+        {(props) => (
+          <ComingSoonScreen
+            title={props.route.params?.title}
+            featureName={props.route.params?.featureName}
+            description={props.route.params?.description}
+            icon={props.route.params?.icon}
+            onBack={() => props.navigation.goBack()}
           />
         )}
       </Stack.Screen>

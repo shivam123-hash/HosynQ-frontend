@@ -256,14 +256,14 @@ const CommentsModal: React.FC<CommentsModalProps> = ({
       onRequestClose={onClose}
       statusBarTranslucent={true}
     >
-      <KeyboardAvoidingView
-        style={[
-          styles.container,
-          { paddingTop: Math.max(insets.top, 16) },
-        ]}
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        keyboardVerticalOffset={Platform.OS === 'android' ? (StatusBar.currentHeight || 0) : 0}
-      >
+      <View style={styles.container}>
+        <KeyboardAvoidingView
+          style={[
+            styles.container,
+            { paddingTop: Math.max(insets.top, 16) },
+          ]}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        >
         <StatusBar barStyle="light-content" />
 
         {/* Header */}
@@ -420,7 +420,8 @@ const CommentsModal: React.FC<CommentsModalProps> = ({
             />
           </TouchableOpacity>
         </View>
-      </KeyboardAvoidingView>
+        </KeyboardAvoidingView>
+      </View>
     </Modal>
   );
 };

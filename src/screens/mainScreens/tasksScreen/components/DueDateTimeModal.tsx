@@ -1033,6 +1033,43 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.bold,
     color: Colors.primary,
   },
+  hourPill: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: '#16283E',
+    borderWidth: 1,
+    borderColor: '#1F3352',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  pillsRow: {
+    flexDirection: 'row',
+    gap: 6,
+  },
+  minutePeriodPill: {
+    flex: 1,
+    height: 34,
+    borderRadius: 8,
+    backgroundColor: '#16283E',
+    borderWidth: 1,
+    borderColor: '#1F3352',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  timePillActive: {
+    backgroundColor: Colors.primary,
+    borderColor: Colors.primary,
+  },
+  timePillText: {
+    fontSize: 13,
+    fontFamily: Fonts.semiBold,
+    color: '#CAD4DF',
+  },
+  timePillTextActive: {
+    color: Colors.white,
+    fontFamily: Fonts.bold,
+  },
   switchRow: {
     flexDirection: 'row',
     alignItems: 'center',
