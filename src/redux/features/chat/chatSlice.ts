@@ -149,7 +149,7 @@ export const fetchMoreChatMessages = createAsyncThunk<
 export const sendChatMessage = createAsyncThunk<
   { threadId: string; message: ApiChatMessage; clientId: string },
   { threadId: string; payload: SendChatMessagePayload },
-  { rejectValue: string }
+  { rejectValue: string; rejectedMeta: { offline: boolean } }
 >('chat/sendMessage', async ({ threadId, payload }, { rejectWithValue }) => {
   try {
     const res: any = await chatServices.sendMessage(threadId, payload);
@@ -157,7 +157,9 @@ export const sendChatMessage = createAsyncThunk<
     return { threadId, message, clientId: payload.clientId };
   } catch (err: any) {
     return rejectWithValue(
-      err?.response?.data?.message || err?.message || 'Failed to send message'
+      err?.response?.data?.message || err?.message || 'Failed to send message',
+      // No HTTP response at all → the phone is offline / server unreachable.
+      { offline: !err?.response }
     );
   }
 });
@@ -604,7 +606,27 @@ export const chatSlice = createSlice({
         }
       });
 
-    // 4. Send Message (REST confirmation)
+    // 4. Send Message: my bubble shows "sending", then the server copy or "Not sent".
+    builder.addCase(sendChatMessage.pending, (state, action) => {
+      const { threadId, payload } = action.meta.arg;
+      const msg = state.messagesByThread[threadId]?.find(
+        (m) => !!payload.clientId && m.clientId === payload.clientId
+      );
+      if (msg) {
+        msg.sendStatus = 'sending';
+        msg.sendFailedOffline = false;
+      }
+    });
+    builder.addCase(sendChatMessage.rejected, (state, action) => {
+      const { threadId, payload } = action.meta.arg;
+      const msg = state.messagesByThread[threadId]?.find(
+        (m) => !!payload.clientId && m.clientId === payload.clientId
+      );
+      if (msg) {
+        msg.sendStatus = 'failed';
+        msg.sendFailedOffline = Boolean(action.meta.offline);
+      }
+    });
     builder.addCase(sendChatMessage.fulfilled, (state, action) => {
       const { threadId, message, clientId } = action.payload;
       const list = state.messagesByThread[threadId];

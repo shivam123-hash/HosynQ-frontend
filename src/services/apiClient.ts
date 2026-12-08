@@ -41,23 +41,40 @@ apiClient.interceptors.request.use(
   (error) => Promise.reject(error)
 );
 
+// Logout calls must never trigger a refresh: a 401 there just means the session is already gone.
+const NO_REFRESH_ROUTES = [API_ROUTES.AUTH_LOGOUT, API_ROUTES.AUTH_LOGOUT_ALL];
+
+// The server rejected the refresh token itself (expired, revoked, reused), as opposed to a
+// network failure, where the user should stay signed in and simply retry later.
+const isRefreshRejected = (err: any): boolean => {
+  const status = err?.response?.status;
+  return status === 400 || status === 401 || status === 403;
+};
+
+const endSession = () => {
+  // Lazy require to avoid a circular import (sessionManager → authServices → apiClient)
+  const { handleSessionExpired } = require('./sessionManager');
+  handleSessionExpired();
+};
+
 // Response Interceptor: Handle 401 & Automatic Refresh
 apiClient.interceptors.response.use(
   (response) => response,
   async (error: AxiosError<any>) => {
     const originalRequest: any = error.config;
 
-    if (error.response?.status === 401 && !originalRequest._retry) {
-      // Prevent infinite loop if the 401 originated from the refresh endpoint itself
-      const isRefreshRequest = originalRequest?.url?.includes(
-        API_ROUTES.AUTH_REFRESH
-      );
-      if (isRefreshRequest) {
-        await tokenService.clearTokens();
-        const store = getStore();
-        if (store?.dispatch) {
-          const { logout } = require('../redux/features/mobileFlow/authSlice');
-          store.dispatch(logout());
+    if (
+      error.response?.status === 401 &&
+      originalRequest &&
+      !originalRequest._retry &&
+      !NO_REFRESH_ROUTES.includes(originalRequest.url)
+    ) {
+      const storedRefreshToken = await tokenService.getRefreshToken();
+      if (!storedRefreshToken) {
+        // Nothing to refresh with. End the session only if this device still believed it
+        // was signed in; otherwise it is already logged out and there is nothing to do.
+        if (await tokenService.getAccessToken()) {
+          endSession();
         }
         return Promise.reject(error);
       }
@@ -78,10 +95,7 @@ apiClient.interceptors.response.use(
       isRefreshing = true;
 
       try {
-        const refreshToken = await tokenService.getRefreshToken();
-        if (!refreshToken) {
-          throw new Error('No refresh token available');
-        }
+        const refreshToken = storedRefreshToken;
 
         // Call refresh endpoint with raw axios to bypass interceptors
         const activeBaseUrl = apiClient.defaults.baseURL || API_BASE_URL;
@@ -123,6 +137,10 @@ apiClient.interceptors.response.use(
             );
           }
 
+          // Keep the live chat socket on the new token (lazy require: chatSocket → chatServices → apiClient)
+          const { default: chatSocket } = require('./chatSocket');
+          chatSocket.updateToken(newAccessToken);
+
           processQueue(null, newAccessToken);
           isRefreshing = false;
           return apiClient(originalRequest);
@@ -132,13 +150,9 @@ apiClient.interceptors.response.use(
       } catch (refreshErr) {
         processQueue(refreshErr, null);
         isRefreshing = false;
-        await tokenService.clearTokens();
 
-        const store = getStore();
-        if (store?.dispatch) {
-          // Dynamic import to prevent circular dependency
-          const { logout } = require('../redux/features/mobileFlow/authSlice');
-          store.dispatch(logout());
+        if (isRefreshRejected(refreshErr)) {
+          endSession();
         }
 
         return Promise.reject(refreshErr);

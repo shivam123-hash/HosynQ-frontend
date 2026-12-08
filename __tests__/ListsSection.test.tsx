@@ -53,12 +53,11 @@ describe('Lists Section', () => {
     expect(texts).toContain('VACATION PLANNER');
     expect(texts).toContain('Jaipur · 13–16 Nov');
 
-    // List cards
+    // List cards (one per list in the TEST_LISTS fixture)
     expect(texts).toContain('Diwali shopping');
-    expect(texts).toContain('Weekly groceries');
-    expect(texts).toContain('Jaipur trip packing');
-    expect(texts).toContain('School supplies · Term 2');
-    expect(texts).toContain("Nani's birthday party");
+    expect(texts).toContain('Weekly essentials');
+    expect(texts).toContain('Goa trip - packing');
+    expect(texts).toContain('Aarav - school stationery');
   });
 
   it('renders dashed "Plan new trip" button below Vacation Planner and navigates through Trip plan steps', async () => {
@@ -158,9 +157,11 @@ describe('Lists Section', () => {
     expect(texts).toContain('Add an item');
 
     // Pending item checks
-    expect(texts).toContain('Diyas');
-    expect(texts).toContain('Kaju katli');
-    expect(texts).toContain('Rangoli colours');
+    expect(texts).toContain('Diyas (pack of 24)');
+    expect(texts).toContain('Kaju Katli (1 kg)');
+    expect(texts).toContain('Rangoli colors');
+    // Done items are hidden until "Show all" is tapped
+    expect(texts).not.toContain('Puja thali set');
 
     // Done items section (collapsed by default with "Show all")
     expect(
@@ -182,7 +183,8 @@ describe('Lists Section', () => {
 
     const updatedTextNodes = renderer.root.findAllByType(Text);
     const updatedTexts = updatedTextNodes.map((n) => n.props.children).flat();
-    expect(updatedTexts).toContain('Silver coin for Puja');
+    expect(updatedTexts).toContain('Puja thali set');
+    expect(updatedTexts).toContain('Incense sticks (agarbatti)');
     expect(updatedTexts).toContain('Hide');
   });
 

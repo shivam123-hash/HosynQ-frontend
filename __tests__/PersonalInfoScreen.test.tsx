@@ -3,6 +3,7 @@ import ReactTestRenderer from 'react-test-renderer';
 import { Provider } from 'react-redux';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { store } from '../src/redux';
+import lifeProfileServices from '../src/services/lifeProfileServices';
 import PersonalInfoScreen from '../src/screens/completeProfileScreens/innerScreens/PersonalInfoScreen';
 import {
   PersonalInfoHeader,
@@ -112,16 +113,39 @@ describe('PersonalInfoScreen & Components', () => {
     ).toBeTruthy();
   });
 
-  test('renders entire PersonalInfoScreen and verifies input screen transitions to details screen on save', () => {
+  test('renders entire PersonalInfoScreen and verifies input screen transitions to details screen on save', async () => {
     const onSave = jest.fn();
     const onBack = jest.fn();
+
+    // Save now validates the form (email + birth date required, office location
+    // required for Office/Hybrid work) and PATCHes the life profile before it
+    // switches to the details view, so stub the network layer and seed valid data.
+    const updateSpy = jest
+      .spyOn(lifeProfileServices, 'updateLifeProfile')
+      .mockResolvedValue({} as any);
+    const fetchFullSpy = jest
+      .spyOn(lifeProfileServices, 'getFullProfile')
+      .mockResolvedValue({} as any);
 
     let renderer: ReactTestRenderer.ReactTestRenderer;
     ReactTestRenderer.act(() => {
       renderer = ReactTestRenderer.create(
         <SafeAreaProvider initialMetrics={safeAreaMetrics}>
           <Provider store={store}>
-            <PersonalInfoScreen onSave={onSave} onBack={onBack} />
+            <PersonalInfoScreen
+              memberId="member-priya"
+              initialData={{
+                fullName: 'Priya Sharma',
+                email: 'priya.sharma@example.com',
+                birthDate: '8 Aug 1988',
+                status: 'Working',
+                companyName: 'Kaveri Design Studio',
+                designation: 'Interior designer',
+                officeLocation: 'Udyog Vihar Phase 4, Gurugram',
+              }}
+              onSave={onSave}
+              onBack={onBack}
+            />
           </Provider>
         </SafeAreaProvider>,
       );
@@ -136,9 +160,11 @@ describe('PersonalInfoScreen & Components', () => {
 
     // Find the Save button on Input screen and press it
     const saveButton = root.findByProps({ title: 'Save' });
-    ReactTestRenderer.act(() => {
+    await ReactTestRenderer.act(async () => {
       saveButton.props.onPress();
     });
+
+    expect(updateSpy).toHaveBeenCalledWith('member-priya', expect.any(Object));
 
     // Step 2: Now details screen (Image 2) is shown with saved details
     expect(root.findByProps({ children: 'EDUCATION / CAREER' })).toBeTruthy();
@@ -148,5 +174,8 @@ describe('PersonalInfoScreen & Components', () => {
         children: 'Interior designer · Kaveri Design Studio',
       }),
     ).toBeTruthy();
+
+    updateSpy.mockRestore();
+    fetchFullSpy.mockRestore();
   });
 });

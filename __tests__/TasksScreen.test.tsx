@@ -84,7 +84,7 @@ describe('TasksScreen', () => {
     // Category accordions & Tasks
     expect(texts).toContain('Household');
     expect(texts).toContain('Buy Diwali sweets and diyas');
-    expect(texts).toContain('Get kitchen tap fixed');
+    expect(texts).toContain('Clean the guest bedroom');
   });
 
   it('renders completed tasks tab correctly', async () => {
@@ -96,8 +96,9 @@ describe('TasksScreen', () => {
     const textNodes = renderer.root.findAllByType(Text);
     const texts = textNodes.map((n) => n.props.children).flat();
 
-    expect(texts).toContain('12 done this week. Anaya finished the most.');
-    expect(texts).toContain('Submit science project');
+    // Summary line is now a plain completed count (TEST_TASKS has 3 completed)
+    expect(texts).toContain('3 tasks completed');
+    expect(texts).toContain('Order groceries on Blinkit');
     expect(texts).toContain('Reopen');
   });
 
@@ -117,7 +118,13 @@ describe('TasksScreen', () => {
   });
 
   it('renders TaskDetailModal correctly matching design for task without comments (repeat badge, comments 0, and write comment pill)', async () => {
-    const task = TEST_TASKS.find((t) => t.id === 'tsk-1')!; // Buy Diwali sweets and diyas
+    // The fixture's tsk-1 now carries comments and no creator, so strip comments
+    // and set createdBy to exercise the "no comments" + "Created by" UI.
+    const task = {
+      ...TEST_TASKS.find((t) => t.id === 'tsk-1')!, // Buy Diwali sweets and diyas
+      comments: [],
+      createdBy: 'Dadi',
+    };
     const renderer = await renderWithProvider(
       <TaskDetailModal
         visible={true}
@@ -145,11 +152,16 @@ describe('TasksScreen', () => {
     // Should have Mark as done and Reassign buttons
     expect(texts).toContain('Mark as done');
     expect(texts).toContain('Reassign');
-    expect(texts).toContain('Created by Dadi on 27 Oct');
+    expect(texts).toContain('Created by Dadi');
   });
 
   it('renders TaskDetailModal correctly for task with comments and repeating interval', async () => {
-    const task = TEST_TASKS.find((t) => t.id === 'tsk-4')!; // Pay electricity bill
+    // The fixture's comments (Rohan + You, about the electricity bill) now live
+    // on tsk-1, so attach them to the repeating tsk-4 for this check.
+    const task = {
+      ...TEST_TASKS.find((t) => t.id === 'tsk-4')!, // Pay electricity bill
+      comments: TEST_TASKS.find((t) => t.id === 'tsk-1')!.comments,
+    };
     const renderer = await renderWithProvider(
       <TaskDetailModal
         visible={true}
@@ -532,9 +544,13 @@ describe('TasksScreen', () => {
     const textNodes = renderer.root.findAllByType(Text);
     const texts = textNodes.map((n) => n.props.children).flat();
 
-    // Filter tabs are preserved
-    expect(texts).toContain('Pending 0');
-    expect(texts).toContain('Completed 0');
+    // Filter tabs are preserved (label and count badge render as separate Text nodes)
+    const { TouchableOpacity } = require('react-native');
+    const tabLabels = renderer.root
+      .findAllByType(TouchableOpacity)
+      .map((t: any) => t.props.accessibilityLabel);
+    expect(tabLabels).toContain('Pending tasks 0');
+    expect(tabLabels).toContain('Completed tasks 0');
     expect(texts).toContain('Everyone');
 
     // Dedicated completed empty message
@@ -632,7 +648,9 @@ describe('TasksScreen', () => {
     expect(getCommentsSpy).toHaveBeenCalledWith('0045a34e-89ee-4d95-ba3c-eb125e63bf11', undefined, 50);
     const textNodes = renderer.root.findAllByType(Text);
     const texts = textNodes.map((n: any) => n.props.children).flat();
-    expect(texts).toContain('Comments · 3');
+    // Header is now "Comments" with a separate count badge
+    expect(texts).toContain('Comments');
+    expect(texts).toContain(3);
     expect(texts).toContain('Comment 1');
     expect(texts).toContain('Comment 2');
     expect(texts).toContain('Comment 3');
@@ -751,7 +769,14 @@ describe('TasksScreen', () => {
     expect(updatedTexts).toContain('7:30 PM');
 
     // Tap Done and verify onSave received the chosen time and current date
-    const doneBtn = renderer.root.findByProps({ accessibilityLabel: 'Done' });
+    // Done is now the shared CommonBtn (no accessibilityLabel); find it by its text
+    const { TouchableOpacity } = require('react-native');
+    const doneBtn = renderer.root
+      .findAllByType(TouchableOpacity)
+      .find((t: any) =>
+        t.findAllByType(Text).some((txt: any) => txt.props.children === 'Done')
+      );
+    expect(doneBtn).toBeTruthy();
     await ReactTestRenderer.act(async () => {
       doneBtn.props.onPress();
     });
@@ -858,7 +883,8 @@ describe('TasksScreen', () => {
       expect(texts).toContain('Remind Rupesh Sharma');
       expect(texts).toContain('Change due date');
 
-      // Tapping "Change due date" opens DueDateTimeModal
+      // Task details are view-only (4e0384d): "Change due date" now opens the
+      // edit task sheet (CreateTaskModal with taskToEdit) instead of DueDateTimeModal
       const changeDueBtn = renderer.root.findByProps({
         accessibilityLabel: 'Change due date',
       });
@@ -866,8 +892,11 @@ describe('TasksScreen', () => {
         changeDueBtn.props.onPress();
       });
 
+      const editModal = renderer.root.findByType(CreateTaskModal);
+      expect(editModal.props.visible).toBe(true);
+      expect(editModal.props.taskToEdit?.id).toBe('tsk-overdue-1');
       const updatedTexts = renderer.root.findAllByType(Text).map((n: any) => n.props.children).flat();
-      expect(updatedTexts).toContain('When is it due?');
+      expect(updatedTexts).toContain('Edit task');
     });
 
     it('implements getReminderState (GET) and remindTask (POST) APIs with active Remind button', async () => {

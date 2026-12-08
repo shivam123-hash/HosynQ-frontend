@@ -223,12 +223,6 @@ export const getProfile = createAsyncThunk<any, void, { rejectValue: string }>(
   }
 );
 
-export const logout = createAsyncThunk('auth/logout', async () => {
-  await authServices.logout();
-  await clearUserData();
-  return null;
-});
-
 export const startAccountDeletion = createAsyncThunk<
   StartAccountDeletionResponse,
   AccountDeletionMethod,
@@ -395,19 +389,6 @@ const authSlice = createSlice({
         state.profileLoading = false;
         state.profileError = action.payload || 'Failed to fetch profile';
       });
-
-    builder.addCase(logout.fulfilled, (state) => {
-      state.isLoggedIn = false;
-      state.user = null;
-      state.accessToken = null;
-      state.refreshToken = null;
-      state.verificationId = null;
-      state.activePhoneNumber = null;
-      state.devPlaintextOtp = null;
-      state.deletionChallenge = null;
-      state.deletionError = null;
-      state.error = null;
-    });
 
     builder
       .addCase(startAccountDeletion.pending, (state) => {

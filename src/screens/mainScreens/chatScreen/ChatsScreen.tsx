@@ -14,6 +14,7 @@ import Feather from '@react-native-vector-icons/feather';
 import Colors from '../../../units/Colors';
 import AppTopBar from '../../../components/AppTopBar';
 import CircleThreeDotsLoader from '../../../components/CircleThreeDotsLoader';
+import FadeInView, { useEntranceAfterLoading } from '../../../components/FadeInView';
 import { useAppDispatch, useAppSelector } from '../../../redux';
 import {
   fetchChatThreads,
@@ -303,6 +304,10 @@ export const ChatsScreen: React.FC<ChatsScreenProps> = ({
     return firstJu?.partner?.fullName || 'your partner';
   }, [chatState.threads.justUs]);
 
+  // When the loader gives way to the threads, they fade in one after another.
+  const showThreadsLoader = chatState.threadsLoading && filteredThreads.length === 0;
+  const animateThreadsEntrance = useEntranceAfterLoading(showThreadsLoader);
+
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
       {/* Top Bar */}
@@ -359,7 +364,7 @@ export const ChatsScreen: React.FC<ChatsScreenProps> = ({
 
         {/* Chat Threads Card Container */}
         <View style={styles.threadsCard}>
-          {chatState.threadsLoading && filteredThreads.length === 0 ? (
+          {showThreadsLoader ? (
             <View style={styles.loadingBox}>
               <CircleThreeDotsLoader size={26} dotSize={5} color={Colors.primary} />
             </View>
@@ -367,7 +372,11 @@ export const ChatsScreen: React.FC<ChatsScreenProps> = ({
             filteredThreads.map((thread, index) => {
               const isJustUs = thread.kind === 'JUST_US' || thread.id === 'just_us';
               return (
-                <View key={thread.id}>
+                <FadeInView
+                  key={thread.id}
+                  index={index}
+                  enabled={animateThreadsEntrance}
+                >
                   {index > 0 && <View style={styles.divider} />}
                   <TouchableOpacity
                     style={styles.threadItem}
@@ -425,7 +434,7 @@ export const ChatsScreen: React.FC<ChatsScreenProps> = ({
                       )}
                     </View>
                   </TouchableOpacity>
-                </View>
+                </FadeInView>
               );
             })
           )}

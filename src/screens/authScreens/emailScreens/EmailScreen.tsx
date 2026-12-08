@@ -6,6 +6,7 @@ import {
   StyleSheet,
   TouchableOpacity,
   StatusBar,
+  Platform,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Feather from '@react-native-vector-icons/feather';
@@ -23,6 +24,7 @@ import {
 } from '../../../redux/features/emailFlow/authSlice';
 import { getDeviceInfo } from '../../../units/DeviceInfo';
 import type { AuthNavigationProp } from '../../../navigation/types';
+import { Fonts } from '../../../units';
 
 interface EmailScreenProps {
   onBack?: () => void;
@@ -43,7 +45,7 @@ const EmailScreen: React.FC<EmailScreenProps> = ({
   const navigation = useNavigation<AuthNavigationProp<'Email'>>();
   const dispatch = useAppDispatch();
   const { loading: reduxLoading, error: reduxError } = useAppSelector(
-    (state) => state.emailAuth
+    state => state.emailAuth,
   );
 
   const [email, setEmail] = useState('');
@@ -121,7 +123,12 @@ const EmailScreen: React.FC<EmailScreenProps> = ({
   };
 
   return (
-    <View style={[styles.container, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
+    <View
+      style={[
+        styles.container,
+        { paddingTop: insets.top, paddingBottom: insets.bottom },
+      ]}
+    >
       <StatusBar barStyle="light-content" />
 
       {/* Top Header with Orange Round Back Button */}
@@ -131,7 +138,7 @@ const EmailScreen: React.FC<EmailScreenProps> = ({
           activeOpacity={0.7}
           style={styles.backButton}
         >
-          <Feather name="chevron-left" size={24} color="#FFFFFF" />
+          <Feather name="chevron-left" size={24} color={Colors.white} />
         </TouchableOpacity>
       </View>
 
@@ -144,16 +151,15 @@ const EmailScreen: React.FC<EmailScreenProps> = ({
             resizeMode="contain"
           />
         </View>
+        <View style={styles.textSection}>
+          <Text style={styles.title}>Continue with email</Text>
+          <Text style={styles.subtitle}>
+            We'll email you a sign-in link. No password needed.
+          </Text>
+        </View>
 
         {/* Content Section: Heading, Input & Action Button */}
         <View style={styles.contentSection}>
-          <View style={styles.textSection}>
-            <Text style={styles.title}>Continue with email</Text>
-            <Text style={styles.subtitle}>
-              We'll email you a sign-in link. No password needed.
-            </Text>
-          </View>
-
           {/* Email Input */}
           <CommonInput
             value={email}
@@ -164,8 +170,10 @@ const EmailScreen: React.FC<EmailScreenProps> = ({
             autoCorrect={false}
             activeBackgroundColor={Colors.cardBackground}
             inactiveBackgroundColor="transparent"
-            activeBorderColor={errorMessage ? '#E03137' : Colors.inputActiveBorder}
-            inactiveBorderColor={errorMessage ? '#E03137' : Colors.border}
+            activeBorderColor={
+              errorMessage ? Colors.authError : Colors.inputActiveBorder
+            }
+            inactiveBorderColor={errorMessage ? Colors.authError : Colors.border}
             textColor={Colors.text}
             placeholderTextColor={Colors.textSecondary}
             containerStyle={styles.inputWrapperCustom}
@@ -175,7 +183,12 @@ const EmailScreen: React.FC<EmailScreenProps> = ({
           {/* Error Message if any */}
           {errorMessage ? (
             <View style={styles.errorRow}>
-              <Feather name="alert-circle" size={16} color="#E03137" style={styles.errorIcon} />
+              <Feather
+                name="alert-circle"
+                size={16}
+                color={Colors.authError}
+                style={styles.errorIcon}
+              />
               <Text style={styles.errorText}>{errorMessage}</Text>
             </View>
           ) : null}
@@ -186,8 +199,8 @@ const EmailScreen: React.FC<EmailScreenProps> = ({
             onPress={handleSendLink}
             loading={loading}
             disabled={isButtonDisabled}
-            backgroundColor={!isButtonDisabled ? Colors.primary : '#4D3622'}
-            textColor={!isButtonDisabled ? '#FFFFFF' : '#8A7665'}
+            backgroundColor={!isButtonDisabled ? Colors.primary : Colors.authButtonDisabledBg}
+            textColor={!isButtonDisabled ? Colors.white : Colors.authButtonDisabledText}
             height={56}
             borderRadius={28}
             marginTop={errorMessage ? 14 : 20}
@@ -226,11 +239,7 @@ const styles = StyleSheet.create({
   },
   illustrationWrapper: {
     width: '100%',
-    height: 260,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginTop: 10,
-    // marginBottom: 20,
+    height: 240,
   },
   illustration: {
     width: '100%',
@@ -244,14 +253,15 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   title: {
-    fontSize: RFValue(21),
-    fontFamily: 'Roboto-Bold',
+    fontSize: Platform.OS === 'ios' ? RFValue(20) : RFValue(18),
+    fontFamily: Fonts.bold,
     color: Colors.text,
     textAlign: 'center',
     marginBottom: 8,
   },
   subtitle: {
-    fontSize: RFValue(13),
+    fontSize: Platform.OS === 'ios' ? RFValue(12) : RFValue(11),
+    fontFamily: Fonts.light,
     color: Colors.textSecondary,
     textAlign: 'center',
     lineHeight: RFValue(18),
@@ -276,7 +286,7 @@ const styles = StyleSheet.create({
   },
   errorText: {
     fontSize: RFValue(12),
-    color: '#E03137',
+    color: Colors.authError,
     flex: 1,
   },
 });

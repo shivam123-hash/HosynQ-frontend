@@ -102,94 +102,9 @@ const ListsOverviewSection: React.FC<ListsOverviewSectionProps> = ({
     ? 'Tap to view past trips or plan a new one'
     : 'Tap Plan new trip below to start planning';
 
-  // Empty State matching LST-02
-  if (lists.length === 0) {
-    return (
-      <View style={styles.emptyContainer}>
-        {/* Concentric Circles Icon */}
-        <View style={styles.concentricOuter}>
-          <View style={styles.concentricMiddle}>
-            <View style={styles.concentricInner}>
-              <Feather name="list" size={32} color={Colors.primary} />
-            </View>
-          </View>
-        </View>
-
-        <Text style={styles.emptyTitle}>No lists yet</Text>
-        <Text style={styles.emptySubtitle}>
-          Make a shared list for groceries, packing, school or a party. Everyone
-          sees what’s left in real time.
-        </Text>
-
-        {/* Suggestion Filter Pills */}
-        <View style={styles.suggestionPillsRow}>
-          <TouchableOpacity
-            style={styles.suggestionPill}
-            onPress={() => onCreateNewList('grocery')}
-            activeOpacity={0.7}
-          >
-            <View style={[styles.dot, styles.dotOrange]} />
-            <Text style={styles.suggestionText}>Grocery</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={styles.suggestionPill}
-            onPress={() => onCreateNewList('packing')}
-            activeOpacity={0.7}
-          >
-            <View style={[styles.dot, styles.dotTeal]} />
-            <Text style={styles.suggestionText}>Packing</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={styles.suggestionPill}
-            onPress={() => onCreateNewList('school')}
-            activeOpacity={0.7}
-          >
-            <View style={[styles.dot, styles.dotBlue]} />
-            <Text style={styles.suggestionText}>School</Text>
-          </TouchableOpacity>
-        </View>
-
-        <View style={styles.suggestionPillsRow}>
-          <TouchableOpacity
-            style={styles.suggestionPill}
-            onPress={() => onCreateNewList('party')}
-            activeOpacity={0.7}
-          >
-            <View style={[styles.dot, styles.dotPurple]} />
-            <Text style={styles.suggestionText}>Party</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={styles.suggestionPill}
-            onPress={() => onCreateNewList('custom')}
-            activeOpacity={0.7}
-          >
-            <View style={[styles.dot, styles.dotGreen]} />
-            <Text style={styles.suggestionText}>Custom</Text>
-          </TouchableOpacity>
-        </View>
-
-        {/* Create List Button */}
-        <CommonBtn
-          title="Create a list"
-          onPress={() => onCreateNewList()}
-          backgroundColor={Colors.primary}
-          height={52}
-          borderRadius={26}
-          marginTop={28}
-          fontSize={16}
-          leftComponent={
-            <Feather name="plus" size={20} color={Colors.white} style={styles.btnPlus} />
-          }
-        />
-      </View>
-    );
-  }
-
-  return (
-    <View style={styles.container}>
+  // Vacation Planner banner + "Plan new trip": shown with or without lists.
+  const vacationPlanner = (
+    <>
       {/* Featured Banner Card: Vacation Planner (LST-01) */}
       <TouchableOpacity
         style={styles.vacationBanner}
@@ -236,6 +151,101 @@ const ListsOverviewSection: React.FC<ListsOverviewSectionProps> = ({
         </View>
         <Text style={styles.planNewTripText}>Plan new trip</Text>
       </TouchableOpacity>
+    </>
+  );
+
+  // Empty State matching LST-02 (trips are planned from the banner above it)
+  if (lists.length === 0) {
+    return (
+      <View style={styles.container}>
+        {vacationPlanner}
+        <View style={[styles.emptyContainer, styles.emptyContainerBelowTrips]}>
+          {/* Concentric Circles Icon */}
+          <View style={styles.concentricOuter}>
+            <View style={styles.concentricMiddle}>
+              <View style={styles.concentricInner}>
+                <Feather name="list" size={32} color={Colors.primary} />
+              </View>
+            </View>
+          </View>
+
+          <Text style={styles.emptyTitle}>No lists yet</Text>
+          <Text style={styles.emptySubtitle}>
+            Make a shared list for groceries, packing, school or a party. Everyone
+            sees what’s left in real time.
+          </Text>
+
+          {/* Suggestion Filter Pills */}
+          <View style={styles.suggestionPillsRow}>
+            <TouchableOpacity
+              style={styles.suggestionPill}
+              onPress={() => onCreateNewList('grocery')}
+              activeOpacity={0.7}
+            >
+              <View style={[styles.dot, styles.dotOrange]} />
+              <Text style={styles.suggestionText}>Grocery</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.suggestionPill}
+              onPress={() => onCreateNewList('packing')}
+              activeOpacity={0.7}
+            >
+              <View style={[styles.dot, styles.dotTeal]} />
+              <Text style={styles.suggestionText}>Packing</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.suggestionPill}
+              onPress={() => onCreateNewList('school')}
+              activeOpacity={0.7}
+            >
+              <View style={[styles.dot, styles.dotBlue]} />
+              <Text style={styles.suggestionText}>School</Text>
+            </TouchableOpacity>
+          </View>
+
+          <View style={styles.suggestionPillsRow}>
+            <TouchableOpacity
+              style={styles.suggestionPill}
+              onPress={() => onCreateNewList('party')}
+              activeOpacity={0.7}
+            >
+              <View style={[styles.dot, styles.dotPurple]} />
+              <Text style={styles.suggestionText}>Party</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.suggestionPill}
+              onPress={() => onCreateNewList('custom')}
+              activeOpacity={0.7}
+            >
+              <View style={[styles.dot, styles.dotGreen]} />
+              <Text style={styles.suggestionText}>Custom</Text>
+            </TouchableOpacity>
+          </View>
+
+          {/* Create List Button */}
+          <CommonBtn
+            title="Create a list"
+            onPress={() => onCreateNewList()}
+            backgroundColor={Colors.primary}
+            height={52}
+            borderRadius={26}
+            marginTop={28}
+            fontSize={16}
+            leftComponent={
+              <Feather name="plus" size={20} color={Colors.white} style={styles.btnPlus} />
+            }
+          />
+        </View>
+      </View>
+    );
+  }
+
+  return (
+    <View style={styles.container}>
+      {vacationPlanner}
 
       {/* 2-Column Grid of Lists (LST-01) */}
       <View style={styles.gridContainer}>
@@ -517,6 +527,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 24,
     paddingTop: 20,
     paddingBottom: 40,
+  },
+  // Inside `container` (20 px sides) under the trip banner: keep the 24 px total inset.
+  emptyContainerBelowTrips: {
+    paddingHorizontal: 4,
+    paddingTop: 12,
+    paddingBottom: 0,
   },
   concentricOuter: {
     width: 120,

@@ -1,4 +1,5 @@
 import React from 'react';
+import { Platform } from 'react-native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import type { RootStackParamList, AuthStackParamList } from './types';
 import AuthNavigator from './AuthNavigator';
@@ -11,6 +12,7 @@ import NotificationsScreen from '../screens/mainScreens/notificationsScreen/Noti
 import ComingSoonScreen from '../screens/mainScreens/ComingSoonScreen';
 import MainTabScreen from '../screens/mainScreens/mainTabScreen/MainTabScreen';
 import MembersScreen from '../screens/mainScreens/familyPulse/MembersScreen';
+import FamilyHubScreen from '../screens/mainScreens/familyPulse/FamilyHubScreen';
 import JoinRequestsScreen from '../screens/mainScreens/familyPulse/JoinRequestsScreen';
 import InviteAdultScreen from '../screens/mainScreens/familyPulse/InviteAdultScreen';
 import InvitationSentScreen from '../screens/mainScreens/familyPulse/InvitationSentScreen';
@@ -81,15 +83,9 @@ import {
 import {
   useAppDispatch,
   useAppSelector,
-  logout,
   clearDeletionState,
-  resetFamilyState,
-  resetLifeProfileState,
-  resetConsentsState,
-  resetDataRequestsState,
 } from '../redux';
-import { clearUserData } from '../units/AsyncStorageManager';
-import { clearCachedPushTokenState } from '../services/pushNotificationService';
+import { signOut, clearSessionLocally } from '../services/sessionManager';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
@@ -107,19 +103,15 @@ const RootNavigator: React.FC<RootNavigatorProps> = ({
   const dispatch = useAppDispatch();
   const authUser = useAppSelector((state) => state.auth?.user);
 
-  const performLocalSessionReset = async () => {
-    clearCachedPushTokenState();
-    await clearUserData();
-    dispatch(resetFamilyState());
-    dispatch(resetLifeProfileState());
-    dispatch(resetConsentsState());
-    dispatch(resetDataRequestsState());
-  };
+  // Account deletion already ended the session on the server; only local cleanup is needed.
+  const performLocalSessionReset = clearSessionLocally;
   return (
     <Stack.Navigator
       initialRouteName={initialRouteName}
       screenOptions={{
         headerShown: false,
+        // iOS: fade between screens for a smooth, flicker-free transition.
+        animation: Platform.OS === 'ios' ? 'fade' : 'default',
       }}
     >
       <Stack.Screen name="Auth">
@@ -245,6 +237,7 @@ const RootNavigator: React.FC<RootNavigatorProps> = ({
             isEmpty={props.route.params?.isEmpty}
             initialFilter={props.route.params?.initialFilter}
             onBack={() => props.navigation.goBack()}
+            onOpenPreferences={() => props.navigation.navigate('NotificationPreferences')}
             onItemPress={(item) => {
               if (item.category === 'tasks') {
                 props.navigation.navigate('Tasks');
@@ -291,11 +284,23 @@ const RootNavigator: React.FC<RootNavigatorProps> = ({
           />
         )}
       </Stack.Screen>
+      {/* Family Hub lives on the stack (not a native Modal) so Hub → Members →
+          child profile are plain pushes with no flicker. Slides up like before. */}
+      <Stack.Screen
+        name="FamilyHub"
+        component={FamilyHubScreen}
+        options={{ animation: 'slide_from_bottom' }}
+      />
       <Stack.Screen name="Members">
         {(props) => (
           <MembersScreen
             {...props}
-            onBack={() => props.navigation.navigate('Home')}
+            // Back returns to wherever Members was opened from (e.g. Family Hub).
+            onBack={() =>
+              props.navigation.canGoBack()
+                ? props.navigation.goBack()
+                : props.navigation.navigate('Home')
+            }
           />
         )}
       </Stack.Screen>
@@ -697,6 +702,7 @@ const RootNavigator: React.FC<RootNavigatorProps> = ({
         {(props) => (
           <NotificationPreferencesScreen
             onBack={() => props.navigation.goBack()}
+            onOpenPrivacyConsent={() => props.navigation.navigate('PrivacyConsent')}
           />
         )}
       </Stack.Screen>
@@ -919,19 +925,7 @@ const RootNavigator: React.FC<RootNavigatorProps> = ({
               dispatch(clearDeletionState());
               props.navigation.navigate('DeleteAccount');
             }}
-            onLogout={async () => {
-              try {
-                await dispatch(logout());
-              } catch (err) {
-                console.log('[Account Logout] Error:', err);
-              } finally {
-                await performLocalSessionReset();
-                props.navigation.reset({
-                  index: 0,
-                  routes: [{ name: 'Auth', params: { screen: 'Onboarding' } }],
-                });
-              }
-            }}
+            onLogout={(options) => signOut(options)}
           />
         )}
       </Stack.Screen>

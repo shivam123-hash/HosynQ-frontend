@@ -72,6 +72,8 @@ export interface FamilyMemberOption {
   avatarBg: string;
   avatarColor: string;
   taskCount?: number;
+  /** A child member (shown as "Child" when reassigning). */
+  isChild?: boolean;
 }
 
 export type ListType = 'grocery' | 'packing' | 'school' | 'party' | 'custom';

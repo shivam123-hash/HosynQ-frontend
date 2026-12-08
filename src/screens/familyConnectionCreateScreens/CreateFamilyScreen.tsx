@@ -23,6 +23,7 @@ import {
 } from '../../redux/features/family/familySlice';
 import { mapFamilyTypeToBackend } from '../../services/familyServices';
 import { FamilyHeader } from './components';
+import { Fonts } from '../../units';
 
 export interface FamilyMember {
   id: string;
@@ -67,29 +68,23 @@ const CreateFamilyScreen: React.FC<CreateFamilyScreenProps> = ({
 }) => {
   const insets = useSafeAreaInsets();
   const dispatch = useAppDispatch();
-  const familyState = useAppSelector((state) => state.family);
+  const familyState = useAppSelector(state => state.family);
   const { loading, error } = familyState;
 
   const [localError, setLocalError] = useState<string | null>(null);
 
-  const [familyName, setFamilyName] = useState(
-    initialData?.familyName || 'The Sharma Family'
-  );
-  const [familyType, setFamilyType] = useState(
-    initialData?.familyType || ''
-  );
+  const [familyName, setFamilyName] = useState(initialData?.familyName || '');
+  const [familyType, setFamilyType] = useState(initialData?.familyType || '');
   const [expectedMemberCount, setExpectedMemberCount] = useState<number>(
-    initialData?.expectedMemberCount || 5
+    initialData?.expectedMemberCount || 5,
   );
   const [expectedMemberInput, setExpectedMemberInput] = useState<string>(
-    String(initialData?.expectedMemberCount || 5)
+    String(initialData?.expectedMemberCount || 5),
   );
   const [isMemberInputFocused, setIsMemberInputFocused] = useState(false);
 
   const isCreateDisabled =
-    loading ||
-    familyName.trim().length < 2 ||
-    !familyType.trim();
+    loading || familyName.trim().length < 2 || !familyType.trim();
 
   const handleSubmit = async () => {
     const trimmedName = familyName.trim();
@@ -121,12 +116,11 @@ const CreateFamilyScreen: React.FC<CreateFamilyScreenProps> = ({
           name: trimmedName,
           familyType: backendFamilyType,
           expectedMemberCount: finalCount,
-        })
+        }),
       ).unwrap();
 
       const myMemberId =
-        (res as any)?.family?.myMemberId ||
-        (res as any)?.myMemberId;
+        (res as any)?.family?.myMemberId || (res as any)?.myMemberId;
 
       onCreateFamily?.({
         familyName: res.family?.name || trimmedName,
@@ -164,68 +158,62 @@ const CreateFamilyScreen: React.FC<CreateFamilyScreenProps> = ({
         extraHeight={20}
         autoScrollToEnd={false}
       >
-        <View>
-          {/* Title & Subtitle */}
-          <View style={styles.headingSection}>
-            <Text style={styles.title}>Create your family</Text>
-            <Text style={styles.subtitle}>
-              You can change these details later.
-            </Text>
-          </View>
+        <View style={styles.headingSection}>
+          <Text style={styles.title}>Create your family</Text>
+          <Text style={styles.subtitle}>
+            You can change these details later.
+          </Text>
+        </View>
+        <View style={styles.formSection}>
+          <CommonInput
+            label="Family name"
+            value={familyName}
+            onChangeText={text => {
+              setFamilyName(text);
+              if (localError || error) {
+                setLocalError(null);
+                dispatch(clearFamilyError());
+              }
+            }}
+            placeholder=""
+            containerStyle={styles.inputSpacing}
+          />
 
-          {/* Form Inputs */}
-          <View style={styles.formSection}>
-            {/* Family Name Input */}
-            <CommonInput
-              label="Family name"
-              value={familyName}
-              onChangeText={(text) => {
-                setFamilyName(text);
-                if (localError || error) {
-                  setLocalError(null);
-                  dispatch(clearFamilyError());
-                }
-              }}
-              placeholder="The Sharma Family"
-              containerStyle={styles.inputSpacing}
-              activeBorderColor={Colors.primary}
-            />
+          {/* Family Type Dropdown */}
+          <CommonDropdown
+            label="Family type"
+            value={familyType}
+            options={FAMILY_TYPE_OPTIONS}
+            onSelect={val => {
+              setFamilyType(val);
+              if (localError || error) {
+                setLocalError(null);
+                dispatch(clearFamilyError());
+              }
+            }}
+            placeholder="Select family type"
+            containerStyle={styles.inputSpacing}
+          />
 
-            {/* Family Type Dropdown */}
-            <CommonDropdown
-              label="Family type"
-              value={familyType}
-              options={FAMILY_TYPE_OPTIONS}
-              onSelect={(val) => {
-                setFamilyType(val);
-                if (localError || error) {
-                  setLocalError(null);
-                  dispatch(clearFamilyError());
-                }
-              }}
-              placeholder="Select family type"
-              containerStyle={styles.inputSpacing}
-            />
-
-            {/* Expected Member Count: 2-in-1 Input & Horizontal Scroll Presets */}
-            <View style={styles.inputSpacing}>
-              <Text style={styles.fieldLabel}>Expected member count</Text>
-              <View
-                style={[
-                  styles.memberCountInputContainer,
-                  isMemberInputFocused && styles.memberCountInputContainerFocused,
-                ]}
-              >
-                <Feather
-                  name="users"
-                  size={18}
-                  color="#8E9BAE"
-                  style={styles.usersIcon}
-                />
+          <View style={styles.inputSpacing}>
+            <View
+              style={[
+                styles.memberCountInputContainer,
+                isMemberInputFocused && styles.memberCountInputContainerFocused,
+              ]}
+            >
+              <Feather
+                name="users"
+                size={18}
+                color={Colors.textSubtle}
+                style={styles.usersIcon}
+              />
+              <View style={styles.memberCountField}>
+                <Text style={styles.fieldLabel}>Expected members</Text>
                 <TextInput
                   style={styles.memberCountTextInput}
                   value={expectedMemberInput}
-                  onChangeText={(val) => {
+                  onChangeText={val => {
                     const cleanVal = val.replace(/[^0-9]/g, '');
                     setExpectedMemberInput(cleanVal);
                     const parsed = parseInt(cleanVal, 10);
@@ -240,7 +228,10 @@ const CreateFamilyScreen: React.FC<CreateFamilyScreenProps> = ({
                   onFocus={() => setIsMemberInputFocused(true)}
                   onBlur={() => {
                     setIsMemberInputFocused(false);
-                    if (!expectedMemberInput || parseInt(expectedMemberInput, 10) < 1) {
+                    if (
+                      !expectedMemberInput ||
+                      parseInt(expectedMemberInput, 10) < 1
+                    ) {
                       setExpectedMemberInput('1');
                       setExpectedMemberCount(1);
                     }
@@ -249,81 +240,87 @@ const CreateFamilyScreen: React.FC<CreateFamilyScreenProps> = ({
                   placeholder="5"
                   placeholderTextColor={Colors.textSecondary}
                 />
-                <View style={styles.stepperContainer}>
-                  <TouchableOpacity
-                    activeOpacity={0.7}
-                    style={styles.stepperBtn}
-                    onPress={() => {
-                      const current = parseInt(expectedMemberInput, 10) || expectedMemberCount || 5;
-                      const next = Math.max(1, current - 1);
-                      setExpectedMemberCount(next);
-                      setExpectedMemberInput(String(next));
-                      if (localError || error) {
-                        setLocalError(null);
-                        dispatch(clearFamilyError());
-                      }
-                    }}
-                  >
-                    <Feather name="minus" size={16} color="#FFFFFF" />
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    activeOpacity={0.7}
-                    style={styles.stepperBtn}
-                    onPress={() => {
-                      const current = parseInt(expectedMemberInput, 10) || expectedMemberCount || 5;
-                      const next = current + 1;
-                      setExpectedMemberCount(next);
-                      setExpectedMemberInput(String(next));
-                      if (localError || error) {
-                        setLocalError(null);
-                        dispatch(clearFamilyError());
-                      }
-                    }}
-                  >
-                    <Feather name="plus" size={16} color="#FFFFFF" />
-                  </TouchableOpacity>
-                </View>
               </View>
+              <View style={styles.stepperContainer}>
+                <TouchableOpacity
+                  activeOpacity={0.7}
+                  style={styles.stepperBtn}
+                  onPress={() => {
+                    const current =
+                      parseInt(expectedMemberInput, 10) ||
+                      expectedMemberCount ||
+                      5;
+                    const next = Math.max(1, current - 1);
+                    setExpectedMemberCount(next);
+                    setExpectedMemberInput(String(next));
+                    if (localError || error) {
+                      setLocalError(null);
+                      dispatch(clearFamilyError());
+                    }
+                  }}
+                >
+                  <Feather name="minus" size={16} color={Colors.white} />
+                </TouchableOpacity>
+                <TouchableOpacity
+                  activeOpacity={0.7}
+                  style={styles.stepperBtn}
+                  onPress={() => {
+                    const current =
+                      parseInt(expectedMemberInput, 10) ||
+                      expectedMemberCount ||
+                      5;
+                    const next = current + 1;
+                    setExpectedMemberCount(next);
+                    setExpectedMemberInput(String(next));
+                    if (localError || error) {
+                      setLocalError(null);
+                      dispatch(clearFamilyError());
+                    }
+                  }}
+                >
+                  <Feather name="plus" size={16} color={Colors.white} />
+                </TouchableOpacity>
+              </View>
+            </View>
 
-              {/* Horizontal Scrollable Presets */}
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.numbersScrollContent}
-                style={styles.numbersScrollView}
-              >
-                {MEMBER_COUNT_PRESETS.map((num) => {
-                  const isSelected = expectedMemberCount === num;
-                  return (
-                    <TouchableOpacity
-                      key={num}
-                      activeOpacity={0.7}
-                      onPress={() => {
-                        setExpectedMemberCount(num);
-                        setExpectedMemberInput(String(num));
-                        if (localError || error) {
-                          setLocalError(null);
-                          dispatch(clearFamilyError());
-                        }
-                      }}
+            {/* Horizontal Scrollable Presets */}
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.numbersScrollContent}
+              style={styles.numbersScrollView}
+            >
+              {MEMBER_COUNT_PRESETS.map(num => {
+                const isSelected = expectedMemberCount === num;
+                return (
+                  <TouchableOpacity
+                    key={num}
+                    activeOpacity={0.7}
+                    onPress={() => {
+                      setExpectedMemberCount(num);
+                      setExpectedMemberInput(String(num));
+                      if (localError || error) {
+                        setLocalError(null);
+                        dispatch(clearFamilyError());
+                      }
+                    }}
+                    style={[
+                      styles.numberChip,
+                      isSelected && styles.numberChipSelected,
+                    ]}
+                  >
+                    <Text
                       style={[
-                        styles.numberChip,
-                        isSelected && styles.numberChipSelected,
+                        styles.numberChipText,
+                        isSelected && styles.numberChipTextSelected,
                       ]}
                     >
-                      <Text
-                        style={[
-                          styles.numberChipText,
-                          isSelected && styles.numberChipTextSelected,
-                        ]}
-                      >
-                        {num}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </ScrollView>
-            </View>
+                      {num}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
           </View>
         </View>
 
@@ -334,7 +331,7 @@ const CreateFamilyScreen: React.FC<CreateFamilyScreenProps> = ({
               <Feather
                 name="alert-circle"
                 size={14}
-                color="#EF4444"
+                color={Colors.danger}
                 style={styles.errorIcon}
               />
               <Text style={styles.errorText}>{localError || error}</Text>
@@ -347,7 +344,7 @@ const CreateFamilyScreen: React.FC<CreateFamilyScreenProps> = ({
             loading={loading}
             disabled={isCreateDisabled}
             backgroundColor={Colors.primary}
-            textColor="#FFFFFF"
+            textColor={Colors.white}
             height={56}
             borderRadius={28}
             fontSize={RFValue(15)}
@@ -377,54 +374,57 @@ const styles = StyleSheet.create({
   },
   headingSection: {
     alignItems: 'center',
-    marginBottom: 24,
   },
   title: {
     fontSize: RFValue(22),
-    fontFamily: 'Roboto-Bold',
-    color: '#FFFFFF',
+    fontFamily: Fonts.bold,
+    color: Colors.white,
     textAlign: 'center',
   },
   subtitle: {
     fontSize: RFValue(13.5),
+    fontFamily: Fonts.light,
     color: Colors.textSecondary,
     textAlign: 'center',
     marginTop: 8,
   },
-  formSection: {
-    marginBottom: 8,
-  },
+  formSection: {},
   inputSpacing: {
     marginBottom: 16,
   },
   fieldLabel: {
-    color: '#FFFFFF',
-    fontSize: RFValue(13),
-    fontFamily: 'Roboto-SemiBold',
-    marginBottom: 8,
+    color: Colors.authTextSlateSoft,
+    fontSize: RFValue(10.5),
+    fontFamily: Fonts.regular,
+    marginBottom: 2,
   },
   memberCountInputContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    height: 52,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    backgroundColor: 'rgba(255, 255, 255, 0.04)',
-    paddingHorizontal: 16,
+    height: 58,
+    borderRadius: 29,
+    borderWidth: 1.5,
+    borderColor: Colors.inputActiveBorder,
+    backgroundColor: Colors.inputFilledBg,
+    paddingLeft: 22,
+    paddingRight: 12,
   },
   memberCountInputContainerFocused: {
     borderColor: Colors.primary,
   },
   usersIcon: {
-    marginRight: 10,
+    marginRight: 12,
+  },
+  memberCountField: {
+    flex: 1,
+    justifyContent: 'center',
   },
   memberCountTextInput: {
-    flex: 1,
-    color: '#FFFFFF',
+    color: Colors.white,
     fontSize: RFValue(14.5),
-    fontFamily: 'Roboto-SemiBold',
+    fontFamily: Fonts.semiBold,
     paddingVertical: 0,
+    paddingHorizontal: 0,
   },
   stepperContainer: {
     flexDirection: 'row',
@@ -432,10 +432,10 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   stepperBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 8,
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: Colors.whiteAlpha08,
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -451,9 +451,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 7,
     borderRadius: 18,
-    backgroundColor: 'rgba(255, 255, 255, 0.05)',
+    backgroundColor: Colors.whiteAlpha05,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.1)',
+    borderColor: Colors.whiteAlpha10,
   },
   numberChipSelected: {
     backgroundColor: Colors.primary,
@@ -462,11 +462,11 @@ const styles = StyleSheet.create({
   numberChipText: {
     color: Colors.textSecondary,
     fontSize: RFValue(13),
-    fontFamily: 'Roboto-SemiBold',
+    fontFamily: Fonts.semiBold,
   },
   numberChipTextSelected: {
-    color: '#FFFFFF',
-    fontFamily: 'Roboto-Bold',
+    color: Colors.white,
+    fontFamily: Fonts.bold,
   },
   bottomSection: {
     marginTop: 32,
@@ -482,9 +482,9 @@ const styles = StyleSheet.create({
     marginRight: 6,
   },
   errorText: {
-    color: '#EF4444',
+    color: Colors.danger,
     fontSize: RFValue(12),
-    fontFamily: 'Roboto-Medium',
+    fontFamily: Fonts.medium,
     textAlign: 'center',
   },
 });

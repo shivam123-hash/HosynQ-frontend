@@ -80,12 +80,30 @@ describe('Family Hub and Pulse Screens (FAM-01, PUL-01 through PUL-13)', () => {
     const onOpenVault = jest.fn();
     const onOpenPulse = jest.fn();
 
+    // The hub now shows FamilyHubSkeleton while getMyFamilyThunk is in flight
+    // and no family is known yet, so supply the family up-front via the
+    // `initialFamily` prop (the same shape GET /family/my-family returns).
+    const initialFamily = {
+      name: 'The Sharma Family',
+      familyCode: 'HSQ-4821',
+      myRole: 'FAMILY_OWNER',
+      memberCount: 5,
+      members: [
+        { memberId: 'm1', fullName: 'Priya Sharma', role: 'FAMILY_OWNER', isYou: true, hasAccount: true },
+        { memberId: 'm2', fullName: 'Rohan Sharma', role: 'FAMILY_ADMIN', hasAccount: true },
+        { memberId: 'm3', fullName: 'Anaya Sharma', role: 'DEPENDENT_CHILD_PROFILE' },
+        { memberId: 'm4', fullName: 'Aarav Sharma', role: 'DEPENDENT_CHILD_PROFILE' },
+        { memberId: 'm5', fullName: 'Dadi', role: 'FAMILY_MEMBER', hasAccount: true },
+      ],
+    };
+
     const renderer = await renderWithProvider(
       <FamilyHubModal
         visible={true}
         onClose={onClose}
         onOpenVault={onOpenVault}
         onOpenPulse={onOpenPulse}
+        initialFamily={initialFamily}
       />
     );
 

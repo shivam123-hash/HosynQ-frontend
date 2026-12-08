@@ -20,6 +20,7 @@ export const TEST_FAMILY_MEMBERS: FamilyMemberOption[] = [
   {
     id: 'priya',
     name: 'Priya',
+    isYou: true,
     initial: 'P',
     avatarBg: Colors.avatarBrown,
     avatarColor: Colors.primary,
@@ -35,6 +36,7 @@ export const TEST_FAMILY_MEMBERS: FamilyMemberOption[] = [
   },
   {
     id: 'anaya',
+    isChild: true,
     name: 'Anaya',
     initial: 'A',
     avatarBg: '#5C2149',
@@ -43,6 +45,7 @@ export const TEST_FAMILY_MEMBERS: FamilyMemberOption[] = [
   },
   {
     id: 'aarav',
+    isChild: true,
     name: 'Aarav',
     initial: 'Aa',
     avatarBg: '#5C5221',

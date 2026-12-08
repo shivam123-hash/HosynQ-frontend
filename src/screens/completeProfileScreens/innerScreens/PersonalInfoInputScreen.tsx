@@ -18,6 +18,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Feather from '@react-native-vector-icons/feather';
 import { RFValue } from 'react-native-responsive-fontsize';
 import Colors from '../../../units/Colors';
+import { Fonts } from '../../../units';
 import CommonBtn from '../../../components/CommonBtn';
 import {
   AppDateTimePicker,
@@ -30,6 +31,16 @@ import {
   PersonalInfoInputFormData,
   DEFAULT_PERSONAL_INPUT_DATA,
 } from './personalInfoUtils';
+import {
+  ValidationErrors,
+  getAgeInYears,
+  getMaxBirthDateForAge,
+  hasErrors,
+  sanitizePhoneInput,
+  validateEmail,
+  validateMinAge,
+  validatePhone,
+} from '../../../utils/validation';
 
 export type { PersonalInfoInputFormData };
 export { DEFAULT_PERSONAL_INPUT_DATA };
@@ -116,6 +127,12 @@ const DAYS_OF_WEEK = [
 
 const HYBRID_OFFICE_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
 
+const MIN_AGE = 18;
+
+type ValidatedField = 'email' | 'birthDate' | 'workPhone' | 'businessPhone';
+// Top-to-bottom order on screen, used to scroll to the first invalid field
+const VALIDATED_FIELDS: ValidatedField[] = ['email', 'birthDate', 'workPhone', 'businessPhone'];
+
 const PersonalInfoInputScreen: React.FC<PersonalInfoInputScreenProps> = ({
   initialData,
   userName = 'Priya',
@@ -164,6 +181,12 @@ const PersonalInfoInputScreen: React.FC<PersonalInfoInputScreenProps> = ({
   const [keyboardHeight, setKeyboardHeight] = useState(0);
   const scrollViewRef = useRef<any>(null);
 
+  const [errors, setErrors] = useState<ValidationErrors<ValidatedField>>({});
+  const fieldPositions = useRef<Partial<Record<ValidatedField, number>>>({});
+  const trackFieldPosition = (field: ValidatedField) => (e: any) => {
+    fieldPositions.current[field] = e.nativeEvent.layout.y;
+  };
+
   useEffect(() => {
     const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
     const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
@@ -199,6 +222,9 @@ const PersonalInfoInputScreen: React.FC<PersonalInfoInputScreenProps> = ({
     val: PersonalInfoInputFormData[K],
   ) => {
     setFormData((prev) => ({ ...prev, [key]: val }));
+    if (errors[key as ValidatedField]) {
+      setErrors((prev) => ({ ...prev, [key]: null }));
+    }
   };
 
   const toggleDayInList = (listKey: 'workDays' | 'schoolDays' | 'collegeDays' | 'businessDays' | 'marketDays' | 'officeDays', dayId: string) => {
@@ -212,7 +238,29 @@ const PersonalInfoInputScreen: React.FC<PersonalInfoInputScreenProps> = ({
     });
   };
 
+  const validateForm = (): ValidationErrors<ValidatedField> => ({
+    email: validateEmail(formData.email),
+    birthDate: validateMinAge(formData.birthDate, { minAge: MIN_AGE }),
+    // Phone fields are optional and only validated while their section is visible
+    workPhone:
+      formData.status === 'Working'
+        ? validatePhone(formData.workPhone, { required: false, label: 'Office phone' })
+        : null,
+    businessPhone:
+      formData.status === 'Business owner'
+        ? validatePhone(formData.businessPhone, { required: false, label: 'Business phone' })
+        : null,
+  });
+
   const handleSave = () => {
+    const nextErrors = validateForm();
+    setErrors(nextErrors);
+    if (hasErrors(nextErrors)) {
+      const firstInvalid = VALIDATED_FIELDS.find((f) => nextErrors[f]);
+      const y = firstInvalid ? fieldPositions.current[firstInvalid] : undefined;
+      scrollViewRef.current?.scrollTo({ y: Math.max(0, (y ?? 0) - 40), animated: true });
+      return;
+    }
     if (onSave) {
       onSave(formData);
     }
@@ -372,17 +420,22 @@ const PersonalInfoInputScreen: React.FC<PersonalInfoInputScreenProps> = ({
           </View>
 
           {/* Email * */}
-          <View style={styles.fieldGroup}>
+          <View style={styles.fieldGroup} onLayout={trackFieldPosition('email')}>
             <Text style={styles.fieldLabel}>Email *</Text>
             <View style={styles.inputWithIcon}>
               <TextInput
-                style={[styles.inputBox, styles.inputFlex]}
+                style={[styles.inputBox, styles.inputFlex, errors.email && styles.inputError]}
                 value={formData.email}
                 onChangeText={(t) => updateField('email', t)}
+                onBlur={() =>
+                  formData.email.trim() &&
+                  setErrors((prev) => ({ ...prev, email: validateEmail(formData.email) }))
+                }
                 placeholder="Enter email"
                 placeholderTextColor="#64748B"
                 keyboardType="email-address"
                 autoCapitalize="none"
+                autoCorrect={false}
               />
               <Feather
                 name="mail"
@@ -391,6 +444,7 @@ const PersonalInfoInputScreen: React.FC<PersonalInfoInputScreenProps> = ({
                 style={styles.rightIcon}
               />
             </View>
+            {errors.email ? <Text style={styles.errorText}>{errors.email}</Text> : null}
           </View>
 
           {/* Family role * */}
@@ -437,11 +491,11 @@ const PersonalInfoInputScreen: React.FC<PersonalInfoInputScreenProps> = ({
           </View>
 
           {/* Birth date * */}
-          <View style={styles.fieldGroup}>
+          <View style={styles.fieldGroup} onLayout={trackFieldPosition('birthDate')}>
             <Text style={styles.fieldLabel}>Birth date *</Text>
             <TouchableOpacity
               activeOpacity={0.7}
-              style={styles.selectorBox}
+              style={[styles.selectorBox, errors.birthDate && styles.inputError]}
               onPress={() => {
                 setPickerConfig({
                   visible: true,
@@ -454,9 +508,13 @@ const PersonalInfoInputScreen: React.FC<PersonalInfoInputScreenProps> = ({
               <Text style={styles.selectorText}>{formData.birthDate}</Text>
               <Feather name="calendar" size={17} color="#94A3B8" />
             </TouchableOpacity>
-            {formData.age ? (
+            {errors.birthDate ? (
+              <Text style={styles.errorText}>{errors.birthDate}</Text>
+            ) : formData.age ? (
               <Text style={styles.helperText}>{formData.age}</Text>
-            ) : null}
+            ) : (
+              <Text style={styles.helperText}>Must be {MIN_AGE} years or older</Text>
+            )}
           </View>
 
           {/* Blood group */}
@@ -1076,16 +1134,20 @@ const PersonalInfoInputScreen: React.FC<PersonalInfoInputScreenProps> = ({
               <Text style={[styles.sectionHeader, { marginTop: 24 }]}>
                 CONTACT (OPTIONAL)
               </Text>
-              <View style={styles.fieldGroup}>
+              <View style={styles.fieldGroup} onLayout={trackFieldPosition('workPhone')}>
                 <Text style={styles.fieldLabel}>Office phone</Text>
                 <TextInput
-                  style={styles.inputBox}
+                  style={[styles.inputBox, errors.workPhone && styles.inputError]}
                   value={formData.workPhone}
-                  onChangeText={(t) => updateField('workPhone', t)}
-                  placeholder="+91 124 455 7788"
+                  onChangeText={(t) => updateField('workPhone', sanitizePhoneInput(t))}
+                  placeholder="1244557788"
                   placeholderTextColor="#64748B"
-                  keyboardType="phone-pad"
+                  keyboardType="number-pad"
+                  maxLength={10}
                 />
+                {errors.workPhone ? (
+                  <Text style={styles.errorText}>{errors.workPhone}</Text>
+                ) : null}
               </View>
 
               <View style={styles.fieldGroup}>
@@ -1208,16 +1270,20 @@ const PersonalInfoInputScreen: React.FC<PersonalInfoInputScreenProps> = ({
               <Text style={[styles.sectionHeader, { marginTop: 24 }]}>
                 CONTACT (OPTIONAL)
               </Text>
-              <View style={styles.fieldGroup}>
+              <View style={styles.fieldGroup} onLayout={trackFieldPosition('businessPhone')}>
                 <Text style={styles.fieldLabel}>Business phone</Text>
                 <TextInput
-                  style={styles.inputBox}
+                  style={[styles.inputBox, errors.businessPhone && styles.inputError]}
                   value={formData.businessPhone}
-                  onChangeText={(t) => updateField('businessPhone', t)}
-                  placeholder="+91 98990 44556"
+                  onChangeText={(t) => updateField('businessPhone', sanitizePhoneInput(t))}
+                  placeholder="9899044556"
                   placeholderTextColor="#64748B"
-                  keyboardType="phone-pad"
+                  keyboardType="number-pad"
+                  maxLength={10}
                 />
+                {errors.businessPhone ? (
+                  <Text style={styles.errorText}>{errors.businessPhone}</Text>
+                ) : null}
               </View>
             </>
           )}
@@ -1501,6 +1567,9 @@ const PersonalInfoInputScreen: React.FC<PersonalInfoInputScreenProps> = ({
         visible={pickerConfig.visible}
         mode={pickerConfig.mode}
         title={pickerConfig.title}
+        maximumDate={
+          pickerConfig.target === 'birthDate' ? getMaxBirthDateForAge(MIN_AGE) : undefined
+        }
         date={parseDateTimeString(
           pickerConfig.target
             ? String(formData[pickerConfig.target] || '')
@@ -1510,16 +1579,15 @@ const PersonalInfoInputScreen: React.FC<PersonalInfoInputScreenProps> = ({
         onConfirm={(date) => {
           if (pickerConfig.target === 'birthDate') {
             const formatted = formatDate(date);
-            const now = new Date();
-            let ageYears = now.getFullYear() - date.getFullYear();
-            const m = now.getMonth() - date.getMonth();
-            if (m < 0 || (m === 0 && now.getDate() < date.getDate())) {
-              ageYears--;
-            }
+            const ageYears = getAgeInYears(date);
             setFormData((prev) => ({
               ...prev,
               birthDate: formatted,
               age: `${ageYears} years old`,
+            }));
+            setErrors((prev) => ({
+              ...prev,
+              birthDate: validateMinAge(date, { minAge: MIN_AGE }),
             }));
           } else if (pickerConfig.target) {
             updateField(pickerConfig.target, formatTime(date));
@@ -1639,6 +1707,16 @@ const styles = StyleSheet.create({
     fontSize: RFValue(10.5),
     marginTop: 4,
     lineHeight: 15,
+  },
+  errorText: {
+    color: Colors.danger,
+    fontSize: RFValue(10.5),
+    fontFamily: Fonts.regular,
+    marginTop: 4,
+    lineHeight: 15,
+  },
+  inputError: {
+    borderColor: Colors.danger,
   },
   pillsRow: {
     flexDirection: 'row',

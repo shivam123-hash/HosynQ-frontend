@@ -45,7 +45,12 @@ const NoTasksEmptyState: React.FC<NoTasksEmptyStateProps> = ({
         containerStyle={{ marginBottom: 32 }}
         fontSize={16}
         leftComponent={
-          <Feather name="plus" size={20} color={Colors.white} style={{ marginRight: 8 }} />
+          <Feather
+            name="plus"
+            size={20}
+            color={Colors.white}
+            style={{ marginRight: 8 }}
+          />
         }
       />
 
@@ -53,7 +58,7 @@ const NoTasksEmptyState: React.FC<NoTasksEmptyStateProps> = ({
       <Text style={styles.suggestionEyebrow}>OR START WITH ONE OF THESE</Text>
 
       <View style={styles.suggestionsGrid}>
-        {START_SUGGESTIONS.map((item) => (
+        {START_SUGGESTIONS.map(item => (
           <TouchableOpacity
             key={item.id}
             style={styles.suggestionPill}
@@ -76,13 +81,13 @@ export default NoTasksEmptyState;
 const styles = StyleSheet.create({
   container: {
     paddingHorizontal: 24,
-    paddingTop: 32,
+    paddingTop: 26,
     paddingBottom: 40,
     alignItems: 'center',
   },
   outerCircle: {
-    width: 140,
-    height: 140,
+    width: 120,
+    height: 120,
     borderRadius: 70,
     borderWidth: 1.5,
     borderColor: Colors.borderBold,
@@ -90,8 +95,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   innerCircle: {
-    width: 96,
-    height: 96,
+    width: 80,
+    height: 80,
     borderRadius: 48,
     backgroundColor: Colors.cardBackground,
     borderWidth: 1.5,
@@ -113,7 +118,7 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.bold,
     color: Colors.textLightMutedAlt,
     textAlign: 'center',
-    marginTop: 28,
+    marginTop: 15,
   },
   description: {
     fontSize: Typography.size.bodyMedium,
@@ -144,7 +149,6 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.bold,
     letterSpacing: 1.2,
     color: Colors.textSecondaryMuted,
-    marginTop: 36,
     marginBottom: 16,
   },
   suggestionsGrid: {
@@ -175,4 +179,3 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.medium,
   },
 });
-

@@ -1,3 +1,4 @@
+import { isMutationFulfilled } from '../../cacheFreshness';
 import { createAsyncThunk, createSlice, PayloadAction } from '@reduxjs/toolkit';
 import familyServices, {
   AcceptInviteResponse,
@@ -60,6 +61,10 @@ export interface FamilyState {
   basicFamilyData: MyFamilyBasicResponse | null;
   basicFamilyLoading: boolean;
   basicFamilyError: string | null;
+  /** When the basic family details were last loaded. */
+  basicFamilyFetchedAt: number | null;
+  /** Members / roles changed since then; re-check on the next visit. */
+  basicFamilyStale: boolean;
 
   // 22 APIs Extensions:
   pendingRequests: JoinRequestItemData[];
@@ -102,6 +107,8 @@ const initialState: FamilyState = {
   myFamilyError: null,
   basicFamilyData: null,
   basicFamilyLoading: false,
+  basicFamilyFetchedAt: null,
+  basicFamilyStale: false,
   basicFamilyError: null,
 
   pendingRequests: [],
@@ -1140,6 +1147,8 @@ const familySlice = createSlice({
         state.basicFamilyLoading = false;
         state.basicFamilyData = action.payload;
         state.basicFamilyError = null;
+        state.basicFamilyFetchedAt = Date.now();
+        state.basicFamilyStale = false;
 
         const res = action.payload as any;
         const resFamily = res?.family || res?.data?.family || res?.data || res;
@@ -1206,6 +1215,22 @@ const familySlice = createSlice({
         state.addMemberLoading = false;
         state.addMemberError = action.payload || 'Failed to add child member.';
       });
+
+    // Members, roles or invites changed → basic family details need a re-check.
+    builder.addMatcher(
+      isMutationFulfilled('family', [
+        'family/getMyFamily',
+        'family/getMyFamilyBasic',
+        'family/fetchJoinRequests',
+        'family/fetchSentInvites',
+        'family/fetchMyInvites',
+        'family/fetchInvitations',
+        'family/previewInvitation',
+      ]),
+      (state) => {
+        state.basicFamilyStale = true;
+      }
+    );
   },
 });
 

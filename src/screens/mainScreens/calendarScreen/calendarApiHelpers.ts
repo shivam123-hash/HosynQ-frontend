@@ -1,3 +1,4 @@
+import type { CalendarFeedParams } from '../../../services/calendarServices';
 import {
   CalendarEvent,
   CalendarTaskDue,
@@ -780,4 +781,12 @@ export const extractFamilyMembersFromState = (
   }
 
   return [];
+};
+
+/** Feed range Calendar loads for a month: the month plus a week on each side. */
+export const monthFeedParams = (year: number, month: number): CalendarFeedParams => {
+  const firstDayStr = `${year}-${String(month + 1).padStart(2, '0')}-01`;
+  const lastDayOfMonth = new Date(year, month + 1, 0).getDate();
+  const lastDayStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(lastDayOfMonth).padStart(2, '0')}`;
+  return { from: addDaysToDate(firstDayStr, -7), to: addDaysToDate(lastDayStr, 7) };
 };

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -20,36 +20,44 @@ export interface NotificationPermissionScreenProps {
   onNotNow?: () => void | Promise<void>;
 }
 
-const NotificationPermissionScreen: React.FC<NotificationPermissionScreenProps> = ({
-  onBack,
-  onTurnOnNotifications,
-  onNotNow,
-}) => {
+const NotificationPermissionScreen: React.FC<
+  NotificationPermissionScreenProps
+> = ({ onBack, onTurnOnNotifications, onNotNow }) => {
   const insets = useSafeAreaInsets();
-  const [isHandlingAction, setIsHandlingAction] = useState(false);
+  // Which button's action is currently running. Kept per-button so pressing
+  // "Not now" never changes the look of "Turn on notifications" (CommonBtn
+  // paints a disabled button grey, which looked like a blink/press).
+  const [pendingAction, setPendingAction] = useState<
+    'turnOn' | 'notNow' | null
+  >(null);
+  // Synchronous guard against double taps / tapping both buttons quickly.
+  const actionLockRef = useRef(false);
 
-  const handleTurnOn = async () => {
-    if (isHandlingAction) return;
-    setIsHandlingAction(true);
+  const runAction = async (
+    action: 'turnOn' | 'notNow',
+    fn?: () => void | Promise<void>,
+  ) => {
+    if (actionLockRef.current) return;
+    actionLockRef.current = true;
+    setPendingAction(action);
     try {
-      await onTurnOnNotifications?.();
+      await fn?.();
     } finally {
-      setIsHandlingAction(false);
+      actionLockRef.current = false;
+      setPendingAction(null);
     }
   };
 
-  const handleNotNow = async () => {
-    if (isHandlingAction) return;
-    setIsHandlingAction(true);
-    try {
-      await onNotNow?.();
-    } finally {
-      setIsHandlingAction(false);
-    }
-  };
+  const handleTurnOn = () => runAction('turnOn', onTurnOnNotifications);
+  const handleNotNow = () => runAction('notNow', onNotNow);
 
   return (
-    <View style={[styles.container, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
+    <View
+      style={[
+        styles.container,
+        { paddingTop: insets.top, paddingBottom: insets.bottom },
+      ]}
+    >
       <StatusBar barStyle="light-content" />
 
       {/* Header Row */}
@@ -87,7 +95,8 @@ const NotificationPermissionScreen: React.FC<NotificationPermissionScreenProps> 
 
           <Text style={styles.title}>Don't miss what matters</Text>
           <Text style={styles.subtitle}>
-            We'll tell you when a task is yours, a reminder is due, or someone gets home safely.
+            We'll tell you when a task is yours, a reminder is due, or someone
+            gets home safely.
           </Text>
         </View>
 
@@ -117,7 +126,7 @@ const NotificationPermissionScreen: React.FC<NotificationPermissionScreenProps> 
           <CommonBtn
             title="Turn on notifications"
             onPress={handleTurnOn}
-            disabled={isHandlingAction}
+            loading={pendingAction === 'turnOn'}
             backgroundColor={Colors.primary}
             textColor="#FFFFFF"
             height={56}
@@ -128,7 +137,7 @@ const NotificationPermissionScreen: React.FC<NotificationPermissionScreenProps> 
           <TouchableOpacity
             activeOpacity={0.7}
             onPress={handleNotNow}
-            disabled={isHandlingAction}
+            disabled={pendingAction !== null}
             style={styles.notNowButton}
           >
             <Text style={styles.notNowText}>Not now</Text>
@@ -271,4 +280,3 @@ const styles = StyleSheet.create({
     lineHeight: RFValue(16),
   },
 });
-

@@ -178,10 +178,12 @@ describe('DueDateTimeModal - Fully Functional Calendar', () => {
       switchEl.props.onValueChange(true);
     });
 
-    // Click Done button
+    // Click Done button (rendered via the shared CommonBtn component)
     const doneBtn = renderer.root
       .findAllByType(TouchableOpacity)
-      .find((t) => t.props.accessibilityLabel === 'Done');
+      .find((t) =>
+        t.findAllByType(Text).some((txt) => txt.props.children === 'Done')
+      );
     expect(doneBtn).toBeTruthy();
 
     await ReactTestRenderer.act(() => {
@@ -190,6 +192,6 @@ describe('DueDateTimeModal - Fully Functional Calendar', () => {
 
     expect(onSaveMock).toHaveBeenCalledWith('Mon, 2 Nov', 'Mon, 2 Nov', undefined);
     expect(onCloseMock).toHaveBeenCalledTimes(1);
-  });
+  }, 15000); // Renders the full calendar; give it room when the whole suite runs in parallel.
 });
 

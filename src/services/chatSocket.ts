@@ -173,19 +173,16 @@ class ChatSocketManager {
   }
 
   /**
-   * Called when access token refreshes. Reconnects socket with the new token.
+   * Called when access token refreshes. Reconnects an open socket with the new token;
+   * does not open a new connection if chat was never started.
    */
   public updateToken(newToken: string) {
-    if (!newToken) return;
+    if (!newToken || !this.socket) return;
     console.log('[chatSocket] Updating socket auth token...');
     this.currentToken = newToken;
-    if (this.socket) {
-      this.socket.disconnect();
-      this.socket.auth = { token: newToken };
-      this.socket.connect();
-    } else {
-      this.connect(newToken);
-    }
+    this.socket.disconnect();
+    this.socket.auth = { token: newToken };
+    this.socket.connect();
   }
 
   /**

@@ -16,6 +16,7 @@ import {
   mapApiEventToUiEvent,
 } from '../src/screens/mainScreens/calendarScreen/calendarApiHelpers';
 import { CalendarEvent } from '../src/screens/mainScreens/calendarScreen/types';
+import EventDateTimePickerModal from '../src/screens/mainScreens/calendarScreen/components/EventDateTimePickerModal';
 
 const mockMetrics = {
   insets: { top: 44, left: 0, right: 0, bottom: 34 },
@@ -891,28 +892,25 @@ describe('CalendarScreen - Full Calendar Experience', () => {
     expect(texts).toContain('Starts');
     expect(texts).toContain('TIME');
 
-    // Pick a quick time (e.g. 6:00 PM)
+    // Pick a quick time (chip labelled "Evening 6:00", a11y label "Evening 6:00 PM")
     const quickTimeBtn = renderer.root
       .findAllByType(TouchableOpacity)
-      .find((t) => {
-        const c = t.props.children;
-        return (
-          c &&
-          typeof c === 'object' &&
-          c.props &&
-          c.props.children === '6:00 PM'
-        );
-      });
+      .find((t) => t.props.accessibilityLabel === 'Evening 6:00 PM');
     expect(quickTimeBtn).toBeTruthy();
 
     await ReactTestRenderer.act(() => {
       quickTimeBtn?.props.onPress();
     });
 
-    // Tap Done on the Date/Time picker
-    const applyBtn = renderer.root
+    // Tap Done on the Date/Time picker (CommonBtn titled "Done")
+    const pickerModal = renderer.root.findByType(EventDateTimePickerModal);
+    const applyBtn = pickerModal
       .findAllByType(TouchableOpacity)
-      .find((t) => t.props.accessibilityLabel === 'Apply date and time');
+      .find((t) =>
+        t
+          .findAllByType(Text)
+          .some((n) => n.props.children === 'Done')
+      );
     expect(applyBtn).toBeTruthy();
 
     await ReactTestRenderer.act(() => {

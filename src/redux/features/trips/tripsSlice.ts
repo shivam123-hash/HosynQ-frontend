@@ -1,4 +1,5 @@
 import { createSlice, createAsyncThunk, PayloadAction } from '@reduxjs/toolkit';
+import { isMutationFulfilled } from '../../cacheFreshness';
 import tripServices, {
   TripTab,
   TripSummaryApiItem,
@@ -47,6 +48,12 @@ export interface TripsState {
   actionLoading: boolean;
   error: string | null;
   commonDatesError: string | null;
+  /** When page 1 of the UPCOMING trips was last loaded. */
+  upcomingFetchedAt: number | null;
+  /** When `selectedTrip` was last loaded from the server. */
+  selectedTripFetchedAt: number | null;
+  /** A trip was changed since then; re-check on the next visit. */
+  tripsStale: boolean;
 }
 
 const initialState: TripsState = {
@@ -64,6 +71,9 @@ const initialState: TripsState = {
   actionLoading: false,
   error: null,
   commonDatesError: null,
+  upcomingFetchedAt: null,
+  selectedTripFetchedAt: null,
+  tripsStale: false,
 };
 
 const extractErrorMessage = (err: any, fallback: string): string => {
@@ -399,6 +409,10 @@ const tripsSlice = createSlice({
           state.pastTrips = action.payload.trips || [];
         } else {
           state.upcomingTrips = action.payload.trips || [];
+          if ((action.meta?.arg?.page || 1) === 1) {
+            state.upcomingFetchedAt = Date.now();
+            state.tripsStale = false;
+          }
         }
         if (action.payload.counts) {
           state.counts = action.payload.counts;
@@ -451,6 +465,7 @@ const tripsSlice = createSlice({
       .addCase(fetchTripDetailThunk.fulfilled, (state, action) => {
         state.loadingDetail = false;
         state.selectedTrip = action.payload;
+        state.selectedTripFetchedAt = Date.now();
       })
       .addCase(fetchTripDetailThunk.rejected, (state, action) => {
         state.loadingDetail = false;
@@ -563,6 +578,19 @@ const tripsSlice = createSlice({
           );
         }
       });
+
+    // Any trip / packing / booking change → cached trips need a re-check.
+    builder.addMatcher(
+      isMutationFulfilled('trips', [
+        'trips/fetchTrips',
+        'trips/fetchTripDetail',
+        'trips/findCommonDates',
+        'trips/fetchTripPackingList',
+      ]),
+      (state) => {
+        state.tripsStale = true;
+      }
+    );
   },
 });
 

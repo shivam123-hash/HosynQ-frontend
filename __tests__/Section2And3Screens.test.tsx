@@ -1,6 +1,10 @@
 import React from 'react';
 import ReactTestRenderer from 'react-test-renderer';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { Provider } from 'react-redux';
+import { store, setLifeProfileConsent } from '../src/redux';
+import lifeProfileServices from '../src/services/lifeProfileServices';
+import { medicineServices } from '../src/services/medicineServices';
 import ImportantDocumentsScreen from '../src/screens/completeProfileScreens/importantDocmentsScreens/ImportantDocumentsScreen';
 import DocumentDetailRemindersScreen from '../src/screens/completeProfileScreens/importantDocmentsScreens/DocumentDetailRemindersScreen';
 import AddPassportScreen from '../src/screens/completeProfileScreens/importantDocmentsScreens/AddPassportScreen';
@@ -25,13 +29,28 @@ const safeAreaMetrics = {
   insets: { top: 47, left: 0, right: 0, bottom: 34 },
 };
 
+// Local YYYY-MM-DD string `days` days before today (matches how the detail
+// screens parse ISO-ish dates into local midnight).
+const isoDaysAgo = (days: number) => {
+  const d = new Date();
+  d.setDate(d.getDate() - days);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+};
+
 describe('Section 2 & Section 3 Complete Profile Screens', () => {
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
   test('renders ImportantDocumentsScreen landing view and bottom sheet correctly', () => {
     let renderer: ReactTestRenderer.ReactTestRenderer;
     ReactTestRenderer.act(() => {
       renderer = ReactTestRenderer.create(
         <SafeAreaProvider initialMetrics={safeAreaMetrics}>
-          <ImportantDocumentsScreen />
+          <Provider store={store}>
+            <ImportantDocumentsScreen />
+          </Provider>
         </SafeAreaProvider>,
       );
     });
@@ -48,6 +67,12 @@ describe('Section 2 & Section 3 Complete Profile Screens', () => {
     expect(root.findByProps({ children: '+ Add document' })).toBeTruthy();
     expect(root.findByProps({ children: 'Scan a document' })).toBeTruthy();
 
+    // Adding a document is gated on HEALTH_AND_ID consent; grant it so the
+    // "+ Add document" button opens the picker sheet instead of the consent modal.
+    ReactTestRenderer.act(() => {
+      store.dispatch(setLifeProfileConsent({ healthAndId: true, canGive: true }));
+    });
+
     // Trigger "+ Add document" to open bottom sheet
     const addBtn = root.findByProps({ title: '+ Add document' });
     ReactTestRenderer.act(() => {
@@ -59,12 +84,28 @@ describe('Section 2 & Section 3 Complete Profile Screens', () => {
     expect(root.findByProps({ children: 'Passport' })).toBeTruthy();
   });
 
-  test('renders ImportantDocumentsScreen detail navigation to landing correctly', () => {
+  test('renders ImportantDocumentsScreen detail navigation to landing correctly', async () => {
+    // The DL detail view is now driven by the fetched documents section; the
+    // expired banner is computed from the document's real expiry date.
+    jest.spyOn(lifeProfileServices, 'getLifeProfile').mockResolvedValue({
+      documents: [
+        {
+          id: 'dl-1',
+          type: 'DRIVING_LICENCE',
+          number: 'HR26 2015 0012345',
+          expiresOn: isoDaysAgo(10),
+          issuedAt: 'Gurugram',
+        },
+      ],
+    } as any);
+
     let renderer: ReactTestRenderer.ReactTestRenderer;
-    ReactTestRenderer.act(() => {
+    await ReactTestRenderer.act(async () => {
       renderer = ReactTestRenderer.create(
         <SafeAreaProvider initialMetrics={safeAreaMetrics}>
-          <ImportantDocumentsScreen initialStep="details-dl" />
+          <Provider store={store}>
+            <ImportantDocumentsScreen memberId="member-aarav" initialStep="details-dl" />
+          </Provider>
         </SafeAreaProvider>,
       );
     });
@@ -73,6 +114,12 @@ describe('Section 2 & Section 3 Complete Profile Screens', () => {
     expect(root.findByProps({ children: 'Driving licence' })).toBeTruthy();
     expect(root.findByProps({ children: 'Expired 10 days ago' })).toBeTruthy();
     expect(root.findByProps({ children: "I've renewed it" })).toBeTruthy();
+
+    // Back from the detail view returns to the landing list
+    ReactTestRenderer.act(() => {
+      root.findByType(DrivingLicenceDetailScreen).props.onBack();
+    });
+    expect(root.findByProps({ children: 'Important documents' })).toBeTruthy();
   });
 
   test('renders DocumentDetailRemindersScreen (LPS-07) correctly', () => {
@@ -80,7 +127,14 @@ describe('Section 2 & Section 3 Complete Profile Screens', () => {
     ReactTestRenderer.act(() => {
       renderer = ReactTestRenderer.create(
         <SafeAreaProvider initialMetrics={safeAreaMetrics}>
-          <DocumentDetailRemindersScreen />
+          <DocumentDetailRemindersScreen
+            documentTitle="Passport"
+            userName="Priya"
+            fileName="Passport_Priya.pdf"
+            documentNumber="**** **** 4471"
+            remindAssignees="Priya, Rohan"
+            buttonTitle="Save"
+          />
         </SafeAreaProvider>,
       );
     });
@@ -89,7 +143,7 @@ describe('Section 2 & Section 3 Complete Profile Screens', () => {
     expect(root.findByProps({ children: 'Passport' })).toBeTruthy();
     expect(root.findByProps({ children: 'Passport_Priya.pdf' })).toBeTruthy();
     expect(root.findByProps({ children: '**** **** 4471' })).toBeTruthy();
-    expect(root.findByProps({ children: 'REMIND ME BEFORE IT EXPIRES' })).toBeTruthy();
+    expect(root.findByProps({ children: 'REMIND BEFORE IT EXPIRES' })).toBeTruthy();
     expect(root.findByProps({ children: '6 months' })).toBeTruthy();
     expect(root.findByProps({ children: 'Priya, Rohan' })).toBeTruthy();
     expect(
@@ -98,12 +152,51 @@ describe('Section 2 & Section 3 Complete Profile Screens', () => {
     expect(root.findByProps({ children: 'Save' })).toBeTruthy();
   });
 
-  test('renders HealthProfileScreen flow (Input -> Save -> Combined Details & Schedule View)', () => {
+  test('renders HealthProfileScreen flow (Input -> Save -> Combined Details & Schedule View)', async () => {
+    // Save now PATCHes the health section and refreshes profile + medicines
+    // before switching to the details view, so stub the network layer.
+    const updateSpy = jest
+      .spyOn(lifeProfileServices, 'updateLifeProfile')
+      .mockResolvedValue({} as any);
+    jest.spyOn(lifeProfileServices, 'getFullProfile').mockResolvedValue({} as any);
+    jest.spyOn(lifeProfileServices, 'getLifeProfile').mockResolvedValue({} as any);
+    jest.spyOn(medicineServices, 'listMedicines').mockResolvedValue({
+      medicines: [
+        { id: 'm1', name: 'Amlodipine', doseAmount: 1, doseUnit: 'tablet', doses: [{ id: 'd1', timeOfDay: '08:00' }] },
+        { id: 'm2', name: 'Metformin', doseAmount: 1, doseUnit: 'tablet', doses: [{ id: 'd2', timeOfDay: '14:00' }] },
+        { id: 'm3', name: 'Atorvastatin', doseAmount: 1, doseUnit: 'tablet', doses: [{ id: 'd3', timeOfDay: '21:00' }] },
+      ],
+    } as any);
+
+    // The details view now renders the saved form values (no hardcoded sample data).
+    const healthData = {
+      doctor: {
+        doctorName: 'Dr. Anjali Rao',
+        speciality: 'General physician',
+        phoneCode: '+91',
+        phoneNumber: '',
+        clinicName: '',
+        clinicLocation: '',
+      },
+      allergies: [
+        { id: 'a1', label: 'Penicillin' },
+        { id: 'a2', label: 'Dust' },
+      ],
+      conditions: [{ id: 'c1', label: 'Migraine' }],
+      medications: [{ id: 'md1', label: 'Vitamin D · weekly' }],
+    };
+
     let renderer: ReactTestRenderer.ReactTestRenderer;
     ReactTestRenderer.act(() => {
       renderer = ReactTestRenderer.create(
         <SafeAreaProvider initialMetrics={safeAreaMetrics}>
-          <HealthProfileScreen initialMode="input" />
+          <Provider store={store}>
+            <HealthProfileScreen
+              memberId="member-priya"
+              initialMode="input"
+              initialData={healthData as any}
+            />
+          </Provider>
         </SafeAreaProvider>,
       );
     });
@@ -130,9 +223,14 @@ describe('Section 2 & Section 3 Complete Profile Screens', () => {
 
     // Tap Save button to transition to Combined Details & Schedule View (Image 2 + Image 3)
     const saveBtn = root.findByProps({ title: 'Save' });
-    ReactTestRenderer.act(() => {
+    await ReactTestRenderer.act(async () => {
       saveBtn.props.onPress();
     });
+
+    expect(updateSpy).toHaveBeenCalledWith(
+      'member-priya',
+      expect.objectContaining({ health: expect.any(Object) }),
+    );
 
     // Step 2: Combined Details Screen (Image 2 + Image 3)
     expect(root.findByProps({ children: 'Only you and Rohan can see this.' })).toBeTruthy();
@@ -141,9 +239,10 @@ describe('Section 2 & Section 3 Complete Profile Screens', () => {
     expect(root.findByProps({ children: 'Dust' })).toBeTruthy();
     expect(root.findByProps({ children: 'Migraine' })).toBeTruthy();
     expect(root.findByProps({ children: 'Vitamin D · once a week' })).toBeTruthy();
-    // Schedule section (Image 3)
-    expect(root.findByProps({ children: 'BP tablets run out on Sunday' })).toBeTruthy();
+    // Schedule section (Image 3) - built from the member's medicines.
+    // (The hardcoded "BP tablets run out on Sunday" banner was removed from the UI.)
     expect(root.findByProps({ children: 'TODAY' })).toBeTruthy();
+    expect(root.findByProps({ children: '0 of 3 taken' })).toBeTruthy();
     expect(root.findByProps({ children: 'MORNING · 8:00 AM' })).toBeTruthy();
     expect(root.findByProps({ children: 'AFTERNOON · 2:00 PM' })).toBeTruthy();
     expect(root.findByProps({ children: 'NIGHT · 9:00 PM' })).toBeTruthy();
@@ -197,7 +296,7 @@ describe('Section 2 & Section 3 Complete Profile Screens', () => {
     expect(root.findByProps({ children: 'Next: set times' })).toBeTruthy();
   });
 
-  test('renders AddPassportScreen and verifies modal opens on Save passport', () => {
+  test('renders AddPassportScreen with inline photo upload and disabled save when empty', () => {
     let renderer: ReactTestRenderer.ReactTestRenderer;
     ReactTestRenderer.act(() => {
       renderer = ReactTestRenderer.create(
@@ -217,13 +316,44 @@ describe('Section 2 & Section 3 Complete Profile Screens', () => {
     expect(root.findByProps({ children: 'Place of issue' })).toBeTruthy();
     expect(root.findByProps({ children: 'Save passport' })).toBeTruthy();
 
-    const savePassportBtn = root.findByProps({ title: 'Save passport' });
+    // Photo upload is now an inline field at the top of the form (the old
+    // "Upload Passport Photos" modal on save was removed).
+    expect(root.findByProps({ children: 'DOCUMENT PHOTO' })).toBeTruthy();
+
+    // With an empty form the save button is disabled.
+    expect(root.findByProps({ title: 'Save passport' }).props.disabled).toBe(true);
+  });
+
+  test('AddPassportScreen saves a complete passport via onSaveSuccess', () => {
+    const onSaveSuccess = jest.fn();
+    let renderer: ReactTestRenderer.ReactTestRenderer;
+    ReactTestRenderer.act(() => {
+      renderer = ReactTestRenderer.create(
+        <SafeAreaProvider initialMetrics={safeAreaMetrics}>
+          <AddPassportScreen
+            initialData={{
+              fullName: 'Priya Sharma',
+              passportNumber: 'Z1234471',
+              issueDate: '12 Mar 2019',
+              expiryDate: '11 Mar 2029',
+              placeOfIssue: 'Delhi',
+            }}
+            onSaveSuccess={onSaveSuccess}
+          />
+        </SafeAreaProvider>,
+      );
+    });
+
+    const savePassportBtn = renderer!.root.findByProps({ title: 'Save passport' });
+    expect(savePassportBtn.props.disabled).toBe(false);
     ReactTestRenderer.act(() => {
       savePassportBtn.props.onPress();
     });
 
-    expect(root.findByProps({ children: 'Upload Passport Photos' })).toBeTruthy();
-    expect(root.findByProps({ children: 'Confirm & Save' })).toBeTruthy();
+    expect(onSaveSuccess).toHaveBeenCalledWith(
+      expect.objectContaining({ passportNumber: 'Z1234471', placeOfIssue: 'Delhi' }),
+      undefined,
+    );
   });
 
   test('renders AddVisaScreen correctly', () => {
@@ -264,7 +394,7 @@ describe('Section 2 & Section 3 Complete Profile Screens', () => {
     ReactTestRenderer.act(() => {
       detailRenderer = ReactTestRenderer.create(
         <SafeAreaProvider initialMetrics={safeAreaMetrics}>
-          <DrivingLicenceDetailScreen />
+          <DrivingLicenceDetailScreen rawExpiryDate={isoDaysAgo(10)} />
         </SafeAreaProvider>,
       );
     });
@@ -295,7 +425,17 @@ describe('Section 2 & Section 3 Complete Profile Screens', () => {
       );
     });
     expect(panRenderer!.root.findByProps({ children: 'Add PAN' })).toBeTruthy();
-    expect(panRenderer!.root.findByProps({ children: 'PAN has 10 characters, like ABCDE1234F.' })).toBeTruthy();
+    // The PAN hint is now inline validation shown while the PAN is incomplete.
+    expect(panRenderer!.root.findByProps({ children: 'Fix the PAN to save.' })).toBeTruthy();
+    const panInput = panRenderer!.root.findByProps({ placeholder: 'e.g. ABCPE1234F' });
+    ReactTestRenderer.act(() => {
+      panInput.props.onChangeText('ABCPE');
+    });
+    expect(
+      panRenderer!.root.findByProps({
+        children: 'PAN has 10 characters, like ABCPE1234F (5/10 entered).',
+      }),
+    ).toBeTruthy();
 
     let insuranceRenderer: ReactTestRenderer.ReactTestRenderer;
     ReactTestRenderer.act(() => {

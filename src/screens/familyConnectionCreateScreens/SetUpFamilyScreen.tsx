@@ -9,6 +9,7 @@ import {
   Pressable,
   TouchableOpacity,
   ActivityIndicator,
+  Platform,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Feather from '@react-native-vector-icons/feather';
@@ -23,6 +24,7 @@ import {
   declineMemberInviteThunk,
 } from '../../redux/features/family/familySlice';
 import { MyInviteData } from '../../services/familyServices';
+import { Fonts } from '../../units';
 
 export type FamilySetupType = 'create' | 'join';
 
@@ -31,10 +33,7 @@ export interface SetUpFamilyScreenProps {
   onBack?: () => void;
   onContinue?: (selectedType: FamilySetupType) => void;
   onJoinFamily?: () => void;
-  onInviteAccepted?: (data: {
-    memberId?: string;
-    familyName?: string;
-  }) => void;
+  onInviteAccepted?: (data: { memberId?: string; familyName?: string }) => void;
 }
 
 const isJestEnv = (): boolean =>
@@ -67,14 +66,15 @@ const SetUpFamilyScreen: React.FC<SetUpFamilyScreenProps> = ({
 }) => {
   const insets = useSafeAreaInsets();
   const dispatch = useAppDispatch();
-  const [selectedType, setSelectedType] = useState<FamilySetupType>(initialType);
+  const [selectedType, setSelectedType] =
+    useState<FamilySetupType>(initialType);
   const [dismissedInviteIds, setDismissedInviteIds] = useState<string[]>([]);
   const [modalError, setModalError] = useState<string | null>(null);
   const [submittingAction, setSubmittingAction] = useState<
     'accept' | 'decline' | null
   >(null);
 
-  const myInvites = useAppSelector((state) => state.family?.myInvites || []);
+  const myInvites = useAppSelector(state => state.family?.myInvites || []);
 
   useEffect(() => {
     if (!isJestEnv()) {
@@ -84,7 +84,7 @@ const SetUpFamilyScreen: React.FC<SetUpFamilyScreenProps> = ({
 
   const activeInvite: MyInviteData | null = useMemo(() => {
     const visible = myInvites.filter(
-      (inv) => !dismissedInviteIds.includes(inv.id)
+      inv => !dismissedInviteIds.includes(inv.id),
     );
     return visible.length > 0 ? visible[0] : null;
   }, [myInvites, dismissedInviteIds]);
@@ -103,7 +103,7 @@ const SetUpFamilyScreen: React.FC<SetUpFamilyScreenProps> = ({
     setSubmittingAction('accept');
     try {
       const res = await dispatch(
-        acceptMemberInviteThunk(activeInvite.id)
+        acceptMemberInviteThunk(activeInvite.id),
       ).unwrap();
       const resolvedMemberId = res?.memberId || res?.family?.memberId;
       onInviteAccepted?.({
@@ -114,7 +114,7 @@ const SetUpFamilyScreen: React.FC<SetUpFamilyScreenProps> = ({
       setModalError(
         typeof err === 'string'
           ? err
-          : err?.message || 'Could not accept invitation. Please try again.'
+          : err?.message || 'Could not accept invitation. Please try again.',
       );
     } finally {
       setSubmittingAction(null);
@@ -131,7 +131,7 @@ const SetUpFamilyScreen: React.FC<SetUpFamilyScreenProps> = ({
       setModalError(
         typeof err === 'string'
           ? err
-          : err?.message || 'Could not decline invitation. Please try again.'
+          : err?.message || 'Could not decline invitation. Please try again.',
       );
     } finally {
       setSubmittingAction(null);
@@ -141,7 +141,7 @@ const SetUpFamilyScreen: React.FC<SetUpFamilyScreenProps> = ({
   const handleDismissInvite = () => {
     if (!activeInvite || submittingAction) return;
     setModalError(null);
-    setDismissedInviteIds((prev) => [...prev, activeInvite.id]);
+    setDismissedInviteIds(prev => [...prev, activeInvite.id]);
   };
 
   return (
@@ -182,12 +182,16 @@ const SetUpFamilyScreen: React.FC<SetUpFamilyScreenProps> = ({
               title="Create a family"
               description="You'll be the Owner. Invite everyone once it's set up."
               isSelected={selectedType === 'create'}
-              onSelect={(id) => setSelectedType(id as FamilySetupType)}
+              onSelect={id => setSelectedType(id as FamilySetupType)}
               icon={
                 <Feather
                   name="home"
                   size={20}
-                  color={selectedType === 'create' ? Colors.primary : Colors.textSecondary}
+                  color={
+                    selectedType === 'create'
+                      ? Colors.primary
+                      : Colors.textSecondary
+                  }
                 />
               }
             />
@@ -198,12 +202,16 @@ const SetUpFamilyScreen: React.FC<SetUpFamilyScreenProps> = ({
               title="Join a family"
               description="Use the Family ID or invite someone sent you. The family admin approves you."
               isSelected={selectedType === 'join'}
-              onSelect={(id) => setSelectedType(id as FamilySetupType)}
+              onSelect={id => setSelectedType(id as FamilySetupType)}
               icon={
                 <Feather
                   name="user-plus"
                   size={20}
-                  color={selectedType === 'join' ? Colors.primary : Colors.textSecondary}
+                  color={
+                    selectedType === 'join'
+                      ? Colors.primary
+                      : Colors.textSecondary
+                  }
                 />
               }
             />
@@ -232,13 +240,10 @@ const SetUpFamilyScreen: React.FC<SetUpFamilyScreenProps> = ({
         onRequestClose={handleDismissInvite}
         statusBarTranslucent
       >
-        <Pressable
-          style={styles.modalOverlay}
-          onPress={handleDismissInvite}
-        >
+        <Pressable style={styles.modalOverlay} onPress={handleDismissInvite}>
           <Pressable
             style={styles.modalCard}
-            onPress={(e) => e.stopPropagation()}
+            onPress={e => e.stopPropagation()}
           >
             <View style={styles.modalTopRow}>
               <View style={styles.modalBadgeIcon}>
@@ -266,7 +271,10 @@ const SetUpFamilyScreen: React.FC<SetUpFamilyScreenProps> = ({
               <View style={styles.inviteFamilyHeader}>
                 <View style={styles.inviteFamilyAvatar}>
                   <Text style={styles.inviteFamilyAvatarText}>
-                    {(activeInvite?.familyName || 'F').trim().charAt(0).toUpperCase()}
+                    {(activeInvite?.familyName || 'F')
+                      .trim()
+                      .charAt(0)
+                      .toUpperCase()}
                   </Text>
                 </View>
                 <View style={styles.inviteFamilyTextGroup}>
@@ -335,7 +343,10 @@ const SetUpFamilyScreen: React.FC<SetUpFamilyScreenProps> = ({
                 accessibilityLabel="Decline invite"
               >
                 {submittingAction === 'decline' ? (
-                  <ActivityIndicator size="small" color={Colors.textSecondary} />
+                  <ActivityIndicator
+                    size="small"
+                    color={Colors.textSecondary}
+                  />
                 ) : (
                   <Text style={styles.declineButtonText}>Decline</Text>
                 )}
@@ -368,12 +379,13 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: RFValue(22),
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     color: '#FFFFFF',
     textAlign: 'center',
   },
   subtitle: {
-    fontSize: RFValue(13.5),
+    fontSize: Platform.OS === 'ios' ? RFValue(12) : RFValue(11),
+    fontFamily: Fonts.light,
     color: Colors.textSecondary,
     textAlign: 'center',
     marginTop: 8,

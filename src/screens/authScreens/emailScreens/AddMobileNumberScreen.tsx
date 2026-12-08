@@ -10,6 +10,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Feather from '@react-native-vector-icons/feather';
 import { RFValue } from 'react-native-responsive-fontsize';
 import Colors from '../../../units/Colors';
+import { Fonts } from '../../../units';
 import CommonBtn from '../../../components/CommonBtn';
 import CommonInput from '../../../components/CommonInput';
 import KeyboardAvoidingWrapper from '../../../components/KeyboardAvoidingWrapper';
@@ -129,7 +130,7 @@ const AddMobileNumberScreen: React.FC<AddMobileNumberScreenProps> = ({
           activeOpacity={0.7}
           style={styles.backButton}
         >
-          <Feather name="chevron-left" size={24} color="#FFFFFF" />
+          <Feather name="chevron-left" size={24} color={Colors.white} />
         </TouchableOpacity>
       </View>
 
@@ -167,7 +168,7 @@ const AddMobileNumberScreen: React.FC<AddMobileNumberScreenProps> = ({
             inactiveBorderColor={Colors.primary}
             focusBorderColor={Colors.primary}
             textColor={Colors.text}
-            placeholderTextColor="#5C6F84"
+            placeholderTextColor={Colors.authPlaceholder}
             leftOffset={100}
             leftComponent={
               <View style={styles.countryCodeRow}>
@@ -187,7 +188,7 @@ const AddMobileNumberScreen: React.FC<AddMobileNumberScreenProps> = ({
           {/* Inline Validation / Error Message */}
           {errorMessage ? (
             <View style={styles.errorContainer}>
-              <Feather name="alert-circle" size={14} color="#EF4444" style={styles.errorIcon} />
+              <Feather name="alert-circle" size={14} color={Colors.danger} style={styles.errorIcon} />
               <Text style={styles.errorText}>{errorMessage}</Text>
             </View>
           ) : null}
@@ -200,8 +201,8 @@ const AddMobileNumberScreen: React.FC<AddMobileNumberScreenProps> = ({
             onPress={handleSendCode}
             disabled={isButtonDisabled}
             loading={loading}
-            backgroundColor={isButtonDisabled ? '#3A4452' : Colors.primary}
-            textColor={isButtonDisabled ? '#8E9AA8' : '#FFFFFF'}
+            backgroundColor={isButtonDisabled ? Colors.authButtonDisabledNeutralBg : Colors.primary}
+            textColor={isButtonDisabled ? Colors.authTextSlateSoft : Colors.white}
             height={56}
             borderRadius={28}
             fontSize={RFValue(14.5)}
@@ -275,9 +276,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     alignSelf: 'center',
-    backgroundColor: 'rgba(255, 255, 255, 0.04)',
+    backgroundColor: Colors.whiteAlpha04,
     borderWidth: 1,
-    borderColor: '#193049',
+    borderColor: Colors.authBadgeBorder,
     borderRadius: 20,
     paddingVertical: 6,
     paddingHorizontal: 12,
@@ -287,25 +288,25 @@ const styles = StyleSheet.create({
     width: 20,
     height: 20,
     borderRadius: 10,
-    backgroundColor: '#382619',
+    backgroundColor: Colors.authAvatarAmberBg,
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: 8,
   },
   avatarLetter: {
-    color: '#F0913A',
+    color: Colors.primary,
     fontSize: RFValue(11),
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
   },
   signedInText: {
-    color: '#8E9AA8',
+    color: Colors.authTextSlateSoft,
     fontSize: RFValue(12),
-    fontFamily: 'Roboto-Medium',
+    fontFamily: Fonts.medium,
   },
   title: {
     fontSize: RFValue(21),
-    fontFamily: 'Roboto-Bold',
-    color: '#FFFFFF',
+    fontFamily: Fonts.bold,
+    color: Colors.white,
     textAlign: 'center',
     marginBottom: 12,
   },
@@ -329,9 +330,9 @@ const styles = StyleSheet.create({
     paddingLeft: 4,
   },
   countryCodeText: {
-    color: '#FFFFFF',
+    color: Colors.white,
     fontSize: RFValue(14),
-    fontFamily: 'Roboto-Medium',
+    fontFamily: Fonts.medium,
   },
   chevronIcon: {
     marginLeft: 4,
@@ -340,7 +341,7 @@ const styles = StyleSheet.create({
   verticalDivider: {
     width: 1,
     height: 22,
-    backgroundColor: '#1F3249',
+    backgroundColor: Colors.border,
     marginRight: 4,
   },
   errorContainer: {
@@ -354,9 +355,9 @@ const styles = StyleSheet.create({
     marginRight: 6,
   },
   errorText: {
-    color: '#EF4444',
+    color: Colors.danger,
     fontSize: RFValue(11.5),
-    fontFamily: 'Roboto-Medium',
+    fontFamily: Fonts.medium,
   },
   bottomSection: {
     width: '100%',
@@ -372,9 +373,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   skipText: {
-    color: '#FFFFFF',
+    color: Colors.white,
     fontSize: RFValue(14),
-    fontFamily: 'Roboto-SemiBold',
+    fontFamily: Fonts.semiBold,
     textAlign: 'center',
   },
 });

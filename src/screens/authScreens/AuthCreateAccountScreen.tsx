@@ -79,7 +79,7 @@ const AuthCreateAccountScreen: React.FC<AuthCreateAccountScreenProps> = ({
             title="Continue with mobile number"
             onPress={onContinueMobile}
             backgroundColor={Colors.primary}
-            textColor="#FFFFFF"
+            textColor={Colors.white}
             height={56}
             borderRadius={28}
             fontSize={RFValue(13.5)}
@@ -92,7 +92,7 @@ const AuthCreateAccountScreen: React.FC<AuthCreateAccountScreenProps> = ({
             loading={isGoogleLoading}
             backgroundColor={Colors.background}
             borderColor={Colors.border}
-            textColor="#FFFFFF"
+            textColor={Colors.white}
             height={56}
             borderRadius={28}
             marginTop={14}
@@ -106,7 +106,7 @@ const AuthCreateAccountScreen: React.FC<AuthCreateAccountScreenProps> = ({
             loading={isAppleLoading}
             backgroundColor={Colors.background}
             borderColor={Colors.border}
-            textColor="#FFFFFF"
+            textColor={Colors.white}
             height={56}
             borderRadius={28}
             marginTop={14}
@@ -195,11 +195,11 @@ const styles = StyleSheet.create({
   emailLinkText: {
     color: Colors.primary,
     fontSize: RFValue(13.5),
-    fontFamily: 'Roboto-SemiBold',
+    fontFamily: Fonts.semiBold,
     textAlign: 'center',
   },
   footerText: {
-    color: '#65788E',
+    color: Colors.authTextFooter,
     fontSize: RFValue(11),
     textAlign: 'center',
     marginTop: 12,

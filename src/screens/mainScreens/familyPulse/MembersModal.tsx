@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useContext } from 'react';
+import { NavigationContext } from '@react-navigation/native';
 import {
   View,
   Text,
@@ -33,6 +34,7 @@ import { AddChildModal } from './AddChildModal';
 import { DeleteFamilyModal } from './DeleteFamilyModal';
 import { TransferOwnershipModal } from './TransferOwnershipModal';
 import { PulseModalContainer } from './PulseModalContainer';
+import { ChildProfileActionModal } from './ChildProfileActionModal';
 import { Fonts } from '../../../units';
 
 export type MemberRole = 'Owner' | 'Admin' | 'Adult' | 'Child';
@@ -46,6 +48,8 @@ export interface FamilyMemberItem {
   avatarBg: string;
   avatarUrl?: string | null;
   isYou?: boolean;
+  /** Life Profile completion (0–100), from the family members API. */
+  lifeProfileProgress?: number;
 }
 
 export interface MembersModalProps {
@@ -61,6 +65,11 @@ export interface MembersModalProps {
   onOpenDeleteFamily?: () => void;
   onOpenStaff?: () => void;
   initialSelectedMemberForRole?: FamilyMemberItem | null;
+  /**
+   * Called when the owner chooses "Complete the profile" for a child.
+   * Defaults to navigating to the child's My Life Profile.
+   */
+  onCompleteChildProfile?: (member: FamilyMemberItem) => void;
 }
 
 export const MembersModal: React.FC<MembersModalProps> = ({
@@ -76,9 +85,12 @@ export const MembersModal: React.FC<MembersModalProps> = ({
   onOpenDeleteFamily,
   onOpenStaff,
   initialSelectedMemberForRole = null,
+  onCompleteChildProfile,
 }) => {
   const insets = useSafeAreaInsets();
   const dispatch = useAppDispatch();
+  // Optional: MembersModal is also rendered outside a navigator (tests, nested modals).
+  const navigation = useContext(NavigationContext);
 
   const {
     family,
@@ -90,6 +102,8 @@ export const MembersModal: React.FC<MembersModalProps> = ({
 
   const [selectedMemberForRole, setSelectedMemberForRole] =
     useState<FamilyMemberItem | null>(initialSelectedMemberForRole);
+  const [selectedChildForProfile, setSelectedChildForProfile] =
+    useState<FamilyMemberItem | null>(null);
   const [copiedNotification, setCopiedNotification] = useState(false);
   const [showJoinRequestsModal, setShowJoinRequestsModal] = useState(false);
   const [showInviteModal, setShowInviteModal] = useState(false);
@@ -111,6 +125,16 @@ export const MembersModal: React.FC<MembersModalProps> = ({
     dispatch(getMyFamilyThunk());
     dispatch(fetchJoinRequestsThunk());
   }, [dispatch]);
+
+  // Refresh when coming back to this screen (e.g. after completing a child's
+  // Life Profile) so the completion % badge is up to date.
+  useEffect(() => {
+    if (!navigation || typeof (navigation as any).addListener !== 'function') return;
+    const unsubscribe = (navigation as any).addListener('focus', () => {
+      dispatch(getMyFamilyThunk());
+    });
+    return unsubscribe;
+  }, [navigation, dispatch]);
 
   const currentFamily = myFamilyData?.family || family;
   const familyName = currentFamily?.name || 'My Family';
@@ -150,8 +174,24 @@ export const MembersModal: React.FC<MembersModalProps> = ({
       avatarBg: m.avatarColor || '#1F3A66',
       avatarUrl: m.avatarUrl,
       isYou: m.isYou,
+      lifeProfileProgress:
+        typeof m.lifeProfileProgress === 'number' ? m.lifeProfileProgress : undefined,
     };
   });
+
+  const isViewerOwner = currentFamily?.myRole === 'FAMILY_OWNER';
+
+  // Called by ChildProfileActionModal only after its own native Modal has dismissed.
+  const handleCompleteChildProfile = (member: FamilyMemberItem) => {
+    if (onCompleteChildProfile) {
+      onCompleteChildProfile(member);
+    } else if (navigation) {
+      (navigation as any).navigate('Profile', {
+        screen: 'MyLifeProfile',
+        params: { memberId: member.id },
+      });
+    }
+  };
 
   const pendingCount =
     (pendingRequests && pendingRequests.length > 0)
@@ -418,7 +458,11 @@ export const MembersModal: React.FC<MembersModalProps> = ({
                       !isLast && styles.memberRowBorder,
                     ]}
                     onPress={() => {
-                      if (onSelectMember) {
+                      // Children have no app account: the owner completes
+                      // their Life Profile. Role change stays on the badge.
+                      if (isViewerOwner && member.role === 'Child') {
+                        setSelectedChildForProfile(member);
+                      } else if (onSelectMember) {
                         onSelectMember(member);
                       } else {
                         setSelectedMemberForRole(member);
@@ -447,6 +491,28 @@ export const MembersModal: React.FC<MembersModalProps> = ({
                         {member.relation}
                       </Text>
                     </View>
+
+                    {/* Child Life Profile completion badge */}
+                    {member.role === 'Child' && (
+                      <View
+                        style={[
+                          styles.progressBadge,
+                          (member.lifeProfileProgress ?? 0) >= 100 &&
+                            styles.progressBadgeDone,
+                        ]}
+                        accessibilityLabel={`${member.name} profile ${Math.round(member.lifeProfileProgress ?? 0)}% complete`}
+                      >
+                        <Text
+                          style={[
+                            styles.progressBadgeText,
+                            (member.lifeProfileProgress ?? 0) >= 100 &&
+                              styles.progressBadgeTextDone,
+                          ]}
+                        >
+                          {`${Math.min(Math.max(Math.round(member.lifeProfileProgress ?? 0), 0), 100)}%`}
+                        </Text>
+                      </View>
+                    )}
 
                     {/* Role Badge */}
                     <TouchableOpacity
@@ -557,6 +623,13 @@ export const MembersModal: React.FC<MembersModalProps> = ({
         onClose={() => setSelectedMemberForRole(null)}
         onTransferOwnershipPress={handleOpenTransferOwnership}
         onRemoveMember={handlePromptRemoveMember}
+      />
+
+      <ChildProfileActionModal
+        visible={!!selectedChildForProfile}
+        member={selectedChildForProfile}
+        onClose={() => setSelectedChildForProfile(null)}
+        onCompleteProfile={handleCompleteChildProfile}
       />
 
       <DeleteFamilyModal
@@ -858,6 +931,29 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(76, 195, 138, 0.08)',
   },
   roleBadgeTextChild: {
+    color: '#4CC38A',
+  },
+  progressBadge: {
+    borderWidth: 1.2,
+    borderRadius: 14,
+    borderColor: '#F0923A',
+    backgroundColor: 'rgba(240, 146, 58, 0.08)',
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 8,
+  },
+  progressBadgeDone: {
+    borderColor: '#4CC38A',
+    backgroundColor: 'rgba(76, 195, 138, 0.08)',
+  },
+  progressBadgeText: {
+    fontSize: Platform.OS === 'ios' ? 13 : 10,
+    fontFamily: 'Roboto-SemiBold',
+    color: '#F0923A',
+  },
+  progressBadgeTextDone: {
     color: '#4CC38A',
   },
   chevronIcon: {

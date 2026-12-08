@@ -371,6 +371,8 @@ describe('Lists APIs and Integration Suite', () => {
         detailLoading: false,
         actionLoading: false,
         error: null,
+        listsFetchedAt: null,
+        listsStale: false,
       };
 
       const nextState = listsReducer(initialState, clearSelectedList());

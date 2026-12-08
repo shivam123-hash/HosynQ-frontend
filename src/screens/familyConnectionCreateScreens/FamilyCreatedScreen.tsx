@@ -8,7 +8,6 @@ import {
   TouchableOpacity,
   Modal,
   Pressable,
-  ActivityIndicator,
   Platform,
   KeyboardAvoidingView,
   Keyboard,
@@ -20,7 +19,9 @@ import Colors from '../../units/Colors';
 import CommonBtn from '../../components/CommonBtn';
 import CommonInput from '../../components/CommonInput';
 import AppDialog from '../../components/AppDialog';
-import AppDateTimePicker, { formatDate } from '../../components/AppDateTimePicker';
+import AppDateTimePicker, {
+  formatDate,
+} from '../../components/AppDateTimePicker';
 import ThreeDotsLoader from '../../components/ThreeDotsLoader';
 import { useAppDispatch, useAppSelector } from '../../redux';
 import {
@@ -65,9 +66,9 @@ const FamilyCreatedScreen: React.FC<FamilyCreatedScreenProps> = ({
 }) => {
   const insets = useSafeAreaInsets();
   const dispatch = useAppDispatch();
-  const authUser = useAppSelector((state) => state.auth.user);
-  const baseProfile = useAppSelector((state) => state.baseProfile);
-  const familyState = useAppSelector((state) => state.family);
+  const authUser = useAppSelector(state => state.auth.user);
+  const baseProfile = useAppSelector(state => state.baseProfile);
+  const familyState = useAppSelector(state => state.family);
   const { addMemberLoading, addMemberError } = familyState;
 
   const currentInviterName =
@@ -92,10 +93,12 @@ const FamilyCreatedScreen: React.FC<FamilyCreatedScreenProps> = ({
   const [keyboardHeight, setKeyboardHeight] = useState(0);
 
   useEffect(() => {
-    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
-    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const showEvent =
+      Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent =
+      Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
 
-    const showSub = Keyboard.addListener(showEvent, (e) => {
+    const showSub = Keyboard.addListener(showEvent, e => {
       setKeyboardHeight(e.endCoordinates ? e.endCoordinates.height : 0);
     });
     const hideSub = Keyboard.addListener(hideEvent, () => {
@@ -156,7 +159,7 @@ const FamilyCreatedScreen: React.FC<FamilyCreatedScreenProps> = ({
             birthDate: formatIsoDate(childBirthDate),
             familyRole: childFamilyRole.trim(),
           },
-        })
+        }),
       ).unwrap();
 
       // Refresh family data
@@ -293,7 +296,7 @@ const FamilyCreatedScreen: React.FC<FamilyCreatedScreenProps> = ({
                 { paddingBottom: insets.bottom + 16 },
                 keyboardHeight > 0 ? { maxHeight: '78%' } : null,
               ]}
-              onPress={(e) => e.stopPropagation()}
+              onPress={e => e.stopPropagation()}
             >
               <ScrollView
                 bounces={false}
@@ -312,7 +315,7 @@ const FamilyCreatedScreen: React.FC<FamilyCreatedScreenProps> = ({
                 <CommonInput
                   label="Full Name"
                   value={childFullName}
-                  onChangeText={(text) => {
+                  onChangeText={text => {
                     setChildFullName(text);
                     if (modalError) setModalError(null);
                   }}
@@ -355,7 +358,7 @@ const FamilyCreatedScreen: React.FC<FamilyCreatedScreenProps> = ({
                 <CommonInput
                   label="Role / Relation"
                   value={childFamilyRole}
-                  onChangeText={(text) => {
+                  onChangeText={text => {
                     setChildFamilyRole(text);
                     if (modalError) setModalError(null);
                   }}
@@ -400,7 +403,12 @@ const FamilyCreatedScreen: React.FC<FamilyCreatedScreenProps> = ({
                     disabled={addMemberLoading}
                   >
                     {addMemberLoading ? (
-                      <ThreeDotsLoader color="#FFFFFF" size={5} middleSize={7.5} spacing={3} />
+                      <ThreeDotsLoader
+                        color="#FFFFFF"
+                        size={5}
+                        middleSize={7.5}
+                        spacing={3}
+                      />
                     ) : (
                       <Text style={styles.modalAddText}>Add</Text>
                     )}
@@ -419,7 +427,7 @@ const FamilyCreatedScreen: React.FC<FamilyCreatedScreenProps> = ({
         maximumDate={new Date()}
         mode="date"
         title="Select Birth Date"
-        onConfirm={(d) => {
+        onConfirm={d => {
           setChildBirthDate(d);
           setShowDatePicker(false);
           if (modalError) setModalError(null);
@@ -449,7 +457,7 @@ const styles = StyleSheet.create({
     paddingTop: 8,
   },
   title: {
-    fontSize: RFValue(22),
+    fontSize: RFValue(20),
     fontFamily: 'Roboto-Bold',
     color: '#FFFFFF',
     textAlign: 'center',
@@ -457,7 +465,7 @@ const styles = StyleSheet.create({
     lineHeight: RFValue(28),
   },
   subtitle: {
-    fontSize: RFValue(13.5),
+    fontSize: RFValue(12),
     color: Colors.textSecondary,
     textAlign: 'center',
     marginTop: 10,
@@ -613,4 +621,3 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
 });
-

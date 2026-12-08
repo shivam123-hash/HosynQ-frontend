@@ -1,4 +1,5 @@
 import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
+import { isMutationFulfilled } from '../../cacheFreshness';
 import listsServices, {
   ListSummaryData,
   ListDetailData,
@@ -17,6 +18,10 @@ export interface ListsState {
   detailLoading: boolean;
   actionLoading: boolean;
   error: string | null;
+  /** When the active (non-archived) lists were last loaded. */
+  listsFetchedAt: number | null;
+  /** A list was changed since then; re-check on the next visit. */
+  listsStale: boolean;
 }
 
 const UUID_REGEX =
@@ -34,6 +39,8 @@ const initialState: ListsState = {
   detailLoading: false,
   actionLoading: false,
   error: null,
+  listsFetchedAt: null,
+  listsStale: false,
 };
 
 /** 1. Fetch Lists (GET /api/v1/lists) */
@@ -394,6 +401,9 @@ const listsSlice = createSlice({
       .addCase(fetchListsThunk.fulfilled, (state, action) => {
         state.loading = false;
         state.lists = action.payload;
+        // Archived lists replace `lists`, so they don't count as the cached active lists.
+        state.listsFetchedAt = action.meta?.arg ? null : Date.now();
+        state.listsStale = false;
       })
       .addCase(fetchListsThunk.rejected, (state, action) => {
         state.loading = false;
@@ -455,6 +465,18 @@ const listsSlice = createSlice({
       .addCase(fetchListSuggestionsThunk.fulfilled, (state, action) => {
         state.suggestions = action.payload;
       });
+
+    // Any change to a list or its items → cached lists need a re-check.
+    builder.addMatcher(
+      isMutationFulfilled('lists', [
+        'lists/fetchLists',
+        'lists/fetchListDetail',
+        'lists/fetchListSuggestions',
+      ]),
+      (state) => {
+        state.listsStale = true;
+      }
+    );
   },
 });
 

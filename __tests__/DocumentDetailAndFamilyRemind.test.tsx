@@ -111,13 +111,14 @@ describe('Document Details, Family Remind Selection & Delete Integration', () =>
       });
 
       const root = renderer.root;
-      // Find options button by accessibility label
-      const optionsBtn = root.findByProps({ accessibilityLabel: 'More options' });
-      expect(optionsBtn).toBeDefined();
+      // The header's right button is now a direct trash icon ("Delete document")
+      // rather than a "More options" menu trigger.
+      const deleteBtn = root.findByProps({ accessibilityLabel: 'Delete document' });
+      expect(deleteBtn).toBeDefined();
 
-      // Trigger options press
+      // Trigger delete press
       act(() => {
-        optionsBtn.props.onPress();
+        deleteBtn.props.onPress();
       });
 
       // Verify Confirmation Modal opens

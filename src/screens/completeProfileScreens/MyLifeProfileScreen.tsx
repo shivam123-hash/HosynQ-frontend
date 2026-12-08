@@ -1,4 +1,4 @@
-import React, { useEffect, useCallback } from 'react';
+import React, { useEffect, useCallback, useState } from 'react';
 import {
   View,
   Text,
@@ -20,14 +20,16 @@ import {
   fetchLifeProfileFullThunk,
   fetchLifeProfileSummaryThunk,
   loadCachedLifeProfileThunk,
-  logout,
-  resetFamilyState,
-  resetLifeProfileState,
   giveConsentThunk,
   setLifeProfileConsent,
   setConsentDenied,
 } from '../../redux';
-import { getMyMemberId, clearUserData } from '../../units/AsyncStorageManager';
+import { getMyMemberId } from '../../units/AsyncStorageManager';
+import { signOut } from '../../services/sessionManager';
+import {
+  LogoutConfirmationModal,
+  LogoutOptions,
+} from '../mainScreens/menuScreens/LogoutConfirmationModal';
 import {
   LifeProfileHeader,
   LifeProfileUserCard,
@@ -139,6 +141,8 @@ const MyLifeProfileScreen: React.FC<MyLifeProfileScreenProps> = ({
 }) => {
   const insets = useSafeAreaInsets();
   const dispatch = useAppDispatch();
+  const [showLogoutModal, setShowLogoutModal] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
   let navigation: any = null;
   try {
     navigation = useNavigation();
@@ -176,9 +180,11 @@ const MyLifeProfileScreen: React.FC<MyLifeProfileScreenProps> = ({
         const storedMemberId = await getMyMemberId();
         console.log('[MyLifeProfile] AsyncStorage stored memberId:', storedMemberId);
 
+        // An explicit memberId (e.g. owner opening a child's profile) wins;
+        // otherwise fall back to the signed-in user's own member id.
         const targetMemberId =
-          storedMemberId ||
           memberId ||
+          storedMemberId ||
           lifeProfileFull?.member?.memberId ||
           lifeProfileFull?.data?.member?.memberId ||
           (authUser as any)?.lifeProfile?.memberId ||
@@ -517,40 +523,14 @@ const MyLifeProfileScreen: React.FC<MyLifeProfileScreenProps> = ({
     navigateToSection(sectionId);
   };
 
-  const handleLogout = () => {
-    Alert.alert(
-      'Log Out',
-      'Are you sure you want to log out of your account?',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Log Out',
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              console.log('[MyLifeProfile] Logging out user...');
-              await dispatch(logout());
-              dispatch(resetFamilyState());
-              dispatch(resetLifeProfileState());
-              await clearUserData();
-              if (navigation) {
-                try {
-                  const rootNav = navigation.getParent() || navigation;
-                  rootNav.reset({
-                    index: 0,
-                    routes: [{ name: 'Auth', params: { screen: 'Onboarding' } }],
-                  });
-                } catch {
-                  navigation.navigate('Auth', { screen: 'Onboarding' });
-                }
-              }
-            } catch (err) {
-              console.log('[MyLifeProfile] Logout error:', err);
-            }
-          },
-        },
-      ]
-    );
+  const handleConfirmLogout = async (options: LogoutOptions) => {
+    setLoggingOut(true);
+    try {
+      await signOut(options);
+    } finally {
+      setLoggingOut(false);
+      setShowLogoutModal(false);
+    }
   };
 
   const handleGoToDashboard = () => {
@@ -637,12 +617,23 @@ const MyLifeProfileScreen: React.FC<MyLifeProfileScreenProps> = ({
         <TouchableOpacity
           activeOpacity={0.7}
           style={styles.logoutButton}
-          onPress={handleLogout}
+          onPress={() => setShowLogoutModal(true)}
         >
           <Feather name="log-out" size={17} color="#EF4444" />
           <Text style={styles.logoutButtonText}>Log Out</Text>
         </TouchableOpacity>
       </ScrollView>
+
+      <LogoutConfirmationModal
+        visible={showLogoutModal}
+        loading={loggingOut}
+        onClose={() => {
+          if (!loggingOut) {
+            setShowLogoutModal(false);
+          }
+        }}
+        onConfirmLogout={handleConfirmLogout}
+      />
     </View>
   );
 };

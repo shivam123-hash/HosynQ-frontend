@@ -11,6 +11,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Feather from '@react-native-vector-icons/feather';
 import { RFValue } from 'react-native-responsive-fontsize';
 import Colors from '../../../units/Colors';
+import { Fonts } from '../../../units';
 import CommonBtn from '../../../components/CommonBtn';
 
 export interface BeforeAccountSetupScreenProps {
@@ -50,7 +51,7 @@ const BeforeAccountSetupScreen: React.FC<BeforeAccountSetupScreenProps> = ({
           activeOpacity={0.7}
           style={styles.backButton}
         >
-          <Feather name="chevron-left" size={24} color="#FFFFFF" />
+          <Feather name="chevron-left" size={24} color={Colors.white} />
         </TouchableOpacity>
       </View>
 
@@ -125,7 +126,7 @@ const BeforeAccountSetupScreen: React.FC<BeforeAccountSetupScreenProps> = ({
               ]}
             >
               {isAgreed ? (
-                <Feather name="check" size={14} color="#FFFFFF" />
+                <Feather name="check" size={14} color={Colors.white} />
               ) : null}
             </View>
 
@@ -154,8 +155,8 @@ const BeforeAccountSetupScreen: React.FC<BeforeAccountSetupScreenProps> = ({
             title="Agree and continue"
             onPress={handleAgreeAndContinue}
             disabled={!isAgreed}
-            backgroundColor={isAgreed ? Colors.primary : '#4D3622'}
-            textColor={isAgreed ? '#FFFFFF' : '#8A7665'}
+            backgroundColor={isAgreed ? Colors.primary : Colors.authButtonDisabledBg}
+            textColor={isAgreed ? Colors.white : Colors.authButtonDisabledText}
             height={56}
             borderRadius={28}
             fontSize={RFValue(14)}
@@ -201,8 +202,8 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: RFValue(22),
-    fontFamily: 'Roboto-Bold',
-    color: '#FFFFFF',
+    fontFamily: Fonts.bold,
+    color: Colors.white,
     textAlign: 'center',
     lineHeight: RFValue(28),
   },
@@ -215,10 +216,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
   },
   card: {
-    backgroundColor: '#0F213A',
+    backgroundColor: Colors.authCardBg,
     borderRadius: 20,
     borderWidth: 1,
-    borderColor: '#1B3150',
+    borderColor: Colors.authCardBorder,
     paddingHorizontal: 18,
     paddingVertical: 18,
     marginTop: 26,
@@ -231,9 +232,9 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: 'rgba(255, 255, 255, 0.05)',
+    backgroundColor: Colors.whiteAlpha05,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
+    borderColor: Colors.whiteAlpha08,
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: 14,
@@ -243,8 +244,8 @@ const styles = StyleSheet.create({
   },
   itemTitle: {
     fontSize: RFValue(13.5),
-    fontFamily: 'Roboto-SemiBold',
-    color: '#FFFFFF',
+    fontFamily: Fonts.semiBold,
+    color: Colors.white,
     marginBottom: 2,
   },
   itemDescription: {
@@ -254,7 +255,7 @@ const styles = StyleSheet.create({
   },
   divider: {
     height: 1,
-    backgroundColor: '#192E4A',
+    backgroundColor: Colors.authDivider,
     marginVertical: 14,
   },
   checkboxRow: {
@@ -268,7 +269,7 @@ const styles = StyleSheet.create({
     height: 22,
     borderRadius: 6,
     borderWidth: 1.5,
-    borderColor: '#4A5E78',
+    borderColor: Colors.authCheckboxBorder,
     backgroundColor: 'transparent',
     justifyContent: 'center',
     alignItems: 'center',
@@ -280,13 +281,13 @@ const styles = StyleSheet.create({
   },
   checkboxLabel: {
     fontSize: RFValue(12.5),
-    color: '#FFFFFF',
+    color: Colors.white,
     flex: 1,
     lineHeight: RFValue(17),
   },
   linkText: {
     color: Colors.primary,
-    fontFamily: 'Roboto-SemiBold',
+    fontFamily: Fonts.semiBold,
   },
   bottomSection: {
     marginTop: 32,

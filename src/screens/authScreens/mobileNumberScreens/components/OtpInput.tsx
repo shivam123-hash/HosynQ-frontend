@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import { RFValue } from 'react-native-responsive-fontsize';
 import Colors from '../../../../units/Colors';
+import { Fonts } from '../../../../units';
 
 export interface OtpInputProps {
   length?: number;
@@ -99,7 +100,7 @@ const OtpInput: React.FC<OtpInputProps> = ({
             isFocused && (index === value.length || (index === length - 1 && value.length === length));
 
           const borderColor = hasError
-            ? '#E03137'
+            ? Colors.authError
             : isCurrentActive
             ? Colors.primary
             : Colors.border;
@@ -165,22 +166,22 @@ const styles = StyleSheet.create({
     height: 52,
     borderRadius: 12,
     borderWidth: 1.5,
-    backgroundColor: '#0C1B2E',
+    backgroundColor: Colors.otpBoxBg,
     justifyContent: 'center',
     alignItems: 'center',
   },
   activeBox: {
     borderColor: Colors.primary,
-    backgroundColor: '#112338',
+    backgroundColor: Colors.otpBoxActiveBg,
   },
   errorBox: {
-    borderColor: '#E03137',
-    backgroundColor: '#181E2E',
+    borderColor: Colors.authError,
+    backgroundColor: Colors.otpBoxErrorBg,
   },
   digitText: {
     fontSize: RFValue(18),
-    fontFamily: 'Roboto-Bold',
-    color: '#FFFFFF',
+    fontFamily: Fonts.bold,
+    color: Colors.white,
     textAlign: 'center',
   },
   cursor: {

@@ -1,4 +1,4 @@
-import React, { memo } from 'react';
+import React, { memo, ReactNode } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Image } from 'react-native';
 import Feather from '@react-native-vector-icons/feather';
 import Colors from '../units/Colors';
@@ -21,6 +21,8 @@ export interface AppTopBarProps {
   onNotificationsPress?: () => void;
   onMenuPress?: () => void;
   onCompassPress?: () => void;
+  /** Replaces the avatar on the left (e.g. a back button). */
+  leftComponent?: ReactNode;
 }
 
 const AppTopBar: React.FC<AppTopBarProps> = ({
@@ -35,6 +37,7 @@ const AppTopBar: React.FC<AppTopBarProps> = ({
   onNotificationsPress,
   onMenuPress,
   onCompassPress,
+  leftComponent,
 }) => {
   const { state: reduxState } = useOptionalRedux();
   const authUser = reduxState?.auth?.user;
@@ -54,7 +57,10 @@ const AppTopBar: React.FC<AppTopBarProps> = ({
 
   return (
     <View style={styles.container}>
-      {/* Left User Avatar Button (Tapping opens menu) */}
+      {/* Left: custom component (e.g. back button) or User Avatar Button (Tapping opens menu) */}
+      {leftComponent ? (
+        <View style={styles.leftSlot}>{leftComponent}</View>
+      ) : (
       <TouchableOpacity
         onPress={handleAvatarPress}
         activeOpacity={0.7}
@@ -88,6 +94,7 @@ const AppTopBar: React.FC<AppTopBarProps> = ({
           </View>
         )}
       </TouchableOpacity>
+      )}
 
       {/* Center Brand Title */}
       <View style={styles.brandContainer} pointerEvents="none">
@@ -140,6 +147,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     backgroundColor: Colors.avatarPlaceholderBg,
+    zIndex: 1,
+  },
+  leftSlot: {
     zIndex: 1,
   },
   avatarImage: {

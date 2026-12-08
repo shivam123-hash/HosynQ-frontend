@@ -16,7 +16,6 @@ import BottomNavBar from '../homeScreen/components/BottomNavBar';
 import { NavigationTab } from '../homeScreen/types';
 import { useAppDispatch, useAppSelector } from '../../../redux';
 import {
-  fetchTasks,
   completeTask,
   reopenTask,
   fetchTaskDetail,
@@ -25,6 +24,10 @@ import {
   deleteTask,
   reassignTask,
   createTask,
+  fetchTasksByStatusThunk,
+  shouldFetchTasksByStatus,
+  getUsableTasksEntry,
+  TaskStatusKey,
 } from '../../../redux/features/tasks/tasksSlice';
 import {
   fetchLists,
@@ -38,6 +41,8 @@ import {
   clearSelectedTrip,
 } from '../../../redux/features/trips/tripsSlice';
 import { getMyFamilyBasicThunk } from '../../../redux/features/family/familySlice';
+import { isCacheFresh } from '../../../redux/cacheFreshness';
+import { store as appStore } from '../../../redux/store';
 import { CreateTaskPayload, TaskItemData } from '../../../services/tasksServices';
 import { mapApiListSummaryToUiList } from './listApiHelpers';
 import {
@@ -67,6 +72,7 @@ import {
 } from './components';
 import { mapApiListDetailToPackingItems } from './components/tripPlanner/tripApiHelpers';
 import { TasksSkeleton, ListsSkeleton } from '../../../components/SkeletonLoader';
+import FadeInView, { useEntranceAfterLoading } from '../../../components/FadeInView';
 import { CATEGORY_META, PRIORITY_META } from './constants';
 import { TEST_TASKS } from '../../../__test_fixtures__/tasksFixtures';
 import {
@@ -214,6 +220,8 @@ const TasksScreen: React.FC<TasksScreenProps> = ({
     error: tasksError,
     counts: apiCounts,
     summary: apiSummary,
+    byStatus: tasksByStatus,
+    byStatusFailed: tasksByStatusFailed,
   } = useAppSelector((state) => state.tasks);
   const { lists: apiLists, loading: listsLoading } = useAppSelector((state) => state.lists);
   const familyState = useAppSelector((state) => state.family);
@@ -243,6 +251,10 @@ const TasksScreen: React.FC<TasksScreenProps> = ({
   );
 
   const memberFilterOptions = useMemo(() => {
+    // Members passed in as a prop (tests / previews) win over the Redux family.
+    if (initialFamilyMembers && initialFamilyMembers.length > 0) {
+      return initialFamilyMembers;
+    }
     const everyoneOpt = {
       id: 'everyone',
       name: 'Everyone',
@@ -306,10 +318,16 @@ const TasksScreen: React.FC<TasksScreenProps> = ({
           initial,
           avatarBg: m.avatarColor || (isCurrentMember ? Colors.primary : Colors.primary),
           avatarColor: Colors.white,
+          isChild:
+            m.role === 'CHILD' ||
+            m.role === 'DEPENDENT_CHILD_PROFILE' ||
+            m.relationship === 'DAUGHTER' ||
+            m.relationship === 'SON' ||
+            m.relationship === 'CHILD',
         };
       }),
     ];
-  }, [familyMembers, myMemberId, currentUser]);
+  }, [familyMembers, myMemberId, currentUser, initialFamilyMembers]);
 
   const isTestEnv =
     typeof (globalThis as any).process !== 'undefined' &&
@@ -493,63 +511,42 @@ const TasksScreen: React.FC<TasksScreenProps> = ({
   const [tripInitialScreen, setTripInitialScreen] = useState<TripScreenName>('overview');
   const fetchedOverviewTripIdRef = useRef<string | null>(null);
 
-  // Task cache by status using useRef to avoid re-rendering and flickering on tab toggles
-  const tasksCacheRef = useRef<{
-    pending: TaskItem[] | null;
-    completed: TaskItem[] | null;
-  }>({
-    pending: null,
-    completed: null,
-  });
-
-  const isFetchingRef = useRef<{
-    pending: boolean;
-    completed: boolean;
-  }>({
-    pending: false,
-    completed: false,
-  });
-
   const [refreshing, setRefreshing] = useState(false);
 
+  // Tasks are cached per status in Redux (tasks.byStatus), so switching tabs
+  // shows the last list at once. A request goes out only when the cache is
+  // missing, from another day, marked stale by a change, or older than 60 s.
+  const usablePending = getUsableTasksEntry(tasksByStatus?.PENDING);
+  const usableDone = getUsableTasksEntry(tasksByStatus?.DONE);
+  const tasksByStatusRef = useRef(tasksByStatus);
+  tasksByStatusRef.current = tasksByStatus;
+
+  /** Fetch one status; `force` skips the cache check (pull-to-refresh, error recovery). */
   const fetchTasksByStatus = useCallback(
-    async (status: 'PENDING' | 'DONE', forceRefresh = false) => {
-      const key = status === 'PENDING' ? 'pending' : 'completed';
-      if (!forceRefresh && tasksCacheRef.current[key] !== null) {
-        return;
+    (status: TaskStatusKey, force = false) => {
+      if (!force && !shouldFetchTasksByStatus(tasksByStatusRef.current?.[status])) {
+        return Promise.resolve();
       }
-      if (isFetchingRef.current[key]) return;
-      isFetchingRef.current[key] = true;
-
-      try {
-        console.log(`[TasksScreen] Fetching ${status} tasks from server...`);
-        const res = await dispatch(
-          fetchTasks({
-            status,
-            today: new Date().toISOString().slice(0, 10),
-          })
-        ).unwrap();
-
-        const uiItems = (res.tasks || []).map(mapApiTaskToUiTask);
-        tasksCacheRef.current[key] = uiItems;
-
-        setTasks((prev) => {
-          const otherKey = key === 'pending' ? 'completed' : 'pending';
-          const otherItems =
-            tasksCacheRef.current[otherKey] ||
-            prev.filter((t) => (key === 'pending' ? t.isCompleted : !t.isCompleted));
-          return key === 'pending'
-            ? [...uiItems, ...otherItems]
-            : [...otherItems, ...uiItems];
-        });
-      } catch (e) {
-        console.log(`[TasksScreen] Failed to fetch ${status} tasks:`, e);
-      } finally {
-        isFetchingRef.current[key] = false;
-      }
+      return dispatch(fetchTasksByStatusThunk({ status }));
     },
     [dispatch]
   );
+
+  // Keep the screen's list in step with the cache (server data + confirmed changes).
+  const pendingItems = usablePending?.items;
+  const doneItems = usableDone?.items;
+  useEffect(() => {
+    if (!pendingItems && !doneItems) return;
+    setTasks((prev) => {
+      const pending = pendingItems
+        ? pendingItems.map(mapApiTaskToUiTask)
+        : prev.filter((t) => !t.isCompleted);
+      const done = doneItems
+        ? doneItems.map(mapApiTaskToUiTask)
+        : prev.filter((t) => t.isCompleted);
+      return [...pending, ...done];
+    });
+  }, [pendingItems, doneItems]);
 
   const loadLists = useCallback(() => {
     dispatch(fetchLists());
@@ -559,11 +556,19 @@ const TasksScreen: React.FC<TasksScreenProps> = ({
     dispatch(fetchTripsThunk({ tab: 'UPCOMING', page: 1, limit: 20 }));
   }, [dispatch]);
 
-  // Initial load: fetch family, lists, trips, and both task statuses (pending + done)
+  // Initial load: only what is missing, changed (stale) or older than 60 s.
+  // Switching tabs back here within a minute shows the cached data with no calls.
   useEffect(() => {
-    dispatch(getMyFamilyBasicThunk());
-    loadLists();
-    loadTrips();
+    const { family, lists, trips } = appStore.getState();
+    if (!isCacheFresh(family.basicFamilyFetchedAt, family.basicFamilyStale)) {
+      dispatch(getMyFamilyBasicThunk());
+    }
+    if (!isCacheFresh(lists.listsFetchedAt, lists.listsStale)) {
+      loadLists();
+    }
+    if (!isCacheFresh(trips.upcomingFetchedAt, trips.tripsStale)) {
+      loadTrips();
+    }
     fetchTasksByStatus('PENDING');
     fetchTasksByStatus('DONE');
   }, [dispatch, loadLists, loadTrips, fetchTasksByStatus]);
@@ -596,7 +601,14 @@ const TasksScreen: React.FC<TasksScreenProps> = ({
       const topTrip = upcomingTrips[0];
       if (!isTestEnv && topTrip.id && isUUID(topTrip.id) && fetchedOverviewTripIdRef.current !== topTrip.id) {
         fetchedOverviewTripIdRef.current = topTrip.id;
-        dispatch(fetchTripDetailThunk(topTrip.id));
+        // Skip the detail call when this trip's detail is already cached and fresh.
+        const tripsState = appStore.getState().trips;
+        const detailFresh =
+          tripsState.selectedTrip?.id === topTrip.id &&
+          isCacheFresh(tripsState.selectedTripFetchedAt, tripsState.tripsStale);
+        if (!detailFresh) {
+          dispatch(fetchTripDetailThunk(topTrip.id));
+        }
       }
 
       const detailOrSummary =
@@ -714,13 +726,6 @@ const TasksScreen: React.FC<TasksScreenProps> = ({
       completedBy: 'You',
     };
 
-    if (tasksCacheRef.current.pending) {
-      tasksCacheRef.current.pending = tasksCacheRef.current.pending.filter((t) => t.id !== task.id);
-    }
-    if (tasksCacheRef.current.completed) {
-      tasksCacheRef.current.completed = [updatedTask, ...tasksCacheRef.current.completed];
-    }
-
     setTasks((prev) =>
       prev.map((t) => (t.id === task.id ? updatedTask : t))
     );
@@ -753,13 +758,6 @@ const TasksScreen: React.FC<TasksScreenProps> = ({
       completedAt: undefined,
       completedBy: undefined,
     };
-
-    if (tasksCacheRef.current.completed) {
-      tasksCacheRef.current.completed = tasksCacheRef.current.completed.filter((t) => t.id !== task.id);
-    }
-    if (tasksCacheRef.current.pending) {
-      tasksCacheRef.current.pending = [updatedTask, ...tasksCacheRef.current.pending];
-    }
 
     setTasks((prev) =>
       prev.map((t) => (t.id === task.id ? updatedTask : t))
@@ -798,17 +796,6 @@ const TasksScreen: React.FC<TasksScreenProps> = ({
         assigneeInitial: displayName === 'You' ? 'P' : displayName[0],
       };
 
-      if (tasksCacheRef.current.pending) {
-        tasksCacheRef.current.pending = tasksCacheRef.current.pending.map((t) =>
-          t.id === task.id ? updatedTask : t
-        );
-      }
-      if (tasksCacheRef.current.completed) {
-        tasksCacheRef.current.completed = tasksCacheRef.current.completed.map((t) =>
-          t.id === task.id ? updatedTask : t
-        );
-      }
-
       setTasks((prev) =>
         prev.map((t) => (t.id === task.id ? updatedTask : t))
       );
@@ -835,12 +822,6 @@ const TasksScreen: React.FC<TasksScreenProps> = ({
   // Delete task
   const handleDeleteTask = useCallback(async (task: TaskItem) => {
     const previousTasks = tasks;
-    if (tasksCacheRef.current.pending) {
-      tasksCacheRef.current.pending = tasksCacheRef.current.pending.filter((t) => t.id !== task.id);
-    }
-    if (tasksCacheRef.current.completed) {
-      tasksCacheRef.current.completed = tasksCacheRef.current.completed.filter((t) => t.id !== task.id);
-    }
     setTasks((prev) => prev.filter((t) => t.id !== task.id));
 
     try {
@@ -867,16 +848,31 @@ const TasksScreen: React.FC<TasksScreenProps> = ({
     (newTaskData: Partial<TaskItem>) => {
       if (newTaskData.id) {
         const item = newTaskData as TaskItem;
-        if (tasksCacheRef.current.pending) {
-          tasksCacheRef.current.pending = [item, ...tasksCacheRef.current.pending];
-        }
-        setTasks((prev) => [item, ...prev]);
+        setTasks((prev) => [item, ...prev.filter((t) => t.id !== item.id)]);
       }
       setStatusTab('pending');
-      fetchTasksByStatus('PENDING', true);
+      // createTaskThunk already refreshes PENDING once; no second call here.
     },
-    [fetchTasksByStatus]
+    []
   );
+
+  // Skeleton only on a first load with nothing cached for today.
+  const showTasksSkeleton =
+    !forceEmpty &&
+    tasks.length === 0 &&
+    (tasksLoading ||
+      (!isTestEnv &&
+        initialTasks === undefined &&
+        !usablePending &&
+        !tasksByStatusFailed?.PENDING));
+
+  // When the skeleton gives way to content, sections fade in from the top.
+  const showListsSkeleton =
+    ((listsLoading && lists.length === 0) ||
+      (tripsLoading && upcomingTrips.length === 0 && !tripData)) &&
+    !forceEmpty;
+  const animateTasksEntrance = useEntranceAfterLoading(mainTab === 'tasks' && showTasksSkeleton);
+  const animateListsEntrance = useEntranceAfterLoading(mainTab === 'lists' && showListsSkeleton);
 
   // Pending count & Completed count
   const pendingTasksAll = useMemo(
@@ -888,31 +884,41 @@ const TasksScreen: React.FC<TasksScreenProps> = ({
     [tasks]
   );
 
+  const cachedCounts = usablePending?.counts ?? usableDone?.counts;
+  const cachedSummary = usablePending?.summary;
   const pendingCount =
-    apiCounts?.pending !== undefined
+    cachedCounts?.pending !== undefined
+      ? cachedCounts.pending
+      : apiCounts?.pending !== undefined
       ? apiCounts.pending
       : pendingTasksAll.length;
   const completedCount =
-    apiCounts?.completed !== undefined
+    cachedCounts?.completed !== undefined
+      ? cachedCounts.completed
+      : apiCounts?.completed !== undefined
       ? apiCounts.completed
       : completedTasksAll.length;
 
   const overdueCount = useMemo(
     () =>
-      apiSummary?.overdue !== undefined
+      cachedSummary?.overdue !== undefined
+        ? cachedSummary.overdue
+        : apiSummary?.overdue !== undefined
         ? apiSummary.overdue
         : pendingTasksAll.filter((t) => t.isOverdue || t.dueType === 'overdue').length,
-    [apiSummary?.overdue, pendingTasksAll]
+    [cachedSummary?.overdue, apiSummary?.overdue, pendingTasksAll]
   );
 
   const dueThisWeekCount = useMemo(
     () =>
-      apiSummary?.dueThisWeek !== undefined
+      cachedSummary?.dueThisWeek !== undefined
+        ? cachedSummary.dueThisWeek
+        : apiSummary?.dueThisWeek !== undefined
         ? apiSummary.dueThisWeek
         : pendingTasksAll.filter(
           (t) => t.dueType === 'this_week' || t.dueType === 'today'
         ).length,
-    [apiSummary?.dueThisWeek, pendingTasksAll]
+    [cachedSummary?.dueThisWeek, apiSummary?.dueThisWeek, pendingTasksAll]
   );
 
   // Active filter count check
@@ -1132,92 +1138,100 @@ const TasksScreen: React.FC<TasksScreenProps> = ({
         />
 
         {mainTab === 'lists' ? (
-          ((listsLoading && lists.length === 0) ||
-            (tripsLoading && upcomingTrips.length === 0 && !tripData)) &&
-          !forceEmpty ? (
+          showListsSkeleton ? (
             <ListsSkeleton />
           ) : (
-            <ListsOverviewSection
-              lists={lists}
-              tripData={tripData}
-              totalTripsCount={(tripCounts?.upcoming || 0) + (tripCounts?.past || 0)}
-              onSelectList={(list) => setSelectedList(list)}
-              onCreateNewList={(prefillType) => {
-                setNewListPrefillType(prefillType || 'grocery');
-                setNewListModalVisible(true);
-              }}
-              onOpenVacationPlanner={() => {
-                if (tripData) {
-                  setActiveTripDraft(tripData);
-                  if (tripData.id && isUUID(tripData.id)) {
-                    dispatch(fetchTripDetailThunk(tripData.id));
+            <FadeInView enabled={animateListsEntrance}>
+              <ListsOverviewSection
+                lists={lists}
+                tripData={tripData}
+                totalTripsCount={(tripCounts?.upcoming || 0) + (tripCounts?.past || 0)}
+                onSelectList={(list) => setSelectedList(list)}
+                onCreateNewList={(prefillType) => {
+                  setNewListPrefillType(prefillType || 'grocery');
+                  setNewListModalVisible(true);
+                }}
+                onOpenVacationPlanner={() => {
+                  if (tripData) {
+                    setActiveTripDraft(tripData);
+                    if (tripData.id && isUUID(tripData.id)) {
+                      dispatch(fetchTripDetailThunk(tripData.id));
+                    }
+                  } else {
+                    dispatch(clearSelectedTrip());
+                    setActiveTripDraft(createEmptyTripData(tripMembers));
                   }
-                } else {
+                  setTripInitialScreen('overview');
+                  setTripPlannerVisible(true);
+                }}
+                onPlanNewTrip={() => {
                   dispatch(clearSelectedTrip());
                   setActiveTripDraft(createEmptyTripData(tripMembers));
-                }
-                setTripInitialScreen('overview');
-                setTripPlannerVisible(true);
-              }}
-              onPlanNewTrip={() => {
-                dispatch(clearSelectedTrip());
-                setActiveTripDraft(createEmptyTripData(tripMembers));
-                setTripInitialScreen('overview');
-                setTripPlannerVisible(true);
-              }}
-              onOpenTripsList={() => setTripsListVisible(true)}
-            />
+                  setTripInitialScreen('overview');
+                  setTripPlannerVisible(true);
+                }}
+                onOpenTripsList={() => setTripsListVisible(true)}
+              />
+            </FadeInView>
           )
-        ) : tasksLoading && tasks.length === 0 && !forceEmpty ? (
+        ) : showTasksSkeleton ? (
           <TasksSkeleton />
         ) : hasZeroTasksOverall ? (
           /* TSK-03: No tasks yet */
-          <NoTasksEmptyState
-            onAddTaskPress={() => setCreateModalVisible(true)}
-            onSelectSuggestion={(sugTitle) => {
-              setPrefillTitle(sugTitle);
-              setCreateModalVisible(true);
-            }}
-          />
+          <FadeInView enabled={animateTasksEntrance}>
+            <NoTasksEmptyState
+              onAddTaskPress={() => setCreateModalVisible(true)}
+              onSelectSuggestion={(sugTitle) => {
+                setPrefillTitle(sugTitle);
+                setCreateModalVisible(true);
+              }}
+            />
+          </FadeInView>
         ) : (
           <>
             {/* Status Tabs (Pending / Completed) */}
-            <TasksStatusTabs
-              status={statusTab}
-              onSelectStatus={handleSelectStatusTab}
-              pendingCount={pendingCount}
-              completedCount={completedCount}
-            />
+            <FadeInView index={0} enabled={animateTasksEntrance}>
+              <TasksStatusTabs
+                status={statusTab}
+                onSelectStatus={handleSelectStatusTab}
+                pendingCount={pendingCount}
+                completedCount={completedCount}
+              />
+            </FadeInView>
 
             {/* Family Member Avatar Filter */}
-            <FamilyMemberAvatarFilter
-              members={memberFilterOptions}
-              selectedMemberId={selectedMemberId}
-              onSelectMember={handleSelectMember}
-            />
+            <FadeInView index={1} enabled={animateTasksEntrance}>
+              <FamilyMemberAvatarFilter
+                members={memberFilterOptions}
+                selectedMemberId={selectedMemberId}
+                onSelectMember={handleSelectMember}
+              />
+            </FadeInView>
 
             <Animated.View style={{ opacity: statusContentOpacity }}>
               {statusTab === 'pending' ? (
                 <>
                   {/* Overdue & Due This Week Alert Cards ALWAYS VISIBLE */}
-                  <PendingAlertCardsRow
-                    overdueCount={overdueCount}
-                    dueThisWeekCount={dueThisWeekCount}
-                    isOverdueActive={filters.due === 'overdue'}
-                    isDueThisWeekActive={filters.due === 'this_week'}
-                    onPressOverdue={() =>
-                      setFilters((prev) => ({
-                        ...prev,
-                        due: prev.due === 'overdue' ? 'any' : 'overdue',
-                      }))
-                    }
-                    onPressDueThisWeek={() =>
-                      setFilters((prev) => ({
-                        ...prev,
-                        due: prev.due === 'this_week' ? 'any' : 'this_week',
-                      }))
-                    }
-                  />
+                  <FadeInView index={2} enabled={animateTasksEntrance}>
+                    <PendingAlertCardsRow
+                      overdueCount={overdueCount}
+                      dueThisWeekCount={dueThisWeekCount}
+                      isOverdueActive={filters.due === 'overdue'}
+                      isDueThisWeekActive={filters.due === 'this_week'}
+                      onPressOverdue={() =>
+                        setFilters((prev) => ({
+                          ...prev,
+                          due: prev.due === 'overdue' ? 'any' : 'overdue',
+                        }))
+                      }
+                      onPressDueThisWeek={() =>
+                        setFilters((prev) => ({
+                          ...prev,
+                          due: prev.due === 'this_week' ? 'any' : 'this_week',
+                        }))
+                      }
+                    />
+                  </FadeInView>
 
                   {/* If filters result in 0 tasks: TSK-05 */}
                   {hasZeroMatchingFilters ? (
@@ -1256,27 +1270,34 @@ const TasksScreen: React.FC<TasksScreenProps> = ({
                       </Text>
                     </View>
                   ) : (
-                    categorizedPendingTasks.map((group) => (
-                      <TaskCategoryAccordion
+                    categorizedPendingTasks.map((group, groupIndex) => (
+                      <FadeInView
                         key={group.category}
-                        categoryTitle={group.title}
-                        categoryColor={group.color}
-                        items={group.items}
-                        isExpanded={!!expandedCategories[group.category]}
-                        onToggleExpand={() => handleToggleCategory(group.category)}
-                        onToggleComplete={handleCompleteTask}
-                        onSelectTask={handleTaskPress}
-                      />
+                        index={3 + groupIndex}
+                        enabled={animateTasksEntrance}
+                      >
+                        <TaskCategoryAccordion
+                          categoryTitle={group.title}
+                          categoryColor={group.color}
+                          items={group.items}
+                          isExpanded={!!expandedCategories[group.category]}
+                          onToggleExpand={() => handleToggleCategory(group.category)}
+                          onToggleComplete={handleCompleteTask}
+                          onSelectTask={handleTaskPress}
+                        />
+                      </FadeInView>
                     ))
                   )}
                 </>
               ) : (
                 /* Completed Tasks List */
-                <CompletedTasksList
-                  tasks={filteredTasks}
-                  onReopenTask={handleReopenTask}
-                  onSelectTask={handleTaskPress}
-                />
+                <FadeInView index={2} enabled={animateTasksEntrance}>
+                  <CompletedTasksList
+                    tasks={filteredTasks}
+                    onReopenTask={handleReopenTask}
+                    onSelectTask={handleTaskPress}
+                  />
+                </FadeInView>
               )}
             </Animated.View>
           </>

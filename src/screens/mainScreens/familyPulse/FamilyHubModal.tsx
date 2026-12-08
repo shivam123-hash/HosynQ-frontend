@@ -43,6 +43,12 @@ export interface FamilyHubModalProps {
   onOpenCompass?: () => void;
   onOpenMembers?: () => void;
   initialFamily?: any;
+  /**
+   * Render as a navigation stack screen (FamilyHub route) instead of a native
+   * Modal. Members / child profile then push on the same stack: no modal has
+   * to close first, so there's no flicker.
+   */
+  isScreen?: boolean;
 }
 
 interface MemberHub {
@@ -187,6 +193,7 @@ export const FamilyHubModal: React.FC<FamilyHubModalProps> = ({
   onOpenCompass,
   onOpenMembers,
   initialFamily,
+  isScreen = false,
 }) => {
   const insets = useSafeAreaInsets();
   const dispatch = useAppDispatch();
@@ -216,7 +223,6 @@ export const FamilyHubModal: React.FC<FamilyHubModalProps> = ({
   const [showMoodModal, setShowMoodModal] = useState(false);
   const [showVaultModal, setShowVaultModal] = useState(false);
   const [showMembersModal, setShowMembersModal] = useState(false);
-
   const serverMood = mapApiMoodToUiType(pulseState?.home?.moods?.mine);
   useEffect(() => {
     if (serverMood) {
@@ -328,13 +334,7 @@ export const FamilyHubModal: React.FC<FamilyHubModalProps> = ({
     }
   };
 
-  return (
-    <Modal
-      visible={visible}
-      animationType="slide"
-      transparent={false}
-      onRequestClose={onClose}
-    >
+  const hubContent = (
       <View style={[styles.container, { paddingTop: Math.max(insets.top, 16) }]}>
         <StatusBar barStyle="light-content" />
 
@@ -580,7 +580,8 @@ export const FamilyHubModal: React.FC<FamilyHubModalProps> = ({
                 <TouchableOpacity
                   style={styles.gridCard}
                   onPress={() => {
-                    onClose();
+                    // As a stack screen the callback navigates itself; closing first would unmount the hub.
+                    if (!isScreen) onClose();
                     onOpenChat?.();
                   }}
                   activeOpacity={0.85}
@@ -622,7 +623,8 @@ export const FamilyHubModal: React.FC<FamilyHubModalProps> = ({
                   style={styles.gridCard}
                   activeOpacity={0.85}
                   onPress={() => {
-                    onClose();
+                    // As a stack screen the callback navigates itself; closing first would unmount the hub.
+                    if (!isScreen) onClose();
                     onOpenCompass?.();
                   }}
                   accessibilityRole="button"
@@ -783,6 +785,20 @@ export const FamilyHubModal: React.FC<FamilyHubModalProps> = ({
           onClose={() => setShowMembersModal(false)}
         />
       </View>
+  );
+
+  if (isScreen) {
+    return hubContent;
+  }
+
+  return (
+    <Modal
+      visible={visible}
+      animationType="slide"
+      transparent={false}
+      onRequestClose={onClose}
+    >
+      {hubContent}
     </Modal>
   );
 };

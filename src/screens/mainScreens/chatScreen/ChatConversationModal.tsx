@@ -135,6 +135,7 @@ export const ChatConversationModal: React.FC<ChatConversationModalProps> = ({
   memberCountText: propMemberCount,
   onOpenVault,
   onNavigateToItem,
+  isOffline = false,
 }) => {
   const insets = useSafeAreaInsets();
   const dispatch = useAppDispatch();
@@ -259,6 +260,7 @@ export const ChatConversationModal: React.FC<ChatConversationModalProps> = ({
         createdAt: new Date().toISOString(),
         reactions: [],
         isMine: true,
+        sendStatus: 'sending',
         replyTo: replyingTo
           ? {
             id: replyingTo.id,
@@ -302,7 +304,7 @@ export const ChatConversationModal: React.FC<ChatConversationModalProps> = ({
       if (!activeThreadId) return;
 
       const clientId = generateUUID();
-      dispatch(
+      (dispatch(
         sendChatPhoto({
           threadId: activeThreadId,
           payload: {
@@ -316,7 +318,11 @@ export const ChatConversationModal: React.FC<ChatConversationModalProps> = ({
             replyToId: replyingTo?.id,
           },
         })
-      );
+      ) as any)
+        .unwrap()
+        .catch(() => {
+          Alert.alert('Photo not sent', 'Check your connection and try again.');
+        });
 
       setInputText('');
       setReplyingTo(null);
@@ -334,7 +340,7 @@ export const ChatConversationModal: React.FC<ChatConversationModalProps> = ({
       const itemType =
         item.type === 'task' ? 'TASK' : item.type === 'event' ? 'EVENT' : 'LIST';
 
-      dispatch(
+      (dispatch(
         sendChatMessage({
           threadId: activeThreadId,
           payload: {
@@ -343,10 +349,51 @@ export const ChatConversationModal: React.FC<ChatConversationModalProps> = ({
             itemId: item.id,
           },
         })
+      ) as any)
+        .unwrap()
+        .catch(() => {
+          Alert.alert('Not shared', 'Check your connection and try again.');
+        });
+    },
+    [activeThreadId, dispatch]
+  );
+
+  // Send a failed text message again (same clientId, so the server never duplicates it).
+  const handleRetryMessage = useCallback(
+    (msg: ApiChatMessage) => {
+      if (!activeThreadId || !msg.clientId || msg.sendStatus === 'sending') return;
+      dispatch(
+        sendChatMessage({
+          threadId: activeThreadId,
+          payload: {
+            clientId: msg.clientId,
+            text: msg.text || undefined,
+            replyToId: msg.replyTo?.id,
+          },
+        })
       );
     },
     [activeThreadId, dispatch]
   );
+
+  // Offline banner: forced by the caller, or my last send failed with no connection.
+  const failedMessages = useMemo(
+    () => messages.filter((m) => m.isMine !== false && m.sendStatus === 'failed'),
+    [messages]
+  );
+  const showOfflineBanner = isOffline || failedMessages.some((m) => m.sendFailedOffline);
+
+  // Back online (live connection restored): send what failed, once.
+  const wasSocketConnectedRef = useRef(chatState.socketConnected);
+  useEffect(() => {
+    const was = wasSocketConnectedRef.current;
+    wasSocketConnectedRef.current = chatState.socketConnected;
+    if (!was && chatState.socketConnected) {
+      failedMessages.forEach(handleRetryMessage);
+    }
+    // Only when the connection state flips.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chatState.socketConnected]);
 
   // Interactive Card Action Handlers - Direct-to-Direct modal on top of chat (Zero-flicker)
   const handleCardAction = useCallback(
@@ -600,13 +647,41 @@ export const ChatConversationModal: React.FC<ChatConversationModalProps> = ({
                   styles.metaRowWithReactions,
                 ]}
               >
-                <Text style={styles.metaTimeText}>{timeStr}</Text>
-                <Feather
-                  name={item.seenBy && item.seenBy.length > 0 ? 'check-circle' : 'check'}
-                  size={13}
-                  color={item.seenBy && item.seenBy.length > 0 ? Colors.accentTeal : '#1FA066'}
-                  style={styles.checkIcon}
-                />
+                {item.sendStatus === 'failed' ? (
+                  <TouchableOpacity
+                    style={styles.failedRow}
+                    onPress={() => handleRetryMessage(item)}
+                    accessibilityRole="button"
+                    accessibilityLabel="Message not sent. Tap to retry"
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  >
+                    <Feather name="alert-circle" size={13} color={Colors.danger} />
+                    <Text style={styles.failedText}>
+                      {'Not sent. '}
+                      <Text style={styles.retryText}>Tap to retry</Text>
+                    </Text>
+                  </TouchableOpacity>
+                ) : (
+                  <>
+                    <Text style={styles.metaTimeText}>{timeStr}</Text>
+                    {item.sendStatus === 'sending' ? (
+                      <Feather
+                        name="clock"
+                        size={12}
+                        color="#8A97AB"
+                        style={styles.checkIcon}
+                        accessibilityLabel="Sending"
+                      />
+                    ) : (
+                      <Feather
+                        name={item.seenBy && item.seenBy.length > 0 ? 'check-circle' : 'check'}
+                        size={13}
+                        color={item.seenBy && item.seenBy.length > 0 ? Colors.accentTeal : '#1FA066'}
+                        style={styles.checkIcon}
+                      />
+                    )}
+                  </>
+                )}
               </View>
             </View>
           ) : (
@@ -700,7 +775,7 @@ export const ChatConversationModal: React.FC<ChatConversationModalProps> = ({
         </View>
       );
     },
-    [messages, myLastReadAt, handleCardAction]
+    [messages, myLastReadAt, handleCardAction, handleRetryMessage]
   );
 
   // Render Reactions Row attached to a bubble's corner
@@ -970,6 +1045,15 @@ export const ChatConversationModal: React.FC<ChatConversationModalProps> = ({
               },
             ]}
           />
+
+          {showOfflineBanner && (
+            <View style={styles.offlineBanner} accessibilityRole="alert">
+              <Feather name="wifi-off" size={14} color={Colors.white} />
+              <Text style={styles.offlineBannerText}>
+                No internet. Messages will send when you’re back online.
+              </Text>
+            </View>
+          )}
 
           {/* Main Message Stream or Empty State */}
           {messagesLoading && messages.length === 0 ? (
@@ -1490,6 +1574,32 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontFamily: 'Roboto-Medium',
     lineHeight: 20,
+  },
+  offlineBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: Colors.danger,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+  },
+  offlineBannerText: {
+    flex: 1,
+    fontSize: 13,
+    color: Colors.white,
+  },
+  failedRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  failedText: {
+    fontSize: 12,
+    color: Colors.danger,
+  },
+  retryText: {
+    fontWeight: '700',
+    textDecorationLine: 'underline',
   },
   outgoingMetaRow: {
     flexDirection: 'row',

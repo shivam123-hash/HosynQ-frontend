@@ -53,6 +53,10 @@ export interface ApiChatMessage {
   myReaction?: string | null;
   seenBy?: Array<{ memberId: string; fullName: string | null }> | null;
   card?: ApiChatSharedCard | null;
+  /** Client-only: my message still on its way, or it failed to send. */
+  sendStatus?: 'sending' | 'failed';
+  /** Client-only: it failed because there was no connection. */
+  sendFailedOffline?: boolean;
 }
 
 export interface ApiChatLastMessage {

@@ -7,7 +7,6 @@ import {
   StatusBar,
   ScrollView,
   Platform,
-  Alert,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Feather from '@react-native-vector-icons/feather';
@@ -55,9 +54,12 @@ const DeviceSecurityScreen: React.FC<DeviceSecurityScreenProps> = ({
 
   useEffect(() => {
     // Detect hardware capabilities on mount
-    biometricService.checkAvailability().then((res) => {
+    biometricService.checkAvailability().then(res => {
       setDetectedSensor(res.sensorName);
-      if (res.biometryType === 'FaceID' || (Platform.OS === 'ios' && res.available)) {
+      if (
+        res.biometryType === 'FaceID' ||
+        (Platform.OS === 'ios' && res.available)
+      ) {
         setIsFaceIdDevice(true);
         setSelectedSecurity('facelock');
       }
@@ -70,7 +72,8 @@ const DeviceSecurityScreen: React.FC<DeviceSecurityScreenProps> = ({
     setErrorMessage(null);
 
     try {
-      const { available, sensorName } = await biometricService.checkAvailability();
+      const { available, sensorName } =
+        await biometricService.checkAvailability();
 
       if (!available) {
         setLoading(false);
@@ -79,7 +82,7 @@ const DeviceSecurityScreen: React.FC<DeviceSecurityScreenProps> = ({
           title: 'Biometrics Not Active',
           message: `Biometric sensor (${sensorName}) was not detected on this device. Do you want to proceed to the next step?`,
           onConfirm: async () => {
-            setSensorNotice((prev) => ({ ...prev, visible: false }));
+            setSensorNotice(prev => ({ ...prev, visible: false }));
             await biometricService.savePreference(true, selectedSecurity);
             onContinue?.(selectedSecurity);
           },
@@ -92,28 +95,39 @@ const DeviceSecurityScreen: React.FC<DeviceSecurityScreenProps> = ({
           ? 'Scan Face ID to set up HosynQ lock'
           : 'Touch fingerprint sensor to set up HosynQ lock';
 
-      console.log('[DeviceSecurityScreen] Prompting for biometric setup:', promptMsg);
+      console.log(
+        '[DeviceSecurityScreen] Prompting for biometric setup:',
+        promptMsg,
+      );
       const authResult = await biometricService.authenticate(promptMsg);
 
       if (!authResult.success) {
         setLoading(false);
         if (authResult.cancelled) {
-          console.log('[DeviceSecurityScreen] Biometric setup prompt cancelled by user');
+          console.log(
+            '[DeviceSecurityScreen] Biometric setup prompt cancelled by user',
+          );
           return;
         }
         setErrorMessage(
-          authResult.error || 'Biometric verification failed. Please try again.'
+          authResult.error ||
+            'Biometric verification failed. Please try again.',
         );
         return;
       }
 
-      console.log('[DeviceSecurityScreen] ✅ Biometric setup successfully verified!');
+      console.log(
+        '[DeviceSecurityScreen] ✅ Biometric setup successfully verified!',
+      );
 
       // Save preference so app remembers user choice on re-open
       await biometricService.savePreference(true, selectedSecurity);
       onContinue?.(selectedSecurity);
     } catch (error: any) {
-      console.log('[DeviceSecurityScreen] Biometric verification warning:', error);
+      console.log(
+        '[DeviceSecurityScreen] Biometric verification warning:',
+        error,
+      );
       setLoading(false);
       setSensorNotice({
         visible: true,
@@ -122,7 +136,7 @@ const DeviceSecurityScreen: React.FC<DeviceSecurityScreenProps> = ({
           error?.message ||
           'Biometric verification could not be completed on this device. Do you want to proceed?',
         onConfirm: async () => {
-          setSensorNotice((prev) => ({ ...prev, visible: false }));
+          setSensorNotice(prev => ({ ...prev, visible: false }));
           await biometricService.savePreference(true, selectedSecurity);
           onContinue?.(selectedSecurity);
         },
@@ -133,7 +147,12 @@ const DeviceSecurityScreen: React.FC<DeviceSecurityScreenProps> = ({
   };
 
   return (
-    <View style={[styles.container, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
+    <View
+      style={[
+        styles.container,
+        { paddingTop: insets.top, paddingBottom: insets.bottom },
+      ]}
+    >
       <StatusBar barStyle="light-content" />
 
       {/* Header Row */}
@@ -179,7 +198,7 @@ const DeviceSecurityScreen: React.FC<DeviceSecurityScreenProps> = ({
             description="Fastest. Uses the biometrics already on your phone."
             isRecommended={!isFaceIdDevice}
             isSelected={selectedSecurity === 'fingerprint'}
-            onSelect={(id) => {
+            onSelect={id => {
               setSelectedSecurity(id as SecurityOptionType);
               setErrorMessage(null);
             }}
@@ -199,16 +218,12 @@ const DeviceSecurityScreen: React.FC<DeviceSecurityScreenProps> = ({
             description="Quick & secure. Uses facial recognition on your phone."
             isRecommended={isFaceIdDevice}
             isSelected={selectedSecurity === 'facelock'}
-            onSelect={(id) => {
+            onSelect={id => {
               setSelectedSecurity(id as SecurityOptionType);
               setErrorMessage(null);
             }}
             icon={
-              <Ionicons
-                name="scan-outline"
-                size={24}
-                color={Colors.primary}
-              />
+              <Ionicons name="scan-outline" size={24} color={Colors.primary} />
             }
           />
         </View>
@@ -217,7 +232,12 @@ const DeviceSecurityScreen: React.FC<DeviceSecurityScreenProps> = ({
         <View style={styles.bottomSection}>
           {errorMessage ? (
             <View style={styles.errorContainer}>
-              <Feather name="alert-circle" size={14} color="#EF4444" style={styles.errorIcon} />
+              <Feather
+                name="alert-circle"
+                size={14}
+                color="#EF4444"
+                style={styles.errorIcon}
+              />
               <Text style={styles.errorText}>{errorMessage}</Text>
             </View>
           ) : null}
@@ -250,7 +270,7 @@ const DeviceSecurityScreen: React.FC<DeviceSecurityScreenProps> = ({
         confirmColor="#F0913A"
         iconName="shield"
         onConfirm={sensorNotice.onConfirm}
-        onCancel={() => setSensorNotice((prev) => ({ ...prev, visible: false }))}
+        onCancel={() => setSensorNotice(prev => ({ ...prev, visible: false }))}
       />
     </View>
   );

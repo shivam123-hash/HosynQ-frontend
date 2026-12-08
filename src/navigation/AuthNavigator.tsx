@@ -1,5 +1,5 @@
 import React from 'react';
-import { Alert } from 'react-native';
+import { Alert, Platform } from 'react-native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { useNavigation } from '@react-navigation/native';
 import type {
@@ -948,7 +948,7 @@ const CreateFamilyWrapper: React.FC<AuthScreenProps<'CreateFamily'>> = ({
 }) => (
   <CreateFamilyScreen
     initialData={{
-      familyName: route.params?.familyName || 'The Sharma Family',
+      familyName: route.params?.familyName || '',
     }}
     onBack={() => {
       if (navigation.canGoBack()) {
@@ -1033,7 +1033,7 @@ const AuthNavigator: React.FC<AuthNavigatorProps> = ({
       initialRouteName={initialRouteName}
       screenOptions={{
         headerShown: false,
-        animation: 'slide_from_right',
+        animation: Platform.OS === 'ios' ? 'fade' : 'slide_from_right',
       }}
     >
       <Stack.Screen name="Onboarding" component={OnboardingWrapper} />

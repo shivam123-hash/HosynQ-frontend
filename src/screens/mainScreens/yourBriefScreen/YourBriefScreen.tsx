@@ -41,7 +41,13 @@ import {
   MonthStatItem,
 } from './types';
 import { isJestTestEnv } from '../familyPulse/pulseApiHelpers';
-import homeServices from '../../../services/homeServices';
+import { useAppDispatch, useAppSelector } from '../../../redux';
+import {
+  fetchBriefThunk,
+  getUsableBrief,
+  shouldFetchBrief,
+} from '../../../redux/features/home/briefSlice';
+import type { BriefPeriod } from '../../../services/homeServices';
 import { EMPTY_CHECKLIST } from './mockData';
 
 export interface YourBriefScreenProps {
@@ -101,17 +107,16 @@ const YourBriefScreen: React.FC<YourBriefScreenProps> = ({
   // Checklist state for Empty state
   const [checklist] = useState<ChecklistItem[]>(EMPTY_CHECKLIST);
 
-  const fetchBriefData = useCallback(async (timeframe: BriefTimeframe) => {
-    try {
-      setIsLoading(true);
-      const periodParam = timeframe.toUpperCase() as 'TODAY' | 'WEEK' | 'MONTH';
-      const res = await homeServices.getHomeBrief({
-        period: periodParam,
-        withinDays: 7,
-        previewSize: 5,
-      });
+  const dispatch = useAppDispatch();
+  const selectedPeriod = selectedTimeframe.toUpperCase() as BriefPeriod;
+  const briefEntry = useAppSelector((state: any) => state.brief?.periods?.[selectedPeriod]);
+  const briefFailed = useAppSelector((state: any) => Boolean(state.brief?.failed?.[selectedPeriod]));
+  const usableBrief = getUsableBrief(briefEntry);
+  const cachedPayload = usableBrief?.payload;
 
-      const payload = res?.data || res;
+  /** Maps a /home/brief response onto the screen's state (no network). */
+  const applyBriefPayload = useCallback((timeframe: BriefTimeframe, payload: any) => {
+    {
       if (payload) {
         // Summary text
         const text = payload.text || payload.aiText || payload.summaryText;
@@ -253,21 +258,33 @@ const YourBriefScreen: React.FC<YourBriefScreenProps> = ({
           setMonthStats([]);
         }
       }
-    } catch (error) {
-      console.log('[YourBriefScreen] Error fetching live brief:', error);
-    } finally {
-      setIsLoading(false);
-      setRefreshing(false);
     }
   }, []);
 
   const isTest = isJestTestEnv();
 
+  // Screen opened / tab chosen: fetch only if there's no same-day cache, it's
+  // marked stale (task/event changed) or older than 60s. No timer, no polling.
   useEffect(() => {
-    if (!isTest && !forceLoading && !isEmpty) {
-      fetchBriefData(selectedTimeframe);
+    if (isTest || forceLoading || isEmpty) return;
+    if (shouldFetchBrief(briefEntry)) {
+      dispatch(fetchBriefThunk({ period: selectedPeriod }));
     }
-  }, [selectedTimeframe, forceLoading, isEmpty, isTest, fetchBriefData]);
+    // Only on mount and tab change — not every time the cache entry updates.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedPeriod, isTest, forceLoading, isEmpty, dispatch]);
+
+  // Show cached data instantly; re-apply only when the data really changed
+  // (the slice keeps the same payload object when a refetch returns identical data).
+  useEffect(() => {
+    if (cachedPayload) {
+      applyBriefPayload(selectedTimeframe, cachedPayload);
+    }
+  }, [cachedPayload, selectedTimeframe, applyBriefPayload]);
+
+  // Loader only when there's nothing to show yet for this tab.
+  const showLoader =
+    isLoading || (!isTest && !forceLoading && !isEmpty && !usableBrief && !briefFailed);
 
   const toTaskItem = (
     t: Partial<BriefTaskItem> & { title: string }
@@ -371,16 +388,19 @@ const YourBriefScreen: React.FC<YourBriefScreenProps> = ({
     }
   }, [onAddTask, onAddEvent]);
 
+  // Pull-to-refresh always asks the server (unless that tab's request is already running).
   const onRefresh = useCallback(() => {
     setRefreshing(true);
     if (!isTest) {
-      fetchBriefData(selectedTimeframe);
+      dispatch(fetchBriefThunk({ period: selectedPeriod })).finally(() => {
+        setRefreshing(false);
+      });
     } else {
       setTimeout(() => {
         setRefreshing(false);
       }, 500);
     }
-  }, [fetchBriefData, selectedTimeframe, isTest]);
+  }, [dispatch, selectedPeriod, isTest]);
 
   const handleShare = useCallback(() => {
     if (onShare) {
@@ -463,7 +483,7 @@ const YourBriefScreen: React.FC<YourBriefScreenProps> = ({
           />
         }
       >
-        {isLoading ? (
+        {showLoader ? (
           // ================= Loading View (Pic 5) =================
           <BriefLoadingState dateRangeText={dateMeta.range} />
         ) : isBriefEmpty ? (

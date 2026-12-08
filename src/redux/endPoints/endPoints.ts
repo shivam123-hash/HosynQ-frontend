@@ -21,6 +21,7 @@ const API_ROUTES = {
   AUTH_PHONE_ATTACH: 'auth/phone/attach',
   AUTH_LOGOUT: 'auth/logout',
   AUTH_LOGOUT_ALL: 'auth/logout-all',
+  AUTH_LOGOUT_OTHERS: 'auth/logout-others',
   AUTH_SESSIONS: 'auth/sessions',
   AUTH_REVOKE_SESSION: (sessionId: string) => `auth/sessions/${sessionId}`,
   AUTH_ME: 'auth/me',
@@ -133,6 +134,7 @@ const API_ROUTES = {
   NOTIFICATION_MARK_READ: (id: string) => `notifications/${id}/read`,
   NOTIFICATIONS_REGISTER_DEVICE: 'notifications/devices',
   NOTIFICATIONS_SEND_TEST: 'notifications/test',
+  NOTIFICATIONS_PREFERENCES: 'notifications/preferences',
 
   // Trip Planner Endpoints (Postman Requests #1-#15)
   TRIPS: 'trips',

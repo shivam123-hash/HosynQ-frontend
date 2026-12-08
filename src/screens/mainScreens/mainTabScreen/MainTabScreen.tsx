@@ -21,6 +21,7 @@ import { CalendarEvent } from '../calendarScreen/types';
 import {
   buildCreateEventPayload,
   extractFamilyMembersFromState,
+  monthFeedParams,
 } from '../calendarScreen/calendarApiHelpers';
 import {
   AddSheetModal,
@@ -55,11 +56,6 @@ import {
   useAppDispatch,
   useAppSelector,
   getProfile,
-  logout,
-  resetFamilyState,
-  resetLifeProfileState,
-  resetConsentsState,
-  resetDataRequestsState,
 } from '../../../redux';
 import { fetchTasks } from '../../../redux/features/tasks/tasksSlice';
 import {
@@ -70,7 +66,7 @@ import {
   getMyFamilyBasicThunk,
   getMyFamilyThunk,
 } from '../../../redux/features/family/familySlice';
-import { clearUserData } from '../../../units/AsyncStorageManager';
+import { signOut } from '../../../services/sessionManager';
 
 export interface MainTabScreenProps {
   initialTab?: NavigationTab;
@@ -113,6 +109,7 @@ const MainTabScreen: React.FC<MainTabScreenProps> = ({
   const [activeTab, setActiveTab] = useState<NavigationTab>(initialTab);
   const [sideMenuVisible, setSideMenuVisible] = useState(false);
   const [showLogoutModal, setShowLogoutModal] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
   const [addSheetVisible, setAddSheetVisible] = useState(false);
   const [createTaskModalVisible, setCreateTaskModalVisible] = useState(false);
   const [createEventModalVisible, setCreateEventModalVisible] = useState(false);
@@ -401,10 +398,17 @@ const MainTabScreen: React.FC<MainTabScreenProps> = ({
             const created = await dispatch(createCalendarEvent(payload)).unwrap();
             console.log('[MainTabScreen.onSaveEvent] Create success, created event:', created);
             if (activeTab === 'calendar') {
+              // Calendar is already open: reload the month the new event is in (same
+              // range Calendar caches). Otherwise opening Calendar reloads it, as the
+              // create marked the cache stale.
+              const day = String(
+                (created as any)?.startsOn || payload?.startsOn || new Date().toISOString()
+              ).slice(0, 10);
+              const [y, m] = day.split('-').map(Number);
               dispatch(
                 fetchCalendarFeed({
-                  from: new Date().toISOString().slice(0, 10),
-                  to: new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10),
+                  ...monthFeedParams(y, m - 1),
+                  today: new Date().toISOString().slice(0, 10),
                 })
               );
             }
@@ -573,11 +577,9 @@ const MainTabScreen: React.FC<MainTabScreenProps> = ({
         }}
         onSelectNotifications={() => {
           setSideMenuVisible(false);
-          if (onNotificationsPress) {
-            onNotificationsPress();
-          } else {
-            navigation?.navigate('Notifications');
-          }
+          // Drawer → notification *settings* (MNU-03). The notifications list
+          // is opened from the header bell (onNotificationsPress).
+          navigation?.navigate('NotificationPreferences');
         }}
         onSelectPrivacyConsent={() => navigation?.navigate('PrivacyConsent')}
         onSelectSecurity={() => navigation?.navigate('Security')}
@@ -590,24 +592,19 @@ const MainTabScreen: React.FC<MainTabScreenProps> = ({
       />
       <LogoutConfirmationModal
         visible={showLogoutModal}
-        onClose={() => setShowLogoutModal(false)}
-        onConfirmLogout={async () => {
-          setShowLogoutModal(false);
-          try {
-            await dispatch(logout());
-            await clearUserData();
-            dispatch(resetFamilyState());
-            dispatch(resetLifeProfileState());
-            dispatch(resetConsentsState());
-            dispatch(resetDataRequestsState());
-          } catch (err) {
-            console.log('[MainTabScreen] Logout error:', err);
+        loading={loggingOut}
+        onClose={() => {
+          if (!loggingOut) {
+            setShowLogoutModal(false);
           }
-          if (navigation) {
-            navigation.reset({
-              index: 0,
-              routes: [{ name: 'Auth', params: { screen: 'Onboarding' } }],
-            });
+        }}
+        onConfirmLogout={async (options) => {
+          setLoggingOut(true);
+          try {
+            await signOut(options);
+          } finally {
+            setLoggingOut(false);
+            setShowLogoutModal(false);
           }
         }}
       />

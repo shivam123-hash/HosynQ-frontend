@@ -2,6 +2,16 @@ import React from 'react';
 import ReactTestRenderer from 'react-test-renderer';
 import { Text, TouchableOpacity } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { Provider } from 'react-redux';
+import { combineReducers, configureStore } from '@reduxjs/toolkit';
+import chatReducer from '../src/redux/features/chat/chatSlice';
+import familyReducer from '../src/redux/features/family/familySlice';
+import baseProfileReducer from '../src/redux/features/baseProfileSet/baseProfileSlice';
+import tasksReducer from '../src/redux/features/tasks/tasksSlice';
+import listsReducer from '../src/redux/features/lists/listsSlice';
+import calendarReducer from '../src/redux/features/calendar/calendarSlice';
+import apiClient from '../src/services/apiClient';
+import chatServices from '../src/services/chatServices';
 import {
   ChatsScreen,
   ChatConversationModal,
@@ -13,6 +23,43 @@ import {
   EmptyChatScreen,
 } from '../src/screens/mainScreens/chatScreen';
 
+// Chat screens are now Redux + API driven. Mock the chat API layer and the
+// Socket.IO bridge so each test feeds data through the real thunks/reducers.
+jest.mock('../src/services/chatServices', () => ({
+  __esModule: true,
+  default: {
+    getThreads: jest.fn(),
+    getMessages: jest.fn(),
+    markRead: jest.fn(),
+    getQuickMessages: jest.fn(),
+    searchMessages: jest.fn(),
+    getTasksForShare: jest.fn(),
+    getEventsForShare: jest.fn(),
+    getListsForShare: jest.fn(),
+    sendMessage: jest.fn(),
+  },
+}));
+
+jest.mock('../src/redux/features/chat/chatSocketBridge', () => ({
+  initChatSocketBridge: jest.fn(),
+}));
+
+const mockedChat = chatServices as jest.Mocked<typeof chatServices>;
+
+const makeStore = () =>
+  configureStore({
+    reducer: combineReducers({
+      chat: chatReducer,
+      family: familyReducer,
+      baseProfile: baseProfileReducer,
+      tasks: tasksReducer,
+      lists: listsReducer,
+      calendar: calendarReducer,
+    }),
+    middleware: (getDefaultMiddleware) =>
+      getDefaultMiddleware({ serializableCheck: false, immutableCheck: false }),
+  });
+
 const initialMetrics = {
   frame: { x: 0, y: 0, width: 390, height: 844 },
   insets: { top: 47, left: 0, right: 0, bottom: 34 },
@@ -20,20 +67,109 @@ const initialMetrics = {
 
 const renderWithProvider = async (element: React.ReactElement) => {
   let renderer: ReactTestRenderer.ReactTestRenderer;
+  const store = makeStore();
   await ReactTestRenderer.act(async () => {
     renderer = ReactTestRenderer.create(
-      <SafeAreaProvider initialMetrics={initialMetrics}>
-        {element}
-      </SafeAreaProvider>
+      <Provider store={store}>
+        <SafeAreaProvider initialMetrics={initialMetrics}>
+          {element}
+        </SafeAreaProvider>
+      </Provider>
     );
+  });
+  // Flush pending thunk promises (mocked API responses)
+  await ReactTestRenderer.act(async () => {
+    await Promise.resolve();
   });
   return renderer!;
 };
+
+const sender = (memberId: string, fullName: string, avatarColor = '#253F2D') => ({
+  memberId,
+  fullName,
+  avatarUrl: null,
+  avatarColor,
+});
+
+const NOW = new Date();
+const at = (minutesAgo: number) =>
+  new Date(NOW.getTime() - minutesAgo * 60 * 1000).toISOString();
+
+const messagesResponse = (messages: any[]) => ({
+  success: true,
+  myLastReadAt: null,
+  messages,
+  pagination: { limit: 30, hasMore: false, nextCursor: null },
+});
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  // Any non-chat API call (e.g. family fetches) must never hit the network
+  jest.spyOn(apiClient, 'get').mockRejectedValue(new Error('offline in tests'));
+  jest.spyOn(apiClient, 'post').mockRejectedValue(new Error('offline in tests'));
+  jest.spyOn(console, 'log').mockImplementation(() => {});
+
+  mockedChat.getThreads.mockResolvedValue({
+    success: true,
+    familyChat: null as any,
+    justUs: [],
+    canStartJustUs: false,
+  });
+  mockedChat.getMessages.mockResolvedValue(messagesResponse([]) as any);
+  mockedChat.markRead.mockResolvedValue({ success: true, lastReadAt: null } as any);
+  mockedChat.getQuickMessages.mockResolvedValue({ success: true, quickMessages: [] });
+  mockedChat.searchMessages.mockResolvedValue({ success: true, messages: [] } as any);
+  mockedChat.getTasksForShare.mockResolvedValue({ success: true, tasks: [] });
+  mockedChat.getEventsForShare.mockResolvedValue({ success: true, events: [] } as any);
+  mockedChat.getListsForShare.mockResolvedValue({ success: true, lists: [] });
+});
+
+afterEach(() => {
+  jest.restoreAllMocks();
+});
 
 describe('Chat Flow & Screens (CHT-01 through CHT-11)', () => {
   it('renders ChatsScreen (CHT-01) with threads, search, private pill, and shared items', async () => {
     const onProfilePress = jest.fn();
     const onNotificationsPress = jest.fn();
+
+    mockedChat.getThreads.mockResolvedValue({
+      success: true,
+      familyChat: {
+        id: 'thread-family',
+        kind: 'FAMILY',
+        title: 'Family chat',
+        unreadCount: 2,
+        lastReadAt: null,
+        lastMessage: {
+          id: 'm-last',
+          kind: 'TEXT',
+          sender: sender('anaya', 'Anaya'),
+          text: 'Can someone pick me up after badminton?',
+          createdAt: at(5),
+          isMine: false,
+        },
+      },
+      justUs: [
+        {
+          id: 'thread-ju',
+          kind: 'JUST_US',
+          unreadCount: 0,
+          lastReadAt: null,
+          partner: { memberId: 'rohan', fullName: 'Rohan' },
+          lastMessage: {
+            id: 'm-ju-last',
+            kind: 'TEXT',
+            sender: sender('rohan', 'Rohan'),
+            text: null,
+            ciphertext: 'Qm9va2VkIHRoZSB0YWJsZQ==',
+            createdAt: at(10),
+            isMine: false,
+          },
+        },
+      ],
+      canStartJustUs: true,
+    });
 
     const renderer = await renderWithProvider(
       <ChatsScreen
@@ -47,34 +183,64 @@ describe('Chat Flow & Screens (CHT-01 through CHT-11)', () => {
       .map((t) => t.props.children)
       .flat();
 
-    // Verify Title & Threads
+    expect(mockedChat.getThreads).toHaveBeenCalled();
+
+    // Verify Title & Threads (threads now come from GET /chat/threads)
     expect(texts).toContain('Chats');
     expect(texts).toContain('Family chat');
-    expect(texts).toContain('Just Us');
+    expect(texts).toContain('Just Us · Rohan');
     expect(texts).toContain('Private');
 
-    // Verify Subtitles
+    // Verify Subtitles (Just Us previews are ciphertext, so shown as encrypted)
     expect(texts).toContain('Anaya: Can someone pick me up after badminton?');
-    expect(texts).toContain('Rohan: Booked the table for Saturday');
+    expect(texts).toContain('Encrypted message');
+    expect(texts).toContain(2); // unread badge
 
-    // Verify Shared Section
-    expect(texts).toContain('Shared in Family chat');
-    expect(texts).toContain('Diwali shopping');
-    expect(texts).toContain('Aarav’s PTM');
+    // Search bar is present
+    const searchInput = renderer.root.findAll(
+      (n) => n.props.placeholder === 'Search messages' && typeof n.type !== 'string'
+    );
+    expect(searchInput.length).toBeGreaterThan(0);
+
+    // "Shared in Family chat" section was intentionally removed from ChatsScreen;
+    // a Just Us thread exists, so the "start another" entry point is shown instead.
+    expect(texts).not.toContain('Shared in Family chat');
+    expect(texts).toContain('Start another Just Us chat');
   });
 
   it('renders ChatConversationModal (CHT-02) in populated state with message bubbles and image', async () => {
     const onClose = jest.fn();
 
+    // Messages are fetched per thread (newest first) via GET /chat/threads/:id/messages
+    const base = { threadId: 'thread-family', reactions: [] };
+    mockedChat.getMessages.mockResolvedValue(
+      messagesResponse([
+        { ...base, id: 'm6', kind: 'TEXT', sender: sender('me', 'Priya'), isMine: true,
+          text: 'I’ll ask Papa. He leaves office at 7.', createdAt: at(1) },
+        { ...base, id: 'm5', kind: 'TEXT', sender: sender('anaya', 'Anaya'), isMine: false,
+          text: 'Can someone pick me up after badminton? Done by 7:30', createdAt: at(2) },
+        { ...base, id: 'm4', kind: 'TEXT', sender: sender('me', 'Priya'), isMine: true,
+          text: 'Thanks! I’ll meet you at the gate.', createdAt: at(3) },
+        { ...base, id: 'm3', kind: 'TEXT', sender: sender('rohan', 'Rohan'), isMine: false,
+          text: 'I’ll be at the PTM by 2:55', createdAt: at(4) },
+        { ...base, id: 'm2', kind: 'PHOTO', sender: sender('dadi', 'Dadi'), isMine: false,
+          photoUrl: 'https://example.com/diyas.jpg',
+          text: 'Diyas for tonight. Anaya, help me light them at 7?', createdAt: at(5) },
+      ]) as any
+    );
+
     const renderer = await renderWithProvider(
       <ChatConversationModal
         visible={true}
         onClose={onClose}
+        threadId="thread-family"
         title="Family chat"
         memberCountText="5 members"
-        isEmpty={false}
       />
     );
+
+    expect(mockedChat.getMessages).toHaveBeenCalledWith('thread-family', 30);
+    expect(mockedChat.markRead).toHaveBeenCalledWith('thread-family');
 
     const texts = renderer.root
       .findAllByType(Text)
@@ -96,66 +262,48 @@ describe('Chat Flow & Screens (CHT-01 through CHT-11)', () => {
   it('renders ChatConversationModal (CHT-04) with rich shared cards for lists, events and tasks', async () => {
     const onClose = jest.fn();
 
-    const sampleMessages: any[] = [
-      {
-        id: 'c-1',
-        senderId: 'dadi',
-        senderName: 'Dadi',
-        senderInitial: 'D',
-        senderColor: '#253F2D',
-        nameColor: '#9BD4A8',
-        timeText: '1:15 PM',
-        isYou: false,
-        status: 'delivered',
-        sharedItem: {
-          type: 'list',
-          title: 'Diwali shopping',
-          subtitle: '6 of 14 done · 8 left',
-          actionLabel: 'Open list',
+    // Shared items now arrive as ITEM messages with a server-built `card`
+    const base = { threadId: 'thread-family', reactions: [] };
+    mockedChat.getMessages.mockResolvedValue(
+      messagesResponse([
+        {
+          ...base, id: 'c-3', kind: 'ITEM', sender: sender('rohan', 'Rohan'), isMine: false,
+          text: null, createdAt: at(1), item: { type: 'TASK', id: 'task-1' },
+          card: {
+            type: 'TASK', available: true,
+            task: {
+              title: 'Pay school bus fee', dueOn: '2026-10-28', overdue: true, done: false,
+              assignees: [{ fullName: 'Rohan' }],
+            },
+          },
         },
-      },
-      {
-        id: 'c-2',
-        senderId: 'you',
-        senderName: 'You',
-        senderInitial: 'P',
-        senderColor: '#4A2E1A',
-        nameColor: '#FFFFFF',
-        timeText: '1:20 PM',
-        isYou: true,
-        status: 'delivered',
-        sharedItem: {
-          type: 'event',
-          title: 'Aarav’s PTM',
-          subtitle: 'Fri, 6 Nov · 3:00 PM · St. Mary’s School',
-          actionLabel: 'Add to my calendar',
+        {
+          ...base, id: 'c-2', kind: 'ITEM', sender: sender('me', 'Priya'), isMine: true,
+          text: null, createdAt: at(2), item: { type: 'EVENT', id: 'event-1' },
+          card: {
+            type: 'EVENT', available: true,
+            event: {
+              title: 'Aarav’s PTM', startsOn: '2026-11-06', startTime: '3:00 PM',
+              location: 'St. Mary’s School',
+            },
+          },
         },
-      },
-      {
-        id: 'c-3',
-        senderId: 'rohan',
-        senderName: 'Rohan',
-        senderInitial: 'R',
-        senderColor: '#1F3A66',
-        nameColor: '#8DB8F5',
-        timeText: '1:32 PM',
-        isYou: false,
-        status: 'delivered',
-        sharedItem: {
-          type: 'task',
-          title: 'Pay school bus fee',
-          subtitle: 'Assigned to Rohan · Due Wed, 28 Oct',
-          isOverdue: true,
-          actionLabel: 'Mark done',
+        {
+          ...base, id: 'c-1', kind: 'ITEM', sender: sender('dadi', 'Dadi'), isMine: false,
+          text: null, createdAt: at(3), item: { type: 'LIST', id: 'list-1' },
+          card: {
+            type: 'LIST', available: true,
+            list: { name: 'Diwali shopping', doneCount: 6, totalCount: 14 },
+          },
         },
-      },
-    ];
+      ]) as any
+    );
 
     const renderer = await renderWithProvider(
       <ChatConversationModal
         visible={true}
         onClose={onClose}
-        initialMessages={sampleMessages}
+        threadId="thread-family"
       />
     );
 
@@ -169,14 +317,16 @@ describe('Chat Flow & Screens (CHT-01 through CHT-11)', () => {
     expect(texts).toContain('Diwali shopping');
     expect(texts).toContain('Open list');
 
+    // Event card CTA is now "View in calendar" (opens event detail in-chat)
     expect(texts).toContain('EVENT');
     expect(texts).toContain('Aarav’s PTM');
-    expect(texts).toContain('Add to my calendar');
+    expect(texts).toContain('View in calendar');
 
+    // Task card CTA is now "View task" (opens task detail in-chat)
     expect(texts).toContain('TASK');
     expect(texts).toContain('Overdue');
     expect(texts).toContain('Pay school bus fee');
-    expect(texts).toContain('Mark done');
+    expect(texts).toContain('View task');
   });
 
   it('renders ChatConversationModal (CHT-08) in empty state with concentric circles and starters', async () => {
@@ -291,45 +441,87 @@ describe('Chat Flow & Screens (CHT-01 through CHT-11)', () => {
 
   it('renders ChatConversationModal (CHT-09) with offline banner and retry link', async () => {
     const onClose = jest.fn();
-
-    const sampleFailedMessages: any[] = [
-      {
-        id: 'fail-1',
-        senderId: 'you',
-        senderName: 'You',
-        senderInitial: 'P',
-        senderColor: '#4A2E1A',
-        nameColor: '#FFFFFF',
-        text: 'I’ll be home by 8:30. Keep mine warm please.',
-        timeText: '8:10 PM',
-        isYou: true,
-        status: 'failed',
-      },
-    ];
+    mockedChat.getMessages.mockResolvedValue(messagesResponse([]) as any);
+    // No HTTP response at all = the phone is offline.
+    mockedChat.sendMessage.mockRejectedValueOnce(new Error('Network Error'));
 
     const renderer = await renderWithProvider(
-      <ChatConversationModal
-        visible={true}
-        onClose={onClose}
-        isOffline={true}
-        initialMessages={sampleFailedMessages}
-      />
+      <ChatConversationModal visible={true} onClose={onClose} threadId="thread-family" />
     );
 
-    const texts = renderer.root
-      .findAllByType(Text)
-      .map((t) => t.props.children)
-      .flat();
+    const textsNow = () =>
+      renderer.root
+        .findAllByType(Text)
+        .map((t) => t.props.children)
+        .flat();
 
-    expect(texts).toContain('No internet. Messages will send when you’re back online.');
-    expect(texts).toContain('I’ll be home by 8:30. Keep mine warm please.');
-    expect(texts).toContain('Not sent. ');
-    expect(texts).toContain('Tap to retry');
+    // Type and send a message.
+    const { TextInput } = require('react-native');
+    const input = renderer.root.findByType(TextInput);
+    await ReactTestRenderer.act(async () => {
+      input.props.onChangeText('I’ll be home by 8:30. Keep mine warm please.');
+    });
+    await ReactTestRenderer.act(async () => {
+      input.props.onSubmitEditing();
+    });
+    await ReactTestRenderer.act(async () => {
+      await Promise.resolve();
+    });
+
+    // The bubble stays, marked "Not sent", with the offline banner on top.
+    expect(textsNow()).toContain('I’ll be home by 8:30. Keep mine warm please.');
+    expect(textsNow()).toContain('No internet. Messages will send when you’re back online.');
+    expect(textsNow()).toContain('Not sent. ');
+    expect(textsNow()).toContain('Tap to retry');
+
+    // Retry re-sends the same message (same clientId) and clears the failure.
+    const firstCall = mockedChat.sendMessage.mock.calls[0];
+    mockedChat.sendMessage.mockResolvedValueOnce({
+      message: {
+        id: 'server-1',
+        threadId: 'thread-family',
+        clientId: (firstCall[1] as any).clientId,
+        kind: 'TEXT',
+        sender: sender('me', 'Priya'),
+        isMine: true,
+        text: 'I’ll be home by 8:30. Keep mine warm please.',
+        reactions: [],
+        createdAt: at(0),
+      },
+    } as any);
+    const retry = renderer.root.findByProps({ accessibilityLabel: 'Message not sent. Tap to retry' });
+    await ReactTestRenderer.act(async () => {
+      retry.props.onPress();
+    });
+    await ReactTestRenderer.act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(mockedChat.sendMessage).toHaveBeenCalledTimes(2);
+    expect((mockedChat.sendMessage.mock.calls[1][1] as any).clientId).toBe(
+      (firstCall[1] as any).clientId
+    );
+    expect(textsNow()).not.toContain('Tap to retry');
+    expect(textsNow()).not.toContain('No internet. Messages will send when you’re back online.');
   });
 
   it('renders ShareItemModal (CHT-03) and handles sharing items', async () => {
     const onClose = jest.fn();
     const onShareItem = jest.fn();
+
+    // Shareable items are loaded from the API when the sheet opens
+    mockedChat.getTasksForShare.mockResolvedValue({
+      success: true,
+      tasks: [{ id: 'task-1', title: 'Pay school bus fee', dueOn: '2026-10-28', assignees: [{ fullName: 'Rohan' }] }],
+    });
+    mockedChat.getEventsForShare.mockResolvedValue({
+      success: true,
+      events: [{ id: 'event-1', title: 'Aarav’s PTM', startsOn: '2026-11-06', startTime: '3:00 PM', location: 'St. Mary’s School' }],
+    } as any);
+    mockedChat.getListsForShare.mockResolvedValue({
+      success: true,
+      lists: [{ id: 'list-1', name: 'Diwali shopping', counts: { done: 6, total: 14 } }],
+    });
 
     const renderer = await renderWithProvider(
       <ShareItemModal
@@ -339,7 +531,7 @@ describe('Chat Flow & Screens (CHT-01 through CHT-11)', () => {
       />
     );
 
-    const texts = renderer.root
+    let texts = renderer.root
       .findAllByType(Text)
       .map((t) => t.props.children)
       .flat();
@@ -348,6 +540,22 @@ describe('Chat Flow & Screens (CHT-01 through CHT-11)', () => {
     expect(texts).toContain('Tasks');
     expect(texts).toContain('Events');
     expect(texts).toContain('Lists');
+
+    // Sheet now opens on the Tasks tab; switch to Events
+    expect(texts).toContain('Pay school bus fee');
+    expect(texts).toContain('Share 1 task');
+    const eventsTab = renderer.root
+      .findAllByType(TouchableOpacity)
+      .find((btn) => btn.findAllByType(Text).some((t) => t.props.children === 'Events'));
+    expect(eventsTab).toBeTruthy();
+    await ReactTestRenderer.act(async () => {
+      eventsTab?.props.onPress();
+    });
+
+    texts = renderer.root
+      .findAllByType(Text)
+      .map((t) => t.props.children)
+      .flat();
     expect(texts).toContain('Aarav’s PTM');
     expect(texts).toContain('Share 1 event');
 
@@ -363,7 +571,10 @@ describe('Chat Flow & Screens (CHT-01 through CHT-11)', () => {
       shareBtn?.props.onPress();
     });
 
-    expect(onShareItem).toHaveBeenCalled();
+    expect(onShareItem).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'event-1', type: 'event', title: 'Aarav’s PTM' })
+    );
+    expect(onClose).toHaveBeenCalled();
   });
 
   it('renders QuickMessagesModal (CHT-05) and handles selection', async () => {
@@ -443,15 +654,32 @@ describe('Chat Flow & Screens (CHT-01 through CHT-11)', () => {
       .flat();
 
     expect(texts).toContain('Smart reactions');
-    expect(texts).toContain('QUICK REPLIES');
-    expect(texts).toContain('I’ll get you at 7:30');
-    expect(texts).toContain('Papa will pick you up');
-    expect(texts).toContain('Take an auto, share ETA');
-    expect(texts).toContain('TURN INTO');
-    expect(texts).toContain('Task: Pick up Anaya at 7:30 PM');
-    expect(texts).toContain('Reminder: Leave office at 7:05 PM');
+    // Quick replies and "Turn into" sections were intentionally removed
+    // (commits cb8c2d9, e1236c9); the sheet is now emoji bar + Reply / Copy.
+    expect(texts).not.toContain('QUICK REPLIES');
+    expect(texts).not.toContain('TURN INTO');
+    ['❤️', '👍', '😊', '✅'].forEach((emoji) => expect(texts).toContain(emoji));
     expect(texts).toContain('Reply');
     expect(texts).toContain('Copy');
+
+    // Tapping an emoji reacts and closes
+    const heartBtn = renderer.root
+      .findAllByType(TouchableOpacity)
+      .find((btn) => btn.findAllByType(Text).some((t) => t.props.children === '❤️'));
+    await ReactTestRenderer.act(async () => {
+      heartBtn?.props.onPress();
+    });
+    expect(onSelectReaction).toHaveBeenCalledWith('❤️');
+    expect(onClose).toHaveBeenCalled();
+
+    // Reply passes the message back
+    const replyBtn = renderer.root
+      .findAllByType(TouchableOpacity)
+      .find((btn) => btn.findAllByType(Text).some((t) => t.props.children === 'Reply'));
+    await ReactTestRenderer.act(async () => {
+      replyBtn?.props.onPress();
+    });
+    expect(onReply).toHaveBeenCalledWith(sampleMessage);
   });
 
   it('renders ImageViewerModal (CHT-07) with caption and action buttons', async () => {
@@ -484,10 +712,29 @@ describe('Chat Flow & Screens (CHT-01 through CHT-11)', () => {
   it('renders JustUsModal (CHT-10) in available private conversation mode', async () => {
     const onClose = jest.fn();
 
+    // Just Us messages are fetched for the thread (newest first)
+    const base = { threadId: 'thread-ju', reactions: [] };
+    const rohan = sender('rohan', 'Rohan');
+    const me = sender('me', 'Priya');
+    mockedChat.getMessages.mockResolvedValue(
+      messagesResponse([
+        { ...base, id: 'j4', kind: 'TEXT', sender: me, isMine: true,
+          text: 'Perfect. I’ll ask Dadi to babysit.', createdAt: at(1) },
+        { ...base, id: 'j3', kind: 'TEXT', sender: rohan, isMine: false,
+          text: 'Booked the table for Saturday. Don’t tell the kids!', createdAt: at(2) },
+        { ...base, id: 'j2', kind: 'TEXT', sender: me, isMine: true,
+          text: 'Yes! Lonavala for the weekend?', createdAt: at(3) },
+        { ...base, id: 'j1', kind: 'TEXT', sender: rohan, isMine: false,
+          text: 'Anniversary is on the 21st. Should we plan something?', createdAt: at(4) },
+      ]) as any
+    );
+
     const renderer = await renderWithProvider(
       <JustUsModal
         visible={true}
         onClose={onClose}
+        threadId="thread-ju"
+        partner={{ memberId: 'rohan', fullName: 'Rohan' }}
         isAvailable={true}
       />
     );
@@ -498,7 +745,11 @@ describe('Chat Flow & Screens (CHT-01 through CHT-11)', () => {
       .flat();
 
     expect(texts).toContain('Just Us');
-    expect(texts).toContain('You and Rohan · Private');
+    expect(mockedChat.getMessages).toHaveBeenCalledWith('thread-ju', 30);
+    const headerSubtitles = renderer.root
+      .findAllByType(Text)
+      .map((t) => [].concat(t.props.children).join(''));
+    expect(headerSubtitles).toContain('You and Rohan · Private');
     expect(texts).toContain('Private and encrypted. Children can’t see this chat, and it never appears in Pulse.');
     expect(texts).toContain('Anniversary is on the 21st. Should we plan something?');
     expect(texts).toContain('Yes! Lonavala for the weekend?');
@@ -527,9 +778,26 @@ describe('Chat Flow & Screens (CHT-01 through CHT-11)', () => {
       .flat();
 
     expect(texts).toContain('Just Us');
-    expect(texts).toContain('Needs decision: what single parents, or families without a couple, see here.');
+    // Design-review "Needs decision" note was replaced by the shipped banner copy
+    expect(texts).toContain('Private space for couples in the family. Children never see this chat.');
     expect(texts).toContain('Just Us is for couples');
     expect(texts).toContain('Invite your partner');
     expect(texts).toContain('Hide Just Us');
+
+    const inviteBtn = renderer.root
+      .findAllByType(TouchableOpacity)
+      .find((btn) => btn.findAllByType(Text).some((t) => t.props.children === 'Invite your partner'));
+    await ReactTestRenderer.act(async () => {
+      inviteBtn?.props.onPress();
+    });
+    expect(onInvitePartner).toHaveBeenCalled();
+
+    const hideBtn = renderer.root
+      .findAllByType(TouchableOpacity)
+      .find((btn) => btn.findAllByType(Text).some((t) => t.props.children === 'Hide Just Us'));
+    await ReactTestRenderer.act(async () => {
+      hideBtn?.props.onPress();
+    });
+    expect(onHideJustUs).toHaveBeenCalled();
   });
 });

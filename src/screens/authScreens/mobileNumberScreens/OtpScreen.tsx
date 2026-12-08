@@ -11,6 +11,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Feather from '@react-native-vector-icons/feather';
 import { RFValue } from 'react-native-responsive-fontsize';
 import Colors from '../../../units/Colors';
+import { Fonts } from '../../../units';
 import ImagePath from '../../../units/ImagePath';
 import CommonBtn from '../../../components/CommonBtn';
 import KeyboardAvoidingWrapper from '../../../components/KeyboardAvoidingWrapper';
@@ -118,7 +119,7 @@ const OtpScreen: React.FC<OtpScreenProps> = ({
           activeOpacity={0.7}
           style={styles.backButton}
         >
-          <Feather name="chevron-left" size={24} color="#FFFFFF" />
+          <Feather name="chevron-left" size={24} color={Colors.white} />
         </TouchableOpacity>
       </View>
 
@@ -184,7 +185,7 @@ const OtpScreen: React.FC<OtpScreenProps> = ({
                 <Feather
                   name="alert-circle"
                   size={16}
-                  color="#E03137"
+                  color={Colors.authError}
                   style={styles.statusIcon}
                 />
                 <Text style={styles.errorText}>
@@ -220,7 +221,7 @@ const OtpScreen: React.FC<OtpScreenProps> = ({
                 onPress={handleSendNewCode}
                 loading={loading}
                 backgroundColor={Colors.primary}
-                textColor="#FFFFFF"
+                textColor={Colors.white}
                 height={56}
                 borderRadius={28}
                 fontSize={RFValue(14)}
@@ -232,8 +233,8 @@ const OtpScreen: React.FC<OtpScreenProps> = ({
                 onPress={handleVerify}
                 disabled={!isOtpComplete || loading}
                 loading={loading}
-                backgroundColor={isOtpComplete ? Colors.primary : '#4D3622'}
-                textColor={isOtpComplete ? '#FFFFFF' : '#8A7665'}
+                backgroundColor={isOtpComplete ? Colors.primary : Colors.authButtonDisabledBg}
+                textColor={isOtpComplete ? Colors.white : Colors.authButtonDisabledText}
                 height={56}
                 borderRadius={28}
                 fontSize={RFValue(14)}
@@ -313,7 +314,7 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: RFValue(21),
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     color: Colors.text,
     textAlign: 'center',
     marginBottom: 8,
@@ -326,7 +327,7 @@ const styles = StyleSheet.create({
   },
   mobileHighlight: {
     color: Colors.text,
-    fontFamily: 'Roboto-SemiBold',
+    fontFamily: Fonts.semiBold,
   },
   changeNumberLink: {
     marginTop: 6,
@@ -335,7 +336,7 @@ const styles = StyleSheet.create({
   changeNumberText: {
     color: Colors.primary,
     fontSize: RFValue(12.5),
-    fontFamily: 'Roboto-SemiBold',
+    fontFamily: Fonts.semiBold,
   },
   otpSection: {
     width: '100%',
@@ -353,7 +354,7 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   errorText: {
-    color: '#E03137',
+    color: Colors.authError,
     fontSize: RFValue(11.5),
     lineHeight: RFValue(16),
     flex: 1,
@@ -376,15 +377,15 @@ const styles = StyleSheet.create({
   resendLinkText: {
     color: Colors.textSecondary,
     fontSize: RFValue(13),
-    fontFamily: 'Roboto-Medium',
+    fontFamily: Fonts.medium,
   },
   resendDisabledText: {
-    color: '#666666',
+    color: Colors.authTextDisabledGray,
   },
   devOtpContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#261C14',
+    backgroundColor: Colors.authDevBannerBg,
     borderWidth: 1,
     borderColor: Colors.primary,
     borderRadius: 8,
@@ -402,6 +403,6 @@ const styles = StyleSheet.create({
   },
   devOtpCode: {
     color: Colors.primary,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
   },
 });

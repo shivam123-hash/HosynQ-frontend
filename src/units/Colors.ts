@@ -246,6 +246,41 @@ export const Colors = {
   borderGreenDark: '#1E4E38',
   borderPurpleDark: '#3C2166',
   tasksDashedCardBg: 'rgba(240, 145, 58, 0.04)',
+
+  // Auth Screens Palette (login, OTP, email, add-mobile flows)
+  authError: '#E03137', // Input error border / error text & icon
+  authErrorBg: 'rgba(224, 49, 55, 0.1)', // Expired link banner
+  authButtonDisabledBg: '#4D3622', // Disabled primary (amber) button
+  authButtonDisabledText: '#8A7665', // Text on disabled primary button
+  authButtonDisabledNeutralBg: '#3A4452', // Disabled neutral button
+  authTextSlateSoft: '#8E9AA8', // Muted helper text / disabled button text
+  authTextDisabled: '#6E7D92', // Cooldown (disabled) resend text
+  authTextDisabledGray: '#666666', // Disabled resend link
+  authTextFooter: '#65788E', // Footer legal text
+  authPlaceholder: '#5C6F84', // Input placeholder
+  authBorderDisabled: '#3A4D66', // Disabled outline button border
+  authCheckboxBorder: '#4A5E78',
+  authCardBg: '#0F213A',
+  authCardBorder: '#1B3150',
+  authDivider: '#192E4A',
+  authBadgeBorder: '#193049',
+  authStatusRowBg: '#0E1F35', // Email polling status row
+  authStatusCircleBorder: '#192C44', // Outer ring of status illustration
+  authStatusCircleBg: '#102237', // Inner circle of status illustration
+  authModalBg: '#101E31',
+  authIconCircleBg: '#0C1827',
+  authIconCircleBorder: '#1D3550',
+  authAvatarAmberBg: '#382619',
+  authDevBannerBg: '#261C14', // Dev-only OTP / simulate banner
+  otpBoxBg: '#0C1B2E',
+  otpBoxActiveBg: '#112338',
+  otpBoxErrorBg: '#181E2E',
+  whiteAlpha04: 'rgba(255, 255, 255, 0.04)',
+  whiteAlpha05: 'rgba(255, 255, 255, 0.05)',
+  whiteAlpha08: 'rgba(255, 255, 255, 0.08)',
+  whiteAlpha10: 'rgba(255, 255, 255, 0.1)',
+  inputFilledBg: '#13233A', // Background of a filled / focused pill input (matches CommonInput)
+  overlayBlack72: 'rgba(0, 0, 0, 0.72)',
 };
 
 export type ColorsType = typeof Colors;

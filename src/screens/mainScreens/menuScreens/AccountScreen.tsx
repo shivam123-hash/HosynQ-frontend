@@ -18,14 +18,14 @@ import {
   maskPhoneNumber,
   useOptionalRedux,
 } from './profileHelpers';
-import { LogoutConfirmationModal } from './LogoutConfirmationModal';
+import { LogoutConfirmationModal, LogoutOptions } from './LogoutConfirmationModal';
 
 export interface AccountScreenProps {
   onBack?: () => void;
   onEditMobile?: () => void;
   onEditEmail?: () => void;
   onSelectFamily?: () => void;
-  onLogout?: () => Promise<void> | void;
+  onLogout?: (options: LogoutOptions) => Promise<void> | void;
   onDeleteAccount?: () => void;
   mobileNumber?: string;
   email?: string;
@@ -55,6 +55,7 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
 
   const [refreshing, setRefreshing] = useState(false);
   const [showLogoutModal, setShowLogoutModal] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
   const [infoDialog, setInfoDialog] = useState<{
     visible: boolean;
     title: string;
@@ -335,10 +336,20 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
       {/* Logout Confirmation Modal */}
       <LogoutConfirmationModal
         visible={showLogoutModal}
-        onClose={() => setShowLogoutModal(false)}
-        onConfirmLogout={() => {
-          setShowLogoutModal(false);
-          onLogout?.();
+        loading={loggingOut}
+        onClose={() => {
+          if (!loggingOut) {
+            setShowLogoutModal(false);
+          }
+        }}
+        onConfirmLogout={async (options) => {
+          setLoggingOut(true);
+          try {
+            await onLogout?.(options);
+          } finally {
+            setLoggingOut(false);
+            setShowLogoutModal(false);
+          }
         }}
       />
 

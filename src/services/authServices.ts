@@ -1,7 +1,7 @@
 import axios from 'axios';
 import apiClient from './apiClient';
 import API_ROUTES, { API_BASE_URL } from '../redux/endPoints/endPoints';
-import { saveUserData, clearUserData } from '../units/AsyncStorageManager';
+import { saveUserData } from '../units/AsyncStorageManager';
 import { tokenService } from '../units/TokenServices';
 
 export interface SendOtpPayload {
@@ -201,6 +201,27 @@ export interface VerifyAttachedPhoneResponse {
   message: string;
   phoneAttached?: boolean;
   user?: any;
+}
+
+export interface ActiveSession {
+  id: string;
+  deviceInfo: string;
+  isCurrent: boolean;
+  loginAt: string;
+  lastActiveAt: string;
+  expiresAt: string;
+}
+
+export interface RevokeSessionResponse {
+  success: boolean;
+  message: string;
+  isCurrentDevice: boolean;
+}
+
+export interface LogoutOthersResponse {
+  success: boolean;
+  message: string;
+  signedOut: number;
 }
 
 export const authServices = {
@@ -506,16 +527,39 @@ export const authServices = {
     }
   },
 
-  /** 10. Log out current device (POST /api/v1/auth/logout) */
+  /**
+   * 10. Log out current device (POST /api/v1/auth/logout).
+   * Only invalidates the session on the server; local cleanup is done by sessionManager.
+   */
   logout: async (): Promise<void> => {
-    try {
-      console.log('[Auth API · POST /auth/logout] Logging out session...');
-      await apiClient.post(API_ROUTES.AUTH_LOGOUT);
-    } catch (error) {
-      console.warn('Backend logout warning:', error);
-    } finally {
-      await clearUserData();
-    }
+    await apiClient.post(API_ROUTES.AUTH_LOGOUT);
+  },
+
+  /** Log out from ALL devices, including this one (POST /api/v1/auth/logout-all) */
+  logoutAll: async (): Promise<void> => {
+    await apiClient.post(API_ROUTES.AUTH_LOGOUT_ALL);
+  },
+
+  /** Sign out every other device, keeping this one signed in (POST /api/v1/auth/logout-others) */
+  logoutOthers: async (): Promise<LogoutOthersResponse> => {
+    const response = await apiClient.post<LogoutOthersResponse>(
+      API_ROUTES.AUTH_LOGOUT_OTHERS
+    );
+    return response.data;
+  },
+
+  /** List active device sessions (GET /api/v1/auth/sessions) */
+  getSessions: async (): Promise<ActiveSession[]> => {
+    const response = await apiClient.get<ActiveSession[]>(API_ROUTES.AUTH_SESSIONS);
+    return Array.isArray(response.data) ? response.data : [];
+  },
+
+  /** Revoke one device session (DELETE /api/v1/auth/sessions/:id) */
+  revokeSession: async (sessionId: string): Promise<RevokeSessionResponse> => {
+    const response = await apiClient.delete<RevokeSessionResponse>(
+      API_ROUTES.AUTH_REVOKE_SESSION(sessionId)
+    );
+    return response.data;
   },
 
   /** 11. Start account deletion flow (POST /api/v1/auth/account/delete/start) */

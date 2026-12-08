@@ -15,6 +15,7 @@ import Feather from '@react-native-vector-icons/feather';
 import { RFValue } from 'react-native-responsive-fontsize';
 import { useNavigation } from '@react-navigation/native';
 import Colors from '../../../units/Colors';
+import { Fonts } from '../../../units';
 import CommonBtn from '../../../components/CommonBtn';
 import CircleThreeDotsLoader from '../../../components/CircleThreeDotsLoader';
 import { useAppDispatch, useAppSelector, loadInitialState } from '../../../redux';
@@ -301,7 +302,7 @@ const CheckEmailScreen: React.FC<CheckEmailScreenProps> = ({
           activeOpacity={0.7}
           style={styles.backButton}
         >
-          <Feather name="chevron-left" size={24} color="#FFFFFF" />
+          <Feather name="chevron-left" size={24} color={Colors.white} />
         </TouchableOpacity>
       </View>
 
@@ -334,7 +335,7 @@ const CheckEmailScreen: React.FC<CheckEmailScreenProps> = ({
             </View>
           ) : isExpired ? (
             <View style={styles.expiredBanner}>
-              <Feather name="alert-circle" size={16} color="#E03137" style={{ marginRight: 6 }} />
+              <Feather name="alert-circle" size={16} color={Colors.authError} style={{ marginRight: 6 }} />
               <Text style={styles.expiredBannerText}>
                 This link has expired. Tap 'Resend link' to get a new one.
               </Text>
@@ -363,7 +364,7 @@ const CheckEmailScreen: React.FC<CheckEmailScreenProps> = ({
             title="Open email app"
             onPress={handleOpenEmail}
             backgroundColor={Colors.primary}
-            textColor="#FFFFFF"
+            textColor={Colors.white}
             height={56}
             borderRadius={28}
             fontSize={RFValue(14)}
@@ -381,8 +382,8 @@ const CheckEmailScreen: React.FC<CheckEmailScreenProps> = ({
             onPress={handleResendLink}
             disabled={cooldown > 0 || resendLoading}
             backgroundColor={Colors.background}
-            borderColor={cooldown > 0 ? '#3A4D66' : Colors.border}
-            textColor={cooldown > 0 ? '#6E7D92' : '#FFFFFF'}
+            borderColor={cooldown > 0 ? Colors.authBorderDisabled : Colors.border}
+            textColor={cooldown > 0 ? Colors.authTextDisabled : Colors.white}
             height={56}
             borderRadius={28}
             marginTop={14}
@@ -438,7 +439,7 @@ const styles = StyleSheet.create({
     height: 110,
     borderRadius: 55,
     borderWidth: 1.5,
-    borderColor: '#192C44',
+    borderColor: Colors.authStatusCircleBorder,
     justifyContent: 'center',
     alignItems: 'center',
     marginBottom: 28,
@@ -447,13 +448,13 @@ const styles = StyleSheet.create({
     width: 80,
     height: 80,
     borderRadius: 40,
-    backgroundColor: '#102237',
+    backgroundColor: Colors.authStatusCircleBg,
     justifyContent: 'center',
     alignItems: 'center',
   },
   title: {
     fontSize: RFValue(21),
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     color: Colors.text,
     textAlign: 'center',
     marginBottom: 10,
@@ -477,23 +478,23 @@ const styles = StyleSheet.create({
   differentEmailText: {
     color: Colors.primary,
     fontSize: RFValue(13.5),
-    fontFamily: 'Roboto-SemiBold',
+    fontFamily: Fonts.semiBold,
     textAlign: 'center',
   },
   emailHighlight: {
     color: Colors.text,
-    fontFamily: 'Roboto-SemiBold',
+    fontFamily: Fonts.semiBold,
   },
   pollingStatusRow: {
     flexDirection: 'row',
     alignItems: 'center',
     marginTop: 20,
-    backgroundColor: '#0E1F35',
+    backgroundColor: Colors.authStatusRowBg,
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: 20,
     borderWidth: 1,
-    borderColor: '#1C314E',
+    borderColor: Colors.surfaceNavyDeep,
   },
   pollingText: {
     color: Colors.textSecondary,
@@ -503,22 +504,22 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     marginTop: 18,
-    backgroundColor: 'rgba(224, 49, 55, 0.1)',
+    backgroundColor: Colors.authErrorBg,
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: '#E03137',
+    borderColor: Colors.authError,
   },
   expiredBannerText: {
-    color: '#E03137',
+    color: Colors.authError,
     fontSize: RFValue(11.5),
     textAlign: 'center',
   },
   devSimulateButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#261C14',
+    backgroundColor: Colors.authDevBannerBg,
     borderWidth: 1,
     borderColor: Colors.primary,
     borderRadius: 8,
@@ -529,6 +530,6 @@ const styles = StyleSheet.create({
   devSimulateText: {
     color: Colors.primary,
     fontSize: RFValue(11.5),
-    fontFamily: 'Roboto-SemiBold',
+    fontFamily: Fonts.semiBold,
   },
 });

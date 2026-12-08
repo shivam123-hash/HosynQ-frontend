@@ -42,6 +42,7 @@ import {
   PoliciesScreen,
   AboutUsScreen,
 } from '../src/screens/mainScreens/menuScreens';
+import { authServices } from '../src/services/authServices';
 
 const renderWithSafeArea = (ui: React.ReactElement) => {
   return ReactTestRenderer.create(
@@ -303,18 +304,50 @@ describe('Menu & Settings Screens (MNU-01 to MNU-12)', () => {
     expect(textsUnlock).toContain('Save');
   });
 
-  it('renders DevicesSessionsScreen (MNU-10) and SignOutDeviceModal (MNU-11)', () => {
+  it('renders DevicesSessionsScreen (MNU-10) from GET auth/sessions and SignOutDeviceModal (MNU-11)', async () => {
+    const getSessionsSpy = jest.spyOn(authServices, 'getSessions').mockResolvedValue([
+      {
+        id: 'session-current',
+        deviceInfo: 'Pixel 8 (Android 15)',
+        isCurrent: true,
+        loginAt: new Date().toISOString(),
+        lastActiveAt: new Date().toISOString(),
+        expiresAt: new Date().toISOString(),
+      },
+      {
+        id: 'session-ipad',
+        deviceInfo: 'iPad (iPadOS 18.1)',
+        isCurrent: false,
+        loginAt: new Date().toISOString(),
+        lastActiveAt: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(),
+        expiresAt: new Date().toISOString(),
+      },
+      {
+        id: 'session-pc',
+        deviceInfo: 'Windows PC',
+        isCurrent: false,
+        loginAt: new Date().toISOString(),
+        lastActiveAt: new Date().toISOString(),
+        expiresAt: new Date().toISOString(),
+      },
+    ]);
+
     let rendererDev: ReactTestRenderer.ReactTestRenderer;
-    ReactTestRenderer.act(() => {
+    await ReactTestRenderer.act(async () => {
       rendererDev = renderWithSafeArea(<DevicesSessionsScreen />);
     });
     const textsDev = getAllTexts(rendererDev!);
+    expect(getSessionsSpy).toHaveBeenCalledTimes(1);
     expect(textsDev).toContain('Devices and sessions');
     expect(textsDev).toContain('THIS DEVICE');
     expect(textsDev).toContain('This phone');
+    expect(textsDev).toContain('Pixel 8 · Android 15');
     expect(textsDev).toContain('OTHER DEVICES');
-    expect(textsDev.some((t) => t.includes('iPad Air'))).toBe(true);
-    expect(textsDev.some((t) => t.includes('Chrome on Windows'))).toBe(true);
+    expect(textsDev).toContain('iPad · iPadOS 18.1');
+    expect(textsDev).toContain('Active 2 hours ago');
+    expect(textsDev).toContain('Windows PC');
+    expect(textsDev).toContain('Sign out of all other devices');
+    getSessionsSpy.mockRestore();
 
     let rendererModal: ReactTestRenderer.ReactTestRenderer;
     ReactTestRenderer.act(() => {

@@ -13,6 +13,7 @@ import { InvitationSentScreen } from '../src/screens/mainScreens/familyPulse/Inv
 import { AddChildModal } from '../src/screens/mainScreens/familyPulse/AddChildModal';
 import { AddChildScreen } from '../src/screens/mainScreens/familyPulse/AddChildScreen';
 import { ChangeRoleModal } from '../src/screens/mainScreens/familyPulse/ChangeRoleModal';
+import { ChildProfileActionModal } from '../src/screens/mainScreens/familyPulse/ChildProfileActionModal';
 import { ChangeRoleScreen } from '../src/screens/mainScreens/familyPulse/ChangeRoleScreen';
 import { FamilyActionConfirmationModal } from '../src/screens/mainScreens/familyPulse/FamilyActionConfirmationModal';
 import { FamilyActionConfirmationScreen } from '../src/screens/mainScreens/familyPulse/FamilyActionConfirmationScreen';
@@ -45,6 +46,8 @@ const seedTestStore = () => {
         name: 'The Sharma Family',
         familyCode: 'HSQ-4821',
         memberCount: 5,
+        // GET /family/my-family reports the viewer's role; Priya (isYou) is the owner.
+        myRole: 'FAMILY_OWNER',
         members: [
           {
             id: 'mem-priya',
@@ -121,16 +124,12 @@ const renderWithProvider = async (element: React.ReactElement) => {
 };
 
 describe('MEM-01 · Members Screen', () => {
+  // Note: these suites used to run under jest.useFakeTimers(). With React 19's
+  // async act() that left later tests' act() calls unable to settle (5 s
+  // timeouts / undefined renderers in MEM-02..MEM-07). No test here advances
+  // timers, so real timers are used.
   beforeEach(() => {
-    jest.useFakeTimers();
     seedTestStore();
-  });
-
-  afterEach(() => {
-    ReactTestRenderer.act(() => {
-      jest.runOnlyPendingTimers();
-    });
-    jest.useRealTimers();
   });
 
   it('renders Members screen header, family card, join banner, member list and action buttons matching Figma design', async () => {
@@ -161,8 +160,9 @@ describe('MEM-01 · Members Screen', () => {
     // Join Request Banner
     expect(texts).toContain('1 person is waiting to join');
 
-    // Section Header
-    expect(texts).toContain('MEMBERS · 5');
+    // Section Header: "Family Members" title with a separate count badge
+    expect(texts).toContain('Family Members');
+    expect(texts).toContain(5);
 
     // Members Names
     expect(texts).toContain('Priya (you)');
@@ -183,6 +183,8 @@ describe('MEM-01 · Members Screen', () => {
     expect(texts).toContain('Admin');
     expect(texts).toContain('Adult');
     expect(texts.filter((t) => t === 'Child').length).toBe(2);
+    // Life Profile completion % badge next to each Child badge (no progress yet)
+    expect(texts.filter((t) => t === '0%').length).toBe(2);
 
     // Bottom Pinned Buttons
     expect(texts).toContain('Invite someone');
@@ -217,13 +219,9 @@ describe('MEM-01 · Members Screen', () => {
     });
     expect(onClose).toHaveBeenCalled();
 
-    // 2. Add member header button
-    const addMemberHeaderBtn = buttons.find((b) => b.props.accessibilityLabel === 'Add member');
-    expect(addMemberHeaderBtn).toBeDefined();
-    await ReactTestRenderer.act(async () => {
-      addMemberHeaderBtn?.props.onPress();
-    });
-    expect(onInviteSomeone).toHaveBeenCalled();
+    // 2. The top-right "Add member" header button was removed (579c85a);
+    //    inviting is done only via the pinned "Invite someone" button.
+    expect(buttons.find((b) => b.props.accessibilityLabel === 'Add member')).toBeUndefined();
 
     // 3. Copy family ID button
     const copyBtn = buttons.find((b) => b.props.accessibilityLabel === 'Copy Family ID HSQ-4821');
@@ -262,7 +260,7 @@ describe('MEM-01 · Members Screen', () => {
     await ReactTestRenderer.act(async () => {
       inviteBottomBtn?.props.onPress();
     });
-    expect(onInviteSomeone).toHaveBeenCalledTimes(2);
+    expect(onInviteSomeone).toHaveBeenCalledTimes(1);
 
     // 7. Add child profile bottom button
     const addChildBtn = buttons.find((b) => b.props.accessibilityLabel === 'Add a child profile');
@@ -342,7 +340,7 @@ describe('MEM-01 · Members Screen', () => {
     expect(deleteModal).toBeDefined();
   });
 
-  it('opens StaffModal when tapping Staff section', async () => {
+  it('no longer renders a Staff section (removed from Members in 579c85a)', async () => {
     const renderer = await renderWithProvider(
       <MembersModal
         visible={true}
@@ -353,16 +351,50 @@ describe('MEM-01 · Members Screen', () => {
     const staffBtn = renderer.root.findAllByType(TouchableOpacity).find(
       (b) => b.props.accessibilityLabel === 'Staff, Drivers and house help'
     );
-    expect(staffBtn).toBeDefined();
+    expect(staffBtn).toBeUndefined();
+  });
 
+  it('owner tapping a child row opens ChildProfileActionModal; the Child badge opens role change', async () => {
+    const onSelectMember = jest.fn();
+    const renderer = await renderWithProvider(
+      <MembersModal
+        visible={true}
+        onClose={jest.fn()}
+        onSelectMember={onSelectMember}
+      />
+    );
+
+    const buttons = renderer.root.findAllByType(TouchableOpacity);
+    const anayaRow = buttons.find(
+      (b) => b.props.accessibilityLabel === 'Anaya, Daughter · 15, Child'
+    );
+    expect(anayaRow).toBeDefined();
     await ReactTestRenderer.act(async () => {
-      staffBtn?.props.onPress();
+      anayaRow?.props.onPress();
     });
 
-    const staffModal = renderer.root.findAllByType(StaffModal).find(
+    const childModal = renderer.root.findAllByType(ChildProfileActionModal).find(
       (m) => m.props.visible === true
     );
-    expect(staffModal).toBeDefined();
+    expect(childModal).toBeDefined();
+    expect(childModal?.props.member).toEqual(
+      expect.objectContaining({ id: 'mem-anaya', name: 'Anaya', role: 'Child' })
+    );
+    expect(onSelectMember).not.toHaveBeenCalled();
+
+    const anayaBadge = renderer.root.findAllByType(TouchableOpacity).find(
+      (b) => b.props.accessibilityLabel === 'Change Anaya’s role, currently Child'
+    );
+    expect(anayaBadge).toBeDefined();
+    await ReactTestRenderer.act(async () => {
+      anayaBadge?.props.onPress();
+    });
+
+    const roleModal = renderer.root.findAllByType(ChangeRoleModal).find(
+      (m) => m.props.visible === true
+    );
+    expect(roleModal).toBeDefined();
+    expect(roleModal?.props.member).toEqual(expect.objectContaining({ id: 'mem-anaya' }));
   });
 
   it('can be opened from FamilyHubModal when tapping Members card', async () => {
@@ -922,16 +954,6 @@ describe('MEM-05 · Add Child Screen', () => {
 
 
 describe('MEM-06 · Change Role Modal & Screen', () => {
-  beforeEach(() => {
-    jest.useFakeTimers();
-  });
-
-  afterEach(() => {
-    ReactTestRenderer.act(() => {
-      jest.runOnlyPendingTimers();
-    });
-    jest.useRealTimers();
-  });
 
   it('renders Change Rohan’s role bottom sheet with all 4 roles matching Figma design', async () => {
     const onClose = jest.fn();
@@ -955,14 +977,19 @@ describe('MEM-06 · Change Role Modal & Screen', () => {
 
     const texts = renderer.root.findAllByType(Text).map((t) => t.props.children);
     expect(texts).toContain('Change Rohan’s role');
-    expect(texts).toContain('Owner');
-    expect(texts).toContain('Full control and billing. Use Transfer ownership instead.');
+    // Owner row is now an explicit transfer option; its description depends on
+    // whether the viewer (from the shared store) is the current owner.
+    expect(texts).toContain('Owner (Transfer Ownership)');
+    expect(
+      texts.includes('Transfer full ownership of The Sharma Family to Rohan') ||
+        texts.includes('Only the current family Owner can transfer ownership')
+    ).toBe(true);
     expect(texts).toContain('Admin');
-    expect(texts).toContain('Manage members and approve join requests');
+    expect(texts).toContain('Manage members, settings and approve join requests');
     expect(texts).toContain('Adult');
-    expect(texts).toContain('Use everything, but can’t manage members');
+    expect(texts).toContain('Full access to family chats, calendar, tasks and vault');
     expect(texts).toContain('Child');
-    expect(texts).toContain('Only for children. Parents manage their profile.');
+    expect(texts).toContain('Adults cannot be changed to child profiles');
     expect(texts).toContain('Save role');
   });
 

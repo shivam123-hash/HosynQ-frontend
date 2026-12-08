@@ -134,11 +134,22 @@ describe('Consent Ledger APIs & UI', () => {
     const getSpy = jest.spyOn(apiClient, 'get');
     const postSpy = jest.spyOn(apiClient, 'post');
 
-    // Validation: HEALTH_AND_ID without memberId rejects before request
-    await expect(
-      consentsServices.giveConsent({ kind: 'HEALTH_AND_ID' })
-    ).rejects.toThrow('memberId is required for HEALTH_AND_ID.');
-    expect(postSpy).not.toHaveBeenCalled();
+    // HEALTH_AND_ID without memberId is allowed (self consent) and posts kind only
+    postSpy.mockResolvedValueOnce({
+      data: { success: true, consent: SAMPLE_CONSENTS[2] },
+    } as any);
+    await consentsServices.giveConsent({ kind: 'HEALTH_AND_ID' });
+    expect(postSpy).toHaveBeenLastCalledWith('consents', { kind: 'HEALTH_AND_ID' });
+
+    // HEALTH_AND_ID with memberId forwards memberId
+    postSpy.mockResolvedValueOnce({
+      data: { success: true, consent: SAMPLE_CONSENTS[2] },
+    } as any);
+    await consentsServices.giveConsent({ kind: 'HEALTH_AND_ID', memberId: 'm-aarav' });
+    expect(postSpy).toHaveBeenLastCalledWith('consents', {
+      kind: 'HEALTH_AND_ID',
+      memberId: 'm-aarav',
+    });
 
     // Forbidden memberId on TERMS is stripped cleanly
     postSpy.mockResolvedValueOnce({

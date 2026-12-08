@@ -37,7 +37,14 @@ export interface ReassignMemberOption {
   avatarColor: string;
   taskCount: number;
   isChild: boolean;
+  /** The signed-in user. */
+  isYou?: boolean;
+  /** Real name when `name` is a label such as "You (Arti)". */
+  realName?: string;
 }
+
+/** Filter-only entries such as "Everyone" are not people a task can go to. */
+const PSEUDO_MEMBER_IDS = new Set(['everyone', 'all']);
 
 const ReassignModal: React.FC<ReassignModalProps> = ({
   visible,
@@ -54,6 +61,15 @@ const ReassignModal: React.FC<ReassignModalProps> = ({
       ((state.family.family as any)?.members as any[]) ||
       []
   );
+
+  const myMemberId = useAppSelector(
+    (state) =>
+      state.family.myMemberId ||
+      state.family.myFamilyData?.family?.myMemberId ||
+      state.family.family?.myMemberId ||
+      null
+  );
+  const myName = useAppSelector((state) => (state as any).auth?.user?.fullName as string | undefined);
 
   const [workloadMembers, setWorkloadMembers] = useState<WorkloadMemberData[]>([]);
 
@@ -72,7 +88,7 @@ const ReassignModal: React.FC<ReassignModalProps> = ({
     }
   }, [visible]);
 
-  const members: ReassignMemberOption[] = useMemo(() => {
+  const allMembers: ReassignMemberOption[] = useMemo(() => {
     if (propMembers && propMembers.length > 0) {
       return propMembers;
     }
@@ -95,8 +111,10 @@ const ReassignModal: React.FC<ReassignModalProps> = ({
         avatarBg: m.avatarColor || Colors.primary,
         avatarColor: Colors.white,
         taskCount: 1,
+        isYou: Boolean(m.isYou),
         isChild:
           m.role === 'CHILD' ||
+          m.role === 'DEPENDENT_CHILD_PROFILE' ||
           m.relationship === 'DAUGHTER' ||
           m.relationship === 'SON' ||
           m.relationship === 'CHILD',
@@ -113,24 +131,56 @@ const ReassignModal: React.FC<ReassignModalProps> = ({
         isChild: false,
       },
     ];
-  }, [workloadMembers, familyMembers]);
+  }, [propMembers, workloadMembers, familyMembers]);
 
-  const [selectedId, setSelectedId] = useState<string>(() => {
-    const target =
-      members.find((m: ReassignMemberOption) => m.name.toLowerCase() !== currentAssignee.toLowerCase()) ||
-      members[0];
-    return target?.id || 'you';
-  });
+  // Real people only ("Everyone" is a filter, not an assignee).
+  const members = useMemo(
+    () => allMembers.filter((m) => !PSEUDO_MEMBER_IDS.has(String(m.id).toLowerCase())),
+    [allMembers]
+  );
+
+  const isMe = (m: ReassignMemberOption) =>
+    Boolean(m.isYou) ||
+    (!!myMemberId && m.id === myMemberId) ||
+    m.name.toLowerCase() === 'you' ||
+    m.name.toLowerCase().startsWith('you (') ||
+    (!!myName && (m.realName || m.name).toLowerCase() === myName.toLowerCase());
+
+  /** Whether this member is the task's assignee right now. */
+  const isCurrentAssignee = (m: ReassignMemberOption) => {
+    const current = (currentAssignee || '').trim().toLowerCase();
+    if (!current) return false;
+    if (current === 'you' || current.startsWith('you (')) return isMe(m);
+    return (
+      m.id.toLowerCase() === current ||
+      m.name.toLowerCase() === current ||
+      (m.realName || '').toLowerCase() === current
+    );
+  };
+
+  /** Default choice: the first person who isn't already assigned. */
+  const defaultSelectionId = () =>
+    (members.find((m) => !isCurrentAssignee(m)) || members[0])?.id || 'you';
+
+  const [selectedId, setSelectedId] = useState<string>(defaultSelectionId);
   const [notifyAssignee, setNotifyAssignee] = useState(true);
 
+  // Each time the sheet opens, start from a fresh default for this task.
   useEffect(() => {
-    if (members.length > 0 && !members.some((m: ReassignMemberOption) => m.id === selectedId)) {
-      const target =
-        members.find((m: ReassignMemberOption) => m.name.toLowerCase() !== currentAssignee.toLowerCase()) ||
-        members[0];
-      setSelectedId(target?.id || members[0].id);
+    if (visible) {
+      setSelectedId(defaultSelectionId());
     }
-  }, [members, selectedId, currentAssignee]);
+    // Only on open / when the task's assignee changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible, currentAssignee]);
+
+  // Member list changed (e.g. workload loaded) and the choice is gone: pick again.
+  useEffect(() => {
+    if (members.length > 0 && !members.some((m) => m.id === selectedId)) {
+      setSelectedId(defaultSelectionId());
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [members, selectedId]);
 
   const selectedMember =
     members.find((m: ReassignMemberOption) => m.id === selectedId) ||
@@ -165,10 +215,8 @@ const ReassignModal: React.FC<ReassignModalProps> = ({
         {members.map((m: ReassignMemberOption, index: number) => {
           const isSelected = selectedId === m.id;
           const isLast = index === members.length - 1;
-          const isCurrentlyAssigned =
-            m.name.toLowerCase() === currentAssignee.toLowerCase() ||
-            (currentAssignee.toLowerCase() === 'you' && m.name === 'Priya');
-          const isChild = m.id === 'anaya' || m.id === 'aarav';
+          const isCurrentlyAssigned = isCurrentAssignee(m);
+          const isChild = Boolean(m.isChild);
 
           const taskCount = m.taskCount || 1;
           const taskCountText = `${taskCount} task${taskCount === 1 ? '' : 's'} this week`;
@@ -202,7 +250,7 @@ const ReassignModal: React.FC<ReassignModalProps> = ({
 
               <View style={styles.memberInfo}>
                 <Text style={styles.memberName}>
-                  {`${m.name}${m.name === 'Priya' ? ' (you)' : ''}`}
+                  {`${m.name}${isMe(m) && !m.name.toLowerCase().startsWith('you') ? ' (you)' : ''}`}
                 </Text>
                 <Text style={styles.memberSub}>{subtitleText}</Text>
               </View>

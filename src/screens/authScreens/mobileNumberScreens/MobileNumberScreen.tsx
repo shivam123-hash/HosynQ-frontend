@@ -12,6 +12,7 @@ import Feather from '@react-native-vector-icons/feather';
 import { RFValue } from 'react-native-responsive-fontsize';
 import { useNavigation } from '@react-navigation/native';
 import Colors from '../../../units/Colors';
+import { Fonts } from '../../../units';
 import ImagePath from '../../../units/ImagePath';
 import CommonBtn from '../../../components/CommonBtn';
 import CommonInput from '../../../components/CommonInput';
@@ -141,7 +142,7 @@ const MobileNumberScreen: React.FC<MobileNumberScreenProps> = ({
           activeOpacity={0.7}
           style={styles.backButton}
         >
-          <Feather name="chevron-left" size={24} color="#FFFFFF" />
+          <Feather name="chevron-left" size={24} color={Colors.white} />
         </TouchableOpacity>
       </View>
 
@@ -174,8 +175,8 @@ const MobileNumberScreen: React.FC<MobileNumberScreenProps> = ({
             maxLength={18}
             activeBackgroundColor={Colors.cardBackground}
             inactiveBackgroundColor="transparent"
-            activeBorderColor={errorMessage ? '#E03137' : Colors.inputActiveBorder}
-            inactiveBorderColor={errorMessage ? '#E03137' : Colors.border}
+            activeBorderColor={errorMessage ? Colors.authError : Colors.inputActiveBorder}
+            inactiveBorderColor={errorMessage ? Colors.authError : Colors.border}
             textColor={Colors.text}
             placeholderTextColor={Colors.textSecondary}
             inputContainerStyle={styles.inputContainerCustom}
@@ -184,7 +185,7 @@ const MobileNumberScreen: React.FC<MobileNumberScreenProps> = ({
           {/* Error Message if any */}
           {errorMessage ? (
             <View style={styles.errorRow}>
-              <Feather name="alert-circle" size={16} color="#E03137" style={styles.errorIcon} />
+              <Feather name="alert-circle" size={16} color={Colors.authError} style={styles.errorIcon} />
               <Text style={styles.errorText}>{errorMessage}</Text>
             </View>
           ) : null}
@@ -195,8 +196,8 @@ const MobileNumberScreen: React.FC<MobileNumberScreenProps> = ({
             onPress={handleGetOtp}
             loading={loading}
             disabled={isButtonDisabled}
-            backgroundColor={!isButtonDisabled ? Colors.primary : '#4D3622'}
-            textColor={!isButtonDisabled ? '#FFFFFF' : '#8A7665'}
+            backgroundColor={!isButtonDisabled ? Colors.primary : Colors.authButtonDisabledBg}
+            textColor={!isButtonDisabled ? Colors.white : Colors.authButtonDisabledText}
             height={56}
             borderRadius={28}
             marginTop={errorMessage ? 14 : 20}
@@ -251,7 +252,7 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: RFValue(21),
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     color: Colors.text,
     textAlign: 'center',
     marginBottom: 8,
@@ -280,7 +281,7 @@ const styles = StyleSheet.create({
   },
   errorText: {
     fontSize: RFValue(12),
-    color: '#E03137',
+    color: Colors.authError,
     flex: 1,
   },
 });

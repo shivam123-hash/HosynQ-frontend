@@ -1,4 +1,4 @@
-import React, { memo, useState } from 'react';
+import React, { memo } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import Feather from '@react-native-vector-icons/feather';
 import { Colors, Fonts } from '../../../../units';
@@ -8,7 +8,8 @@ export interface FamilyPulseSectionProps {
   members?: FamilyMemberStatus[];
   familyName?: string;
   memberCount?: number;
-  suggestion: SmartSuggestion;
+  /** Real suggestion from the Home API (SUGGESTIONS section); card hidden when null. */
+  suggestion?: SmartSuggestion | null;
   todayMetricsText?: string;
   weatherText?: string;
   importantDateText?: string | null;
@@ -17,9 +18,6 @@ export interface FamilyPulseSectionProps {
   onFamilyPress?: () => void;
   onMemberPress?: (member?: FamilyMemberStatus) => void;
   onWeatherPress?: () => void;
-  onConfirmSuggestion?: () => void;
-  onEditSuggestion?: () => void;
-  onIgnoreSuggestion?: () => void;
 }
 
 const FamilyPulseSection: React.FC<FamilyPulseSectionProps> = ({
@@ -35,27 +33,7 @@ const FamilyPulseSection: React.FC<FamilyPulseSectionProps> = ({
   onFamilyPress,
   onMemberPress,
   onWeatherPress,
-  onConfirmSuggestion,
-  onEditSuggestion,
-  onIgnoreSuggestion,
 }) => {
-  const [suggestionState, setSuggestionState] = useState<'pending' | 'confirmed' | 'ignored'>(
-    suggestion.state || 'pending'
-  );
-
-  const handleConfirm = () => {
-    setSuggestionState('confirmed');
-    onConfirmSuggestion?.();
-  };
-
-  const handleIgnore = () => {
-    setSuggestionState('ignored');
-    onIgnoreSuggestion?.();
-  };
-
-  const handleUndo = () => {
-    setSuggestionState('pending');
-  };
 
   const displayFamilyName = familyName?.trim() || 'The Sharma Family';
   const familyInitial = displayFamilyName.charAt(0).toUpperCase() || 'S';
@@ -146,69 +124,15 @@ const FamilyPulseSection: React.FC<FamilyPulseSectionProps> = ({
           </View>
         ) : null}
 
-        {/* AI Smart Suggestion Card */}
-        <View style={styles.suggestionCard}>
-          {suggestionState === 'pending' ? (
-            <>
-              {/* Suggestion Text with Sparkle */}
-              <View style={styles.suggestionContentRow}>
-                <Text style={styles.sparkleIcon}>✦</Text>
-                <Text style={styles.suggestionText}>{suggestion.text}</Text>
-              </View>
-
-              {/* Action Buttons */}
-              <View style={styles.actionsRow}>
-                <TouchableOpacity
-                  onPress={handleConfirm}
-                  activeOpacity={0.7}
-                  style={styles.confirmBtn}
-                >
-                  <Text style={styles.confirmBtnText}>Confirm</Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  onPress={onEditSuggestion}
-                  activeOpacity={0.7}
-                  style={styles.editBtn}
-                >
-                  <Text style={styles.editBtnText}>Edit</Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  onPress={handleIgnore}
-                  activeOpacity={0.7}
-                  style={styles.ignoreBtn}
-                >
-                  <Text style={styles.ignoreBtnText}>Ignore</Text>
-                </TouchableOpacity>
-              </View>
-            </>
-          ) : suggestionState === 'confirmed' ? (
-            <View style={styles.feedbackStateRow}>
-              <View style={styles.feedbackLeft}>
-                <Feather name="check-circle" size={16} color="#4CC38A" />
-                <Text style={styles.feedbackSuccessText}>
-                  Added: reminder sent to Rohan
-                </Text>
-              </View>
-              <TouchableOpacity onPress={handleUndo} activeOpacity={0.7}>
-                <Text style={styles.undoText}>Undo</Text>
-              </TouchableOpacity>
+        {/* AI Smart Suggestion (text only, from the Home API; hidden when none) */}
+        {suggestion?.text ? (
+          <View style={styles.suggestionCard}>
+            <View style={[styles.suggestionContentRow, styles.suggestionContentRowLast]}>
+              <Text style={styles.sparkleIcon}>✦</Text>
+              <Text style={styles.suggestionText}>{suggestion.text}</Text>
             </View>
-          ) : (
-            <View style={styles.feedbackStateRow}>
-              <View style={styles.feedbackLeft}>
-                <Feather name="minus-circle" size={16} color="#8A97AB" />
-                <Text style={styles.feedbackIgnoredText}>
-                  Ignored. Nothing was added.
-                </Text>
-              </View>
-              <TouchableOpacity onPress={handleUndo} activeOpacity={0.7}>
-                <Text style={styles.undoText}>Undo</Text>
-              </TouchableOpacity>
-            </View>
-          )}
-        </View>
+          </View>
+        ) : null}
       </View>
     </View>
   );
@@ -217,6 +141,9 @@ const FamilyPulseSection: React.FC<FamilyPulseSectionProps> = ({
 export default memo(FamilyPulseSection);
 
 const styles = StyleSheet.create({
+  suggestionContentRowLast: {
+    marginBottom: 0,
+  },
   section: {
     marginHorizontal: 16,
     marginBottom: 30,

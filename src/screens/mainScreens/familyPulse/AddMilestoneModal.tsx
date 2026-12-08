@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -136,10 +136,16 @@ export const AddMilestoneModal: React.FC<AddMilestoneModalProps> = ({
   const [saving, setSaving] = useState(false);
   const [dialog, setDialog] = useState<PulseDialogState>(INITIAL_PULSE_DIALOG_STATE);
 
+  // Latest member list, read when the sheet opens.
+  const memberOptionsRef = useRef(memberOptions);
+  memberOptionsRef.current = memberOptions;
+
+  // Fresh form each time the sheet opens — and only then. A family refresh while
+  // it is open (new member list) must not wipe what the user has typed.
   useEffect(() => {
     if (!visible) return;
     const today = formatTodayDefaults();
-    const initialMember = memberOptions[0];
+    const initialMember = memberOptionsRef.current[0];
     setSelectedPersonId(initialMember?.id || 'family');
     setMilestoneType('FIRST');
     setTitle('');
@@ -148,7 +154,15 @@ export const AddMilestoneModal: React.FC<AddMilestoneModalProps> = ({
     setPhotos([]);
     setShareInPulse(true);
     setSaveToLifeProfile(Boolean(initialMember && !initialMember.isGroup));
-  }, [visible, memberOptions]);
+  }, [visible]);
+
+  // If the chosen person disappears from a refreshed list, fall back to the first one.
+  useEffect(() => {
+    if (!visible) return;
+    if (!memberOptions.some((m) => m.id === selectedPersonId)) {
+      setSelectedPersonId(memberOptions[0]?.id || 'family');
+    }
+  }, [visible, memberOptions, selectedPersonId]);
 
   const selectedPerson =
     memberOptions.find((m) => m.id === selectedPersonId) || memberOptions[0];

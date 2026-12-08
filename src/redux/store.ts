@@ -1,4 +1,4 @@
-import { configureStore } from '@reduxjs/toolkit';
+import { combineReducers, configureStore } from '@reduxjs/toolkit';
 import { TypedUseSelectorHook, useDispatch, useSelector } from 'react-redux';
 import authReducer from './features/mobileFlow/authSlice';
 import emailAuthReducer from './features/emailFlow/authSlice';
@@ -17,32 +17,45 @@ import remindersReducer from './features/reminders/remindersSlice';
 import needsAttentionReducer from './features/home/needsAttentionSlice';
 import chatReducer from './features/chat/chatSlice';
 import homeReducer from './features/home/homeSlice';
+import briefReducer from './features/home/briefSlice';
 import consentsReducer from './features/consents/consentsSlice';
 import dataRequestsReducer from './features/dataRequests/dataRequestsSlice';
 import { setStore } from './storeRegistry';
+import { sessionCleared } from './sessionActions';
+
+const appReducer = combineReducers({
+  auth: authReducer,
+  emailAuth: emailAuthReducer,
+  baseProfile: baseProfileReducer,
+  family: familyReducer,
+  lifeProfile: lifeProfileReducer,
+  medicine: medicineReducer,
+  tasks: tasksReducer,
+  lists: listsReducer,
+  calendar: calendarReducer,
+  notifications: notificationsReducer,
+  trips: tripsReducer,
+  pulse: pulseReducer,
+  vault: vaultReducer,
+  reminders: remindersReducer,
+  needsAttention: needsAttentionReducer,
+  chat: chatReducer,
+  home: homeReducer,
+  brief: briefReducer,
+  consents: consentsReducer,
+  dataRequests: dataRequestsReducer,
+});
+
+type AppReducerState = ReturnType<typeof appReducer>;
+
+const rootReducer = (
+  state: AppReducerState | undefined,
+  action: Parameters<typeof appReducer>[1]
+): AppReducerState =>
+  appReducer(sessionCleared.match(action) ? undefined : state, action);
 
 export const store = configureStore({
-  reducer: {
-    auth: authReducer,
-    emailAuth: emailAuthReducer,
-    baseProfile: baseProfileReducer,
-    family: familyReducer,
-    lifeProfile: lifeProfileReducer,
-    medicine: medicineReducer,
-    tasks: tasksReducer,
-    lists: listsReducer,
-    calendar: calendarReducer,
-    notifications: notificationsReducer,
-    trips: tripsReducer,
-    pulse: pulseReducer,
-    vault: vaultReducer,
-    reminders: remindersReducer,
-    needsAttention: needsAttentionReducer,
-    chat: chatReducer,
-    home: homeReducer,
-    consents: consentsReducer,
-    dataRequests: dataRequestsReducer,
-  },
+  reducer: rootReducer,
   middleware: (getDefaultMiddleware) =>
     getDefaultMiddleware({
       serializableCheck: false,

@@ -87,7 +87,8 @@ export type HomeSectionType =
   | 'RECENTLY_DONE'
   | 'FAMILY_PULSE'
   | 'TODAY'
-  | 'IMPORTANT_DATE';
+  | 'IMPORTANT_DATE'
+  | 'SUGGESTIONS';
 
 export type BriefPeriod = 'TODAY' | 'WEEK' | 'MONTH';
 

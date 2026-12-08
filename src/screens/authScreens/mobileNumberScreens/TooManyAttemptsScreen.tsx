@@ -11,6 +11,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Feather from '@react-native-vector-icons/feather';
 import { RFValue } from 'react-native-responsive-fontsize';
 import Colors from '../../../units/Colors';
+import { Fonts } from '../../../units';
 import CommonBtn from '../../../components/CommonBtn';
 
 interface TooManyAttemptsScreenProps {
@@ -60,7 +61,7 @@ const TooManyAttemptsScreen: React.FC<TooManyAttemptsScreenProps> = ({
           activeOpacity={0.7}
           style={styles.backButton}
         >
-          <Feather name="chevron-left" size={24} color="#FFFFFF" />
+          <Feather name="chevron-left" size={24} color={Colors.white} />
         </TouchableOpacity>
       </View>
 
@@ -95,7 +96,7 @@ const TooManyAttemptsScreen: React.FC<TooManyAttemptsScreenProps> = ({
             onPress={onSignInAnotherWay}
             backgroundColor={Colors.background}
             borderColor={Colors.border}
-            textColor="#FFFFFF"
+            textColor={Colors.white}
             height={56}
             borderRadius={28}
             fontSize={RFValue(13.5)}
@@ -149,7 +150,7 @@ const styles = StyleSheet.create({
     height: 110,
     borderRadius: 55,
     borderWidth: 1.5,
-    borderColor: '#192C44',
+    borderColor: Colors.authStatusCircleBorder,
     justifyContent: 'center',
     alignItems: 'center',
     marginBottom: 28,
@@ -158,13 +159,13 @@ const styles = StyleSheet.create({
     width: 80,
     height: 80,
     borderRadius: 40,
-    backgroundColor: '#102237',
+    backgroundColor: Colors.authStatusCircleBg,
     justifyContent: 'center',
     alignItems: 'center',
   },
   title: {
     fontSize: RFValue(21),
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     color: Colors.text,
     textAlign: 'center',
     marginBottom: 10,
@@ -183,7 +184,7 @@ const styles = StyleSheet.create({
   timerLabel: {
     color: Colors.textSecondary,
     fontSize: RFValue(10.5),
-    fontFamily: 'Roboto-SemiBold',
+    fontFamily: Fonts.semiBold,
     letterSpacing: 1.5,
     textTransform: 'uppercase',
     marginBottom: 6,
@@ -191,7 +192,7 @@ const styles = StyleSheet.create({
   timerText: {
     color: Colors.primary,
     fontSize: RFValue(26),
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     letterSpacing: 0.5,
   },
   actionSection: {
@@ -206,7 +207,7 @@ const styles = StyleSheet.create({
   supportText: {
     color: Colors.primary,
     fontSize: RFValue(13.5),
-    fontFamily: 'Roboto-SemiBold',
+    fontFamily: Fonts.semiBold,
     textAlign: 'center',
   },
 });

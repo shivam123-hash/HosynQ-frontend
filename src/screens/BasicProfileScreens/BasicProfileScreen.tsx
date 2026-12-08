@@ -52,9 +52,6 @@ const FAMILY_ROLE_OPTIONS = [
   'Mother',
   'Son',
   'Daughter',
-  'Head of Family',
-  'Parent',
-  'Child',
   'Spouse',
   'Sibling',
   'Grandparent',
@@ -68,22 +65,17 @@ const BasicProfileScreen: React.FC<BasicProfileScreenProps> = ({
 }) => {
   const insets = useSafeAreaInsets();
   const dispatch = useAppDispatch();
-  const {
-    profileLoading,
-    profileError,
-    avatarLoading,
-    avatarError,
-    user,
-  } = useAppSelector((state) => state.baseProfile);
+  const { profileLoading, profileError, avatarLoading, avatarError, user } =
+    useAppSelector(state => state.baseProfile);
 
   const [fullName, setFullName] = useState(
-    initialData?.fullName || user?.fullName || 'Rupesh Sharma'
+    initialData?.fullName || user?.fullName || '',
   );
   const [gender, setGender] = useState(
-    initialData?.gender || user?.gender || 'Male'
+    initialData?.gender || user?.gender || 'Male',
   );
   const [familyRole, setFamilyRole] = useState(
-    initialData?.familyRole || user?.familyRole || 'Father'
+    initialData?.familyRole || user?.familyRole || 'Father',
   );
   const [localError, setLocalError] = useState<string | null>(null);
 
@@ -95,7 +87,7 @@ const BasicProfileScreen: React.FC<BasicProfileScreenProps> = ({
     }
     const colorKey = user?.avatarColor || 'amber';
     const opt =
-      AVATAR_COLOR_OPTIONS.find((c) => c.key === colorKey) ||
+      AVATAR_COLOR_OPTIONS.find(c => c.key === colorKey) ||
       AVATAR_COLOR_OPTIONS[0];
     return {
       type: 'color',
@@ -114,9 +106,7 @@ const BasicProfileScreen: React.FC<BasicProfileScreenProps> = ({
 
   // Sync avatar initial if user hasn't chosen an image
   const displayInitial =
-    fullName.trim().length > 0
-      ? fullName.trim().charAt(0).toUpperCase()
-      : 'R';
+    fullName.trim().length > 0 ? fullName.trim().charAt(0).toUpperCase() : 'R';
 
   // Handle Save Avatar from BottomSheet
   const handleSaveAvatar = async (newAvatar: AvatarSelection) => {
@@ -158,7 +148,7 @@ const BasicProfileScreen: React.FC<BasicProfileScreenProps> = ({
           fullName: fullName.trim(),
           gender: gender || 'Male',
           familyRole: familyRole || 'Father',
-        })
+        }),
       ).unwrap();
 
       console.log('[BasicProfileScreen] Profile updated successfully:', res);
@@ -175,7 +165,12 @@ const BasicProfileScreen: React.FC<BasicProfileScreenProps> = ({
   };
 
   return (
-    <View style={[styles.container, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
+    <View
+      style={[
+        styles.container,
+        { paddingTop: insets.top, paddingBottom: insets.bottom },
+      ]}
+    >
       <StatusBar barStyle="light-content" />
 
       {/* Top Header Row */}
@@ -220,7 +215,10 @@ const BasicProfileScreen: React.FC<BasicProfileScreenProps> = ({
               style={styles.avatarTouchable}
             >
               {avatar?.type === 'image' ? (
-                <Image source={{ uri: avatar.uri }} style={styles.avatarImage} />
+                <Image
+                  source={{ uri: avatar.uri }}
+                  style={styles.avatarImage}
+                />
               ) : (
                 <View
                   style={[
@@ -256,7 +254,7 @@ const BasicProfileScreen: React.FC<BasicProfileScreenProps> = ({
             <CommonInput
               label="Full Name"
               value={fullName}
-              onChangeText={(text) => {
+              onChangeText={text => {
                 setFullName(text);
                 setLocalError(null);
                 if (profileError) {
@@ -295,7 +293,12 @@ const BasicProfileScreen: React.FC<BasicProfileScreenProps> = ({
         <View style={styles.buttonSection}>
           {localError || profileError || avatarError ? (
             <View style={styles.errorContainer}>
-              <Feather name="alert-circle" size={14} color="#EF4444" style={styles.errorIcon} />
+              <Feather
+                name="alert-circle"
+                size={14}
+                color="#EF4444"
+                style={styles.errorIcon}
+              />
               <Text style={styles.errorText}>
                 {localError || profileError || avatarError}
               </Text>

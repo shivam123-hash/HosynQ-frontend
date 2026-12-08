@@ -134,6 +134,7 @@ export type RootStackParamList = {
   Profile: NavigatorScreenParams<ProfileStackParamList>;
   Home: { initialTab?: NavigationTab } | undefined;
   Search: undefined;
+  FamilyHub: undefined;
   YourBrief:
     | {
         initialTimeframe?: BriefTimeframe;

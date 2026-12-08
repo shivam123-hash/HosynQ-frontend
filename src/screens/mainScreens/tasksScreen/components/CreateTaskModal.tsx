@@ -11,6 +11,7 @@ import {
   Platform,
   StatusBar,
   Alert,
+  Image,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Feather from '@react-native-vector-icons/feather';
@@ -18,6 +19,7 @@ import { useAppDispatch, useAppSelector } from '../../../../redux';
 import { createTask, updateTask } from '../../../../redux/features/tasks/tasksSlice';
 import { getMyFamilyBasicThunk } from '../../../../redux/features/family/familySlice';
 import { CreateTaskPayload } from '../../../../services/tasksServices';
+import { resolveAvatarBgColor } from '../../menuScreens/profileHelpers';
 import { TaskItem, TaskCategory, TaskPriority } from '../types';
 import { CATEGORY_META, PRIORITY_META } from '../constants';
 import {
@@ -84,6 +86,30 @@ const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
       []
   );
 
+  const authUser = useAppSelector((state) => (state as any).auth?.user);
+
+  /** Photo / colour / initial of whoever is shown in "Assigned to". */
+  const getAssigneeAvatar = (name: string) => {
+    const isMe = !name || name.toLowerCase() === 'you';
+    const member = isMe
+      ? familyMembers.find((m: any) => m.isYou || (myMemberId && m.memberId === myMemberId))
+      : familyMembers.find(
+          (m: any) =>
+            (m.fullName || m.name || '').toLowerCase() === name.toLowerCase() ||
+            m.memberId === name ||
+            m.id === name
+        );
+    const fullName: string =
+      (isMe ? authUser?.fullName : undefined) || member?.fullName || member?.name || name || '';
+    const avatarUrl: string | null =
+      (isMe ? authUser?.avatarUrl : undefined) || member?.avatarUrl || null;
+    const color = (isMe ? authUser?.avatarColor : undefined) || member?.avatarColor;
+    return {
+      avatarUrl,
+      bg: color ? resolveAvatarBgColor(color) : Colors.avatarBrown,
+      initial: fullName.trim().charAt(0).toUpperCase() || '?',
+    };
+  };
   useEffect(() => {
     if (visible && (!myMemberId || familyMembers.length === 0)) {
       dispatch(getMyFamilyBasicThunk());
@@ -122,6 +148,7 @@ const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
   const [title, setTitle] = useState(initialTitle);
   const [assignee, setAssignee] = useState('You');
   const [assigneesList, setAssigneesList] = useState<string[]>(['You']);
+  const assigneeAvatar = getAssigneeAvatar(assignee);
   const [viewers, setViewers] = useState('Everyone in the family');
   const [viewersOption, setViewersOption] = useState<ViewersOption>('everyone');
   const [category, setCategory] = useState<TaskCategory>('household');
@@ -286,7 +313,7 @@ const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
         dueFormatted,
         dueType: 'today',
         assignee,
-        assigneeInitial: assignee === 'You' ? 'P' : assignee[0],
+        assigneeInitial: getAssigneeAvatar(assignee).initial,
         category,
         categoryLabel: CATEGORY_META[category].label,
         priority,
@@ -415,11 +442,20 @@ const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
               <View style={styles.optionContent}>
                 <Text style={styles.optionLabel}>Assigned to</Text>
                 <View style={styles.assigneeBadgeRow}>
-                  <View style={styles.assigneeMiniAvatar}>
-                    <Text style={styles.assigneeMiniText}>
-                      {assignee === 'You' ? 'P' : assignee[0]}
-                    </Text>
-                  </View>
+                  {assigneeAvatar.avatarUrl ? (
+                    <Image
+                      source={{ uri: assigneeAvatar.avatarUrl }}
+                      style={styles.assigneeMiniAvatar}
+                    />
+                  ) : (
+                    <View
+                      style={[styles.assigneeMiniAvatar, { backgroundColor: assigneeAvatar.bg }]}
+                    >
+                      <Text style={[styles.assigneeMiniText, { color: Colors.white }]}>
+                        {assigneeAvatar.initial}
+                      </Text>
+                    </View>
+                  )}
                   <Text style={styles.optionValue}>{assignee}</Text>
                 </View>
               </View>

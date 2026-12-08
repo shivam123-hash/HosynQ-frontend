@@ -21,7 +21,12 @@ import {
   updateCalendarEvent,
   cancelCalendarEvent,
   respondToCalendarEvent,
+  calendarRangeKey,
+  getUsableCalendarRange,
+  shouldFetchCalendarRange,
 } from '../../../redux/features/calendar/calendarSlice';
+import { isCacheFresh } from '../../../redux/cacheFreshness';
+import { store as appStore } from '../../../redux/store';
 import {
   getMyFamilyBasicThunk,
   getMyFamilyThunk,
@@ -38,6 +43,7 @@ import {
   mapUiRepeatToBackend,
   mapUiRemindersToBackend,
   buildCreateEventPayload,
+  monthFeedParams,
   buildUpdateEventPayload,
   extractFamilyMembersFromState,
   normalizeRsvpResponse,
@@ -59,6 +65,7 @@ import { TaskDetailModal } from '../tasksScreen/components';
 import { TaskItem } from '../tasksScreen/types';
 import { CALENDAR_CATEGORIES } from './constants';
 import { CalendarSkeleton } from '../../../components/SkeletonLoader';
+import FadeInView, { useEntranceAfterLoading } from '../../../components/FadeInView';
 import {
   TEST_CALENDAR_EVENTS,
   TEST_TASKS_DUE,
@@ -222,22 +229,25 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [isSearchVisible, setIsSearchVisible] = useState(false);
 
-  // Data state: initialize from props, test fixtures, or existing Redux cache to avoid blank/double-refresh flicker
+  // This month's feed is cached in Redux per range (calendar.byRange), so coming back
+  // to the tab shows it at once; Home's "today" feed is cached separately.
+  const monthKey = useMemo(
+    () => calendarRangeKey(monthFeedParams(selectedYear, selectedMonth)),
+    [selectedYear, selectedMonth]
+  );
+  const monthEntry = getUsableCalendarRange(calendarState?.byRange?.[monthKey]);
+  const monthFailed = Boolean(calendarState?.rangeFailed?.[monthKey]);
+
+  // Data state: initialize from props, test fixtures, or this month's cache (no blank flash)
   const [events, setEvents] = useState<CalendarEvent[]>(() => {
     if (initialEvents !== undefined) return initialEvents;
     if (isTestEnv) return TEST_CALENDAR_EVENTS;
-    const cachedEvents = calendarState?.feed?.events;
-    return Array.isArray(cachedEvents) && cachedEvents.length > 0
-      ? cachedEvents.map(mapApiEventToUiEvent)
-      : [];
+    return (monthEntry?.events || []).map(mapApiEventToUiEvent);
   });
   const [tasksDue, setTasksDue] = useState<CalendarTaskDue[]>(() => {
     if (initialTasksDue !== undefined) return initialTasksDue;
     if (isTestEnv) return TEST_TASKS_DUE;
-    const cachedTasks = calendarState?.feed?.tasks;
-    return Array.isArray(cachedTasks) && cachedTasks.length > 0
-      ? cachedTasks.map(mapApiTaskToCalendarTask)
-      : [];
+    return (monthEntry?.tasks || []).map(mapApiTaskToCalendarTask);
   });
 
   // Family loading and fail-fast gating state
@@ -249,13 +259,7 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({
   const [isFamilyLoading, setIsFamilyLoading] = useState<boolean>(
     !isTestEnv && !hasExistingFamily
   );
-  const [hasLoadedFeedOnce, setHasLoadedFeedOnce] = useState<boolean>(
-    isTestEnv ||
-      (Array.isArray(calendarState?.feed?.events) &&
-        calendarState.feed.events.length > 0)
-  );
   const hasAttemptedFamilyFetchRef = useRef<boolean>(isTestEnv || hasExistingFamily);
-  const fetchedRangeKeyRef = useRef<string | null>(null);
 
   // Fetch basic family details and members only if not already in Redux (fail-fast gatekeeper)
   const loadFamilyBasicDetails = useCallback(async () => {
@@ -296,9 +300,20 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({
   }, [dispatch, isTestEnv]);
 
   useEffect(() => {
-    if (hasAttemptedFamilyFetchRef.current) return;
+    if (hasAttemptedFamilyFetchRef.current) {
+      // Members already shown: refresh them quietly only if old (>60 s) or changed.
+      if (!isTestEnv && hasExistingFamily) {
+        const { family } = appStore.getState();
+        if (!isCacheFresh(family.basicFamilyFetchedAt, family.basicFamilyStale)) {
+          dispatch(getMyFamilyBasicThunk());
+        }
+      }
+      return;
+    }
     hasAttemptedFamilyFetchRef.current = true;
     loadFamilyBasicDetails();
+    // Mount only: later family changes come through Redux.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loadFamilyBasicDetails]);
 
   // Slide down to refresh state & handler
@@ -335,16 +350,9 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({
 
       // 2. If family basic details succeeded, refresh calendar feed
       if (familyOk) {
-        const firstDayStr = `${selectedYear}-${String(selectedMonth + 1).padStart(2, '0')}-01`;
-        const fromDate = addDaysToDate(firstDayStr, -7);
-        const lastDayOfMonth = new Date(selectedYear, selectedMonth + 1, 0).getDate();
-        const lastDayStr = `${selectedYear}-${String(selectedMonth + 1).padStart(2, '0')}-${String(lastDayOfMonth).padStart(2, '0')}`;
-        const toDate = addDaysToDate(lastDayStr, 7);
-
         await dispatch(
           fetchCalendarFeed({
-            from: fromDate,
-            to: toDate,
+            ...monthFeedParams(selectedYear, selectedMonth),
             today: new Date().toISOString().slice(0, 10),
           })
         ).unwrap();
@@ -372,44 +380,32 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({
     !refreshing &&
     !familyLoadError &&
     events.length === 0 &&
-    (!isFamilyLoaded ||
-      isFamilyLoading ||
-      !hasLoadedFeedOnce ||
-      Boolean(calendarState?.loading));
+    (!isFamilyLoaded || isFamilyLoading || (!monthEntry && !monthFailed));
+  // When the skeleton gives way to the calendar, its parts fade in from the top.
+  const animateCalendarEntrance = useEntranceAfterLoading(showSkeleton);
 
-  // Fetch feed once per month/year (only after family details are ready) and important dates once on mount
+  // Load this month's feed only when it is missing, from another day, changed (stale)
+  // or older than 60 s. Checked on mount and month change, never on a timer.
   useEffect(() => {
     if (!isFamilyLoaded && !isTestEnv) {
       // Gatekeeper: Family details failed or still loading, do not run any other API!
       return;
     }
-
-    const firstDayStr = `${selectedYear}-${String(selectedMonth + 1).padStart(2, '0')}-01`;
-    const fromDate = addDaysToDate(firstDayStr, -7);
-    const lastDayOfMonth = new Date(selectedYear, selectedMonth + 1, 0).getDate();
-    const lastDayStr = `${selectedYear}-${String(selectedMonth + 1).padStart(2, '0')}-${String(lastDayOfMonth).padStart(2, '0')}`;
-    const toDate = addDaysToDate(lastDayStr, 7);
-    const rangeKey = `${fromDate}_${toDate}`;
-
-    if (fetchedRangeKeyRef.current !== rangeKey) {
-      fetchedRangeKeyRef.current = rangeKey;
-      const feedPromise = dispatch(
-        fetchCalendarFeed({
-          from: fromDate,
-          to: toDate,
-          today: new Date().toISOString().slice(0, 10),
-        })
-      );
-      if (typeof (feedPromise as any)?.finally === 'function') {
-        (feedPromise as any).finally(() => setHasLoadedFeedOnce(true));
-      } else {
-        setHasLoadedFeedOnce(true);
-      }
-    }
-  }, [dispatch, selectedYear, selectedMonth, isFamilyLoaded, isTestEnv]);
+    const { calendar } = appStore.getState();
+    if (calendar.rangeInFlight?.[monthKey]) return;
+    if (!shouldFetchCalendarRange(calendar.byRange?.[monthKey])) return;
+    dispatch(
+      fetchCalendarFeed({
+        ...monthFeedParams(selectedYear, selectedMonth),
+        today: new Date().toISOString().slice(0, 10),
+      })
+    );
+    // monthKey already reflects selectedYear / selectedMonth.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dispatch, monthKey, isFamilyLoaded, isTestEnv]);
 
   // Sync events from Redux feed
-  const apiEvents = calendarState?.feed?.events;
+  const apiEvents = monthEntry?.events;
   useEffect(() => {
     if (apiEvents) {
       if (isTestEnv) {
@@ -423,7 +419,7 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({
   }, [apiEvents, isTestEnv]);
 
   // Sync tasks from Redux feed
-  const apiTasks = calendarState?.feed?.tasks;
+  const apiTasks = monthEntry?.tasks;
   useEffect(() => {
     if (apiTasks) {
       if (isTestEnv) {
@@ -563,12 +559,12 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({
   };
 
   const refreshCalendarFeed = () => {
-    const firstDayStr = `${selectedYear}-${String(selectedMonth + 1).padStart(2, '0')}-01`;
-    const fromDate = addDaysToDate(firstDayStr, -7);
-    const lastDayOfMonth = new Date(selectedYear, selectedMonth + 1, 0).getDate();
-    const lastDayStr = `${selectedYear}-${String(selectedMonth + 1).padStart(2, '0')}-${String(lastDayOfMonth).padStart(2, '0')}`;
-    const toDate = addDaysToDate(lastDayStr, 7);
-    dispatch(fetchCalendarFeed({ from: fromDate, to: toDate, today: new Date().toISOString().slice(0, 10) }));
+    dispatch(
+      fetchCalendarFeed({
+        ...monthFeedParams(selectedYear, selectedMonth),
+        today: new Date().toISOString().slice(0, 10),
+      })
+    );
   };
 
   const handleOpenEventDetail = (evt: CalendarEvent) => {
@@ -1007,122 +1003,129 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({
         /* Calendar Main Views */
         <View style={styles.calendarBody}>
           {/* Day / Week / Month Tab Switcher */}
-          <CalendarSegmentedTabs
-            activeTab={viewMode}
-            onTabChange={setViewMode}
-          />
+          <FadeInView index={0} enabled={animateCalendarEntrance}>
+            <CalendarSegmentedTabs
+              activeTab={viewMode}
+              onTabChange={setViewMode}
+            />
+          </FadeInView>
 
           {/* Member Avatars Strip */}
-          <CalendarMemberFilter
-            selectedMemberId={selectedMemberId}
-            onSelectMember={(memId) => {
-              setSelectedMemberId(memId);
-              setFilters((prev) => ({ ...prev, member: memId }));
-            }}
-            members={familyMembersList}
-          />
-
-          {/* Day View (CAL-01 & CAL-04) */}
-          {viewMode === 'day' && (
-            <DayView
-              selectedDate={selectedDate}
-              onSelectDate={setSelectedDate}
-              events={filteredEvents}
-              tasksDue={filteredTasks}
-              onSelectEvent={handleOpenEventDetail}
-              onSelectTask={(t) => {
-                const taskItem: TaskItem = {
-                  id: t.id,
-                  title: t.title,
-                  dueDate: t.isOverdue ? t.overdueText || 'Overdue' : 'Today',
-                  dueType: t.isOverdue ? 'overdue' : 'today',
-                  assignee: t.assignee,
-                  assigneeInitial: (t.assignee || 'P').slice(0, 1),
-                  category: 'household',
-                  isCompleted: t.isCompleted,
-                  priority: 'medium',
-                };
-                setSelectedTaskForDetail(taskItem);
+          <FadeInView index={1} enabled={animateCalendarEntrance}>
+            <CalendarMemberFilter
+              selectedMemberId={selectedMemberId}
+              onSelectMember={(memId) => {
+                setSelectedMemberId(memId);
+                setFilters((prev) => ({ ...prev, member: memId }));
               }}
-              onToggleTask={handleToggleTask}
-              onAddEvent={() => {
-                setEventToEdit(null);
-                setCreateModalVisible(true);
-              }}
-              refreshControl={refreshControl}
+              members={familyMembersList}
             />
-          )}
+          </FadeInView>
 
-          {/* Week View (CAL-02) */}
-          {viewMode === 'week' && (
-            <WeekView
-              selectedDate={selectedDate}
-              events={filteredEvents}
-              tasksDue={filteredTasks}
-              onSelectEvent={handleOpenEventDetail}
-              onSelectTask={(t) => {
-                const taskItem: TaskItem = {
-                  id: t.id,
-                  title: t.title,
-                  dueDate: t.isOverdue ? t.overdueText || 'Overdue' : 'Today',
-                  dueType: t.isOverdue ? 'overdue' : 'today',
-                  assignee: t.assignee,
-                  assigneeInitial: (t.assignee || 'P').slice(0, 1),
-                  category: 'household',
-                  isCompleted: t.isCompleted,
-                  priority: 'medium',
-                };
-                setSelectedTaskForDetail(taskItem);
-              }}
-              onSelectDate={(d) => {
-                setSelectedDate(d);
-                setViewMode('day');
-              }}
-              onPrevWeek={() => {
-                setSelectedDate((prev) => addDaysToDate(prev, -7));
-              }}
-              onNextWeek={() => {
-                setSelectedDate((prev) => addDaysToDate(prev, 7));
-              }}
-              refreshControl={refreshControl}
-            />
-          )}
+          <FadeInView index={2} enabled={animateCalendarEntrance} style={styles.calendarViewFill}>
 
-          {/* Month View (CAL-03) */}
-          {viewMode === 'month' && (
-            <MonthView
-              selectedYear={selectedYear}
-              selectedMonth={selectedMonth}
-              selectedDate={selectedDate}
-              onSelectDate={setSelectedDate}
-              onPrevMonth={handlePrevMonth}
-              onNextMonth={handleNextMonth}
-              onGoToToday={handleGoToToday}
-              events={filteredEvents}
-              tasksDue={filteredTasks}
-              onOpenDayView={(d) => {
-                setSelectedDate(d);
-                setViewMode('day');
-              }}
-              onSelectEvent={handleOpenEventDetail}
-              onSelectTask={(t) => {
-                const taskItem: TaskItem = {
-                  id: t.id,
-                  title: t.title,
-                  dueDate: t.isOverdue ? t.overdueText || 'Overdue' : 'Today',
-                  dueType: t.isOverdue ? 'overdue' : 'today',
-                  assignee: t.assignee,
-                  assigneeInitial: (t.assignee || 'P').slice(0, 1),
-                  category: 'household',
-                  isCompleted: t.isCompleted,
-                  priority: 'medium',
-                };
-                setSelectedTaskForDetail(taskItem);
-              }}
-              onToggleTask={handleToggleTask}
-              refreshControl={refreshControl}
-            />
-          )}
+            {/* Day View (CAL-01 & CAL-04) */}
+            {viewMode === 'day' && (
+              <DayView
+                selectedDate={selectedDate}
+                onSelectDate={setSelectedDate}
+                events={filteredEvents}
+                tasksDue={filteredTasks}
+                onSelectEvent={handleOpenEventDetail}
+                onSelectTask={(t) => {
+                  const taskItem: TaskItem = {
+                    id: t.id,
+                    title: t.title,
+                    dueDate: t.isOverdue ? t.overdueText || 'Overdue' : 'Today',
+                    dueType: t.isOverdue ? 'overdue' : 'today',
+                    assignee: t.assignee,
+                    assigneeInitial: (t.assignee || 'P').slice(0, 1),
+                    category: 'household',
+                    isCompleted: t.isCompleted,
+                    priority: 'medium',
+                  };
+                  setSelectedTaskForDetail(taskItem);
+                }}
+                onToggleTask={handleToggleTask}
+                onAddEvent={() => {
+                  setEventToEdit(null);
+                  setCreateModalVisible(true);
+                }}
+                refreshControl={refreshControl}
+              />
+            )}
+
+            {/* Week View (CAL-02) */}
+            {viewMode === 'week' && (
+              <WeekView
+                selectedDate={selectedDate}
+                events={filteredEvents}
+                tasksDue={filteredTasks}
+                onSelectEvent={handleOpenEventDetail}
+                onSelectTask={(t) => {
+                  const taskItem: TaskItem = {
+                    id: t.id,
+                    title: t.title,
+                    dueDate: t.isOverdue ? t.overdueText || 'Overdue' : 'Today',
+                    dueType: t.isOverdue ? 'overdue' : 'today',
+                    assignee: t.assignee,
+                    assigneeInitial: (t.assignee || 'P').slice(0, 1),
+                    category: 'household',
+                    isCompleted: t.isCompleted,
+                    priority: 'medium',
+                  };
+                  setSelectedTaskForDetail(taskItem);
+                }}
+                onSelectDate={(d) => {
+                  setSelectedDate(d);
+                  setViewMode('day');
+                }}
+                onPrevWeek={() => {
+                  setSelectedDate((prev) => addDaysToDate(prev, -7));
+                }}
+                onNextWeek={() => {
+                  setSelectedDate((prev) => addDaysToDate(prev, 7));
+                }}
+                refreshControl={refreshControl}
+              />
+            )}
+
+            {/* Month View (CAL-03) */}
+            {viewMode === 'month' && (
+              <MonthView
+                selectedYear={selectedYear}
+                selectedMonth={selectedMonth}
+                selectedDate={selectedDate}
+                onSelectDate={setSelectedDate}
+                onPrevMonth={handlePrevMonth}
+                onNextMonth={handleNextMonth}
+                onGoToToday={handleGoToToday}
+                events={filteredEvents}
+                tasksDue={filteredTasks}
+                onOpenDayView={(d) => {
+                  setSelectedDate(d);
+                  setViewMode('day');
+                }}
+                onSelectEvent={handleOpenEventDetail}
+                onSelectTask={(t) => {
+                  const taskItem: TaskItem = {
+                    id: t.id,
+                    title: t.title,
+                    dueDate: t.isOverdue ? t.overdueText || 'Overdue' : 'Today',
+                    dueType: t.isOverdue ? 'overdue' : 'today',
+                    assignee: t.assignee,
+                    assigneeInitial: (t.assignee || 'P').slice(0, 1),
+                    category: 'household',
+                    isCompleted: t.isCompleted,
+                    priority: 'medium',
+                  };
+                  setSelectedTaskForDetail(taskItem);
+                }}
+                onToggleTask={handleToggleTask}
+                refreshControl={refreshControl}
+              />
+            )}
+          </FadeInView>
         </View>
       )}
 
@@ -1271,6 +1274,9 @@ const styles = StyleSheet.create({
     color: '#0B1A2F',
     fontWeight: '700',
     fontSize: 15,
+  },
+  calendarViewFill: {
+    flex: 1,
   },
   loadingContainer: {
     flex: 1,

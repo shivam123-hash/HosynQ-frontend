@@ -5,13 +5,15 @@ import Colors from '../../../units/Colors';
 export interface SignOutDeviceModalProps {
   visible: boolean;
   deviceName?: string;
+  loading?: boolean;
   onClose: () => void;
   onConfirmSignOut: () => void;
 }
 
 export const SignOutDeviceModal: React.FC<SignOutDeviceModalProps> = ({
   visible,
-  deviceName = 'iPad Air',
+  deviceName = 'this device',
+  loading = false,
   onClose,
   onConfirmSignOut,
 }) => {
@@ -24,9 +26,10 @@ export const SignOutDeviceModal: React.FC<SignOutDeviceModalProps> = ({
       iconCircleBorderColor="#334155"
       iconCircleBgColor="#1E293B"
       title={`Sign out of ${deviceName}?`}
-      description={`Anyone using that ${deviceName.split(' ')[0] || 'device'} will need your mobile number and an OTP to sign back in.`}
+      description="Anyone using that device will need your mobile number and an OTP to sign back in."
       primaryButtonText="Sign out"
       primaryButtonVariant="danger"
+      primaryButtonLoading={loading}
       primaryButtonAccessibilityLabel={`Confirm sign out of ${deviceName}`}
       onPrimaryPress={onConfirmSignOut}
       secondaryButtonText="Cancel"
@@ -34,6 +37,7 @@ export const SignOutDeviceModal: React.FC<SignOutDeviceModalProps> = ({
       secondaryButtonAccessibilityLabel="Cancel"
       onSecondaryPress={onClose}
       onClose={onClose}
+      closeOnBackdropPress={!loading}
     />
   );
 };

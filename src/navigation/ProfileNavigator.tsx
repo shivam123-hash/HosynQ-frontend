@@ -1,4 +1,5 @@
 import React from 'react';
+import { Platform } from 'react-native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { useNavigation } from '@react-navigation/native';
 import type {
@@ -84,7 +85,9 @@ const MyLifeProfileWrapper: React.FC<ProfileScreenProps<'MyLifeProfile'>> = ({
 
   return (
     <MyLifeProfileScreen
-      memberId={memberId}
+      // Only an explicit route memberId is passed: the Redux fallbacks above may
+      // still hold another member's (e.g. a child's) profile from a previous visit.
+      memberId={route.params?.memberId}
       onBack={() => {
         if (navigation.canGoBack()) {
           navigation.goBack();
@@ -575,7 +578,7 @@ const ProfileNavigator: React.FC<ProfileNavigatorProps> = ({
       initialRouteName="MyLifeProfile"
       screenOptions={{
         headerShown: false,
-        animation: 'slide_from_right',
+        animation: Platform.OS === 'ios' ? 'fade' : 'slide_from_right',
       }}
     >
       <Stack.Screen

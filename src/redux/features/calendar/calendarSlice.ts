@@ -1,4 +1,5 @@
 import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
+import { isMutationFulfilled } from '../../cacheFreshness';
 import calendarServices, {
   CalendarFeedParams,
   CreateEventPayload,
@@ -6,12 +7,54 @@ import calendarServices, {
   CancelEventPayload,
 } from '../../../services/calendarServices';
 
+/** One cached feed for one date range + filter set (e.g. a month in Calendar, "today" on Home). */
+export interface CalendarRangeEntry {
+  events: any[];
+  tasks: any[];
+  appliedFilters: any | null;
+  fetchedAt: number;
+  /** Local day it was fetched on: a new day always refetches. */
+  dateKey: string;
+  /** Something changed (event / task) since it was fetched. */
+  stale: boolean;
+}
+
+export const CALENDAR_MAX_AGE_MS = 60 * 1000;
+/** Keep the most recent ranges only (a few months + Home's "today"). */
+const MAX_CACHED_RANGES = 8;
+
+export const calendarDayKey = () => new Date().toISOString().slice(0, 10);
+
+/** Cache key of a feed request: range + filters, never the `today` value. */
+export const calendarRangeKey = (params: CalendarFeedParams): string =>
+  [
+    params.from,
+    params.to,
+    (params.show || []).slice().sort().join(','),
+    (params.memberIds || []).slice().sort().join(','),
+    (params.categories || []).slice().sort().join(','),
+  ].join('|');
+
+export const getUsableCalendarRange = (entry?: CalendarRangeEntry) =>
+  entry && entry.dateKey === calendarDayKey() ? entry : undefined;
+
+/** Call the API only with no data, another day's data, stale data or data older than 60 s. */
+export const shouldFetchCalendarRange = (entry?: CalendarRangeEntry): boolean => {
+  const usable = getUsableCalendarRange(entry);
+  if (!usable) return true;
+  return usable.stale || Date.now() - usable.fetchedAt > CALENDAR_MAX_AGE_MS;
+};
+
 export interface CalendarState {
+  /** Last feed loaded by anyone (kept for older readers: chat share, Home fallback). */
   feed: {
     events: any[];
     tasks: any[];
     appliedFilters: any | null;
   };
+  byRange: Record<string, CalendarRangeEntry>;
+  rangeInFlight: Record<string, boolean>;
+  rangeFailed: Record<string, boolean>;
   selectedEvent: any | null;
   loading: boolean;
   detailLoading: boolean;
@@ -25,6 +68,9 @@ const initialState: CalendarState = {
     tasks: [],
     appliedFilters: null,
   },
+  byRange: {},
+  rangeInFlight: {},
+  rangeFailed: {},
   selectedEvent: null,
   loading: false,
   detailLoading: false,
@@ -175,6 +221,30 @@ export const respondToEventThunk = createAsyncThunk(
 export const respondToEvent = respondToEventThunk;
 export const respondToCalendarEvent = respondToEventThunk;
 
+const forEachRange = (state: CalendarState, fn: (entry: CalendarRangeEntry) => void) => {
+  Object.values(state.byRange).forEach(fn);
+};
+
+const markCalendarStale = (state: CalendarState) => {
+  forEachRange(state, (entry) => {
+    entry.stale = true;
+  });
+};
+
+/** Date part of an event, as the feed returns it. */
+const eventDay = (e: any): string | null => {
+  const start = e?.startsOn || e?.date || e?.start || e?.startDate;
+  return typeof start === 'string' ? start.slice(0, 10) : null;
+};
+
+const sameJson = (a: unknown, b: unknown) => {
+  try {
+    return JSON.stringify(a) === JSON.stringify(b);
+  } catch {
+    return false;
+  }
+};
+
 const calendarSlice = createSlice({
   name: 'calendar',
   initialState,
@@ -189,19 +259,57 @@ const calendarSlice = createSlice({
   extraReducers: (builder) => {
     // Feed
     builder
-      .addCase(fetchCalendarFeedThunk.pending, (state) => {
+      .addCase(fetchCalendarFeedThunk.pending, (state, action) => {
         state.loading = true;
         state.error = null;
+        const key = calendarRangeKey(action.meta.arg);
+        state.rangeInFlight[key] = true;
       })
       .addCase(fetchCalendarFeedThunk.fulfilled, (state, action) => {
         state.loading = false;
-        state.feed.events = action.payload.events || [];
-        state.feed.tasks = action.payload.tasks || [];
-        state.feed.appliedFilters = action.payload.appliedFilters || null;
+        const events = action.payload.events || [];
+        const tasks = action.payload.tasks || [];
+        const appliedFilters = action.payload.appliedFilters || null;
+        state.feed.events = events;
+        state.feed.tasks = tasks;
+        state.feed.appliedFilters = appliedFilters;
+
+        const arg = action.meta?.arg;
+        if (!arg) return;
+        const key = calendarRangeKey(arg);
+        const prev = state.byRange[key];
+        state.byRange[key] = {
+          // Same arrays when nothing changed → screens don't re-map or re-render.
+          events: prev && sameJson(prev.events, events) ? prev.events : events,
+          tasks: prev && sameJson(prev.tasks, tasks) ? prev.tasks : tasks,
+          appliedFilters,
+          fetchedAt: Date.now(),
+          dateKey: calendarDayKey(),
+          stale: false,
+        };
+        state.rangeInFlight[key] = false;
+        state.rangeFailed[key] = false;
+
+        // Drop the oldest ranges beyond the limit.
+        const keys = Object.keys(state.byRange);
+        if (keys.length > MAX_CACHED_RANGES) {
+          keys
+            .sort((a, b) => state.byRange[a].fetchedAt - state.byRange[b].fetchedAt)
+            .slice(0, keys.length - MAX_CACHED_RANGES)
+            .forEach((k) => {
+              delete state.byRange[k];
+            });
+        }
       })
       .addCase(fetchCalendarFeedThunk.rejected, (state, action) => {
         state.loading = false;
         state.error = action.payload as string;
+        const arg = action.meta?.arg;
+        if (arg) {
+          const key = calendarRangeKey(arg);
+          state.rangeInFlight[key] = false;
+          state.rangeFailed[key] = true;
+        }
       });
 
     // Detail
@@ -226,7 +334,18 @@ const calendarSlice = createSlice({
         if (!exists) {
           state.feed.events = [action.payload, ...state.feed.events];
         }
+        // Show it at once in every cached range that covers its day.
+        const day = eventDay(action.payload);
+        Object.keys(state.byRange).forEach((key) => {
+          const entry = state.byRange[key];
+          const [from, to] = key.split('|');
+          const covers = day ? day >= from && day <= to : false;
+          if (covers && !entry.events.some((e) => e.id === action.payload.id)) {
+            entry.events = [action.payload, ...entry.events];
+          }
+        });
       }
+      markCalendarStale(state);
     });
 
     // Update Event
@@ -236,10 +355,19 @@ const calendarSlice = createSlice({
         state.feed.events = state.feed.events.map((e) =>
           e.id === action.payload.id ? { ...e, ...action.payload } : e
         );
+        forEachRange(state, (entry) => {
+          if (entry.events.some((e) => e.id === action.payload.id)) {
+            entry.events = entry.events.map((e) =>
+              e.id === action.payload.id ? { ...e, ...action.payload } : e
+            );
+          }
+        });
         if (state.selectedEvent?.id === action.payload.id) {
           state.selectedEvent = { ...state.selectedEvent, ...action.payload };
         }
       }
+      // A date change can move it to another range: re-check on next visit.
+      markCalendarStale(state);
     });
 
     // Respond to Event
@@ -249,6 +377,13 @@ const calendarSlice = createSlice({
         state.feed.events = state.feed.events.map((e) =>
           e.id === action.payload.id ? { ...e, ...action.payload } : e
         );
+        forEachRange(state, (entry) => {
+          if (entry.events.some((e) => e.id === action.payload.id)) {
+            entry.events = entry.events.map((e) =>
+              e.id === action.payload.id ? { ...e, ...action.payload } : e
+            );
+          }
+        });
         if (state.selectedEvent?.id === action.payload.id) {
           state.selectedEvent = { ...state.selectedEvent, ...action.payload };
         }
@@ -258,10 +393,31 @@ const calendarSlice = createSlice({
     // Cancel Event
     builder.addCase(cancelEventThunk.fulfilled, (state, action) => {
       state.feed.events = state.feed.events.filter((e) => e.id !== action.payload.id);
+      forEachRange(state, (entry) => {
+        if (entry.events.some((e) => e.id === action.payload.id)) {
+          entry.events = entry.events.filter((e) => e.id !== action.payload.id);
+        }
+      });
       if (state.selectedEvent?.id === action.payload.id) {
         state.selectedEvent.cancelledAt = action.payload.cancelledAt;
       }
+      // Repeating events may still have other dates: re-check on next visit.
+      markCalendarStale(state);
     });
+
+    // Calendar also shows tasks: any task change → cached ranges need a re-check.
+    builder.addMatcher(
+      isMutationFulfilled('tasks', [
+        'tasks/fetchTasks',
+        'tasks/fetchTasksByStatus',
+        'tasks/fetchTaskDetail',
+        'tasks/fetchReminderState',
+        'tasks/fetchWorkload',
+        'tasks/fetchComments',
+        'tasks/addComment',
+      ]),
+      markCalendarStale
+    );
   },
 });
 

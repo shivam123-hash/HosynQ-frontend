@@ -21,7 +21,45 @@ import tasksServices, {
   WorkloadMemberData,
 } from '../../../services/tasksServices';
 
+/**
+ * Tasks tab cache, one entry per status (PENDING / DONE), so the two requests
+ * never overwrite each other and the tab shows instantly when reopened.
+ *
+ * Fetch rules (see `shouldFetchTasksByStatus`, checked only when the Tasks tab
+ * mounts — no timer): no entry / another day → fetch with skeleton; `stale`
+ * (a task changed elsewhere) or older than TASKS_MAX_AGE_MS → fetch silently;
+ * otherwise no request. Pull-to-refresh always fetches.
+ */
+export type TaskStatusKey = 'PENDING' | 'DONE';
+export const TASKS_MAX_AGE_MS = 60 * 1000;
+
+export interface TasksByStatusEntry {
+  items: TaskItemData[];
+  counts: { pending: number; completed: number };
+  summary: { overdue: number; dueThisWeek: number };
+  fetchedAt: number;
+  /** The `today` the list was fetched for (overdue/today flags depend on it). */
+  dateKey: string;
+  stale: boolean;
+}
+
+export const tasksTodayKey = (): string => new Date().toISOString().slice(0, 10);
+
+export const getUsableTasksEntry = (
+  entry: TasksByStatusEntry | undefined
+): TasksByStatusEntry | undefined =>
+  entry && entry.dateKey === tasksTodayKey() ? entry : undefined;
+
+export const shouldFetchTasksByStatus = (entry: TasksByStatusEntry | undefined): boolean => {
+  const usable = getUsableTasksEntry(entry);
+  if (!usable) return true;
+  return usable.stale || Date.now() - usable.fetchedAt > TASKS_MAX_AGE_MS;
+};
+
 export interface TasksState {
+  byStatus: Partial<Record<TaskStatusKey, TasksByStatusEntry>>;
+  byStatusInFlight: Partial<Record<TaskStatusKey, boolean>>;
+  byStatusFailed: Partial<Record<TaskStatusKey, boolean>>;
   tasks: TaskItemData[];
   selectedTask: TaskDetailResponse['task'] | null;
   loading: boolean;
@@ -55,7 +93,50 @@ export interface TasksState {
   commentsError: string | null;
 }
 
+/** Every cached status list must be re-checked on the next visit. */
+const markTasksCacheStale = (state: TasksState) => {
+  (Object.keys(state.byStatus) as TaskStatusKey[]).forEach((key) => {
+    const entry = state.byStatus[key];
+    if (entry) entry.stale = true;
+  });
+};
+
+/** Move a task between the cached PENDING / DONE lists after the server confirmed it. */
+const moveCachedTask = (state: TasksState, taskId: string, to: TaskStatusKey) => {
+  const from: TaskStatusKey = to === 'DONE' ? 'PENDING' : 'DONE';
+  const source = state.byStatus[from];
+  const target = state.byStatus[to];
+  const item = source?.items.find((t) => t.id === taskId);
+  if (source) source.items = source.items.filter((t) => t.id !== taskId);
+  if (target && item) {
+    const moved: TaskItemData = {
+      ...item,
+      status: to,
+      completedAt: to === 'DONE' ? new Date().toISOString() : null,
+    };
+    target.items = [moved, ...target.items.filter((t) => t.id !== taskId)];
+  }
+  if (item) {
+    (Object.keys(state.byStatus) as TaskStatusKey[]).forEach((key) => {
+      const entry = state.byStatus[key];
+      if (!entry) return;
+      if (to === 'DONE') {
+        entry.counts.pending = Math.max(0, entry.counts.pending - 1);
+        entry.counts.completed += 1;
+      } else {
+        entry.counts.completed = Math.max(0, entry.counts.completed - 1);
+        entry.counts.pending += 1;
+      }
+    });
+  }
+  // Overdue / this-week numbers come from the server; re-check next visit.
+  markTasksCacheStale(state);
+};
+
 const initialState: TasksState = {
+  byStatus: {},
+  byStatusInFlight: {},
+  byStatusFailed: {},
   tasks: [],
   selectedTask: null,
   loading: false,
@@ -109,6 +190,32 @@ export const fetchTasksThunk = createAsyncThunk<
 });
 export const fetchTasks = fetchTasksThunk;
 
+/**
+ * Tasks tab: GET /api/v1/tasks?status=… into the per-status cache. Also fills
+ * the legacy `tasks`/`counts`/`summary` fields exactly like fetchTasksThunk did,
+ * so other readers (e.g. chat share) keep working.
+ */
+export const fetchTasksByStatusThunk = createAsyncThunk<
+  ListTasksResponse,
+  { status: TaskStatusKey },
+  { state: { tasks: TasksState }; rejectValue: string }
+>(
+  'tasks/fetchTasksByStatus',
+  async ({ status }, { rejectWithValue }) => {
+    try {
+      return await tasksServices.listTasks({ status, today: tasksTodayKey() } as any);
+    } catch (error: any) {
+      const errorMsg =
+        error?.response?.data?.message || error?.message || 'Failed to fetch tasks.';
+      return rejectWithValue(Array.isArray(errorMsg) ? errorMsg.join(', ') : errorMsg);
+    }
+  },
+  {
+    // Never two requests for the same status at once.
+    condition: ({ status }, { getState }) => !getState().tasks?.byStatusInFlight?.[status],
+  }
+);
+
 /** 2. Create Task Thunk (POST /api/v1/tasks) */
 export const createTaskThunk = createAsyncThunk<
   CreateTaskResponse,
@@ -119,8 +226,8 @@ export const createTaskThunk = createAsyncThunk<
     console.log('[createTask API] Payload:', payload);
     const response = await tasksServices.createTask(payload);
     console.log('[createTask API] Success Response:', response);
-    // Refresh pending task list
-    dispatch(fetchTasksThunk({ status: 'PENDING' }));
+    // Refresh the pending list once (per-status cache + legacy fields).
+    (dispatch as any)(fetchTasksByStatusThunk({ status: 'PENDING' }));
     return response;
   } catch (error: any) {
     const errorMsg =
@@ -481,6 +588,47 @@ const tasksSlice = createSlice({
   extraReducers: (builder) => {
     // List Tasks
     builder
+      .addCase(fetchTasksByStatusThunk.pending, (state, action) => {
+        state.byStatusInFlight[action.meta.arg.status] = true;
+      })
+      .addCase(fetchTasksByStatusThunk.fulfilled, (state, action) => {
+        const { status } = action.meta.arg;
+        const res = action.payload;
+        const counts = res.counts ?? { pending: 0, completed: 0 };
+        const summary = res.summary ?? { overdue: 0, dueThisWeek: 0 };
+        const previous = state.byStatus[status];
+        // Same list as before → keep the same array so the screen doesn't re-map it.
+        const unchanged =
+          previous && JSON.stringify(previous.items) === JSON.stringify(res.tasks ?? []);
+        state.byStatus[status] = {
+          items: unchanged ? previous!.items : res.tasks ?? [],
+          counts,
+          summary,
+          fetchedAt: Date.now(),
+          dateKey: tasksTodayKey(),
+          stale: false,
+        };
+        state.byStatusInFlight[status] = false;
+        state.byStatusFailed[status] = false;
+        // Legacy fields, as fetchTasksThunk set them.
+        state.tasks = res.tasks ?? [];
+        state.counts = counts;
+        state.summary = summary;
+        if (res.doneThisWeek) state.doneThisWeek = res.doneThisWeek;
+        if (res.pagination) {
+          state.pagination = {
+            page: res.pagination.page,
+            total: res.pagination.total,
+            hasNextPage: res.pagination.hasNextPage,
+          };
+        }
+      })
+      .addCase(fetchTasksByStatusThunk.rejected, (state, action) => {
+        if (action.meta.condition) return; // skipped duplicate, nothing changed
+        const { status } = action.meta.arg;
+        state.byStatusInFlight[status] = false;
+        state.byStatusFailed[status] = true;
+      })
       .addCase(fetchTasksThunk.pending, (state) => {
         state.loading = true;
         state.error = null;
@@ -512,6 +660,7 @@ const tasksSlice = createSlice({
       .addCase(createTaskThunk.fulfilled, (state) => {
         state.actionLoading = false;
         state.success = true;
+        markTasksCacheStale(state);
       })
       .addCase(createTaskThunk.rejected, (state, action) => {
         state.actionLoading = false;
@@ -535,6 +684,7 @@ const tasksSlice = createSlice({
 
     // Complete Task
     builder.addCase(completeTaskThunk.fulfilled, (state, action) => {
+      moveCachedTask(state, action.payload, 'DONE');
       state.tasks = state.tasks.filter((t) => t.id !== action.payload);
       if (state.counts) {
         state.counts.pending = Math.max(0, state.counts.pending - 1);
@@ -544,6 +694,7 @@ const tasksSlice = createSlice({
 
     // Reopen Task
     builder.addCase(reopenTaskThunk.fulfilled, (state, action) => {
+      moveCachedTask(state, action.payload, 'PENDING');
       state.tasks = state.tasks.filter((t) => t.id !== action.payload);
       if (state.counts) {
         state.counts.completed = Math.max(0, state.counts.completed - 1);
@@ -553,11 +704,31 @@ const tasksSlice = createSlice({
 
     // Delete Task
     builder.addCase(deleteTaskThunk.fulfilled, (state, action) => {
+      (Object.keys(state.byStatus) as TaskStatusKey[]).forEach((key) => {
+        const entry = state.byStatus[key];
+        if (!entry) return;
+        const before = entry.items.length;
+        entry.items = entry.items.filter((t) => t.id !== action.payload);
+        if (entry.items.length !== before) {
+          // Removed from this list → one fewer of this status, in every entry's counts.
+          (Object.keys(state.byStatus) as TaskStatusKey[]).forEach((k) => {
+            const e = state.byStatus[k];
+            if (!e) return;
+            if (key === 'PENDING') e.counts.pending = Math.max(0, e.counts.pending - 1);
+            else e.counts.completed = Math.max(0, e.counts.completed - 1);
+          });
+        }
+      });
+      markTasksCacheStale(state);
       state.tasks = state.tasks.filter((t) => t.id !== action.payload);
       if (state.selectedTask?.id === action.payload) {
         state.selectedTask = null;
       }
     });
+
+    // Edited or reassigned elsewhere: the cached lists may be out of date.
+    builder.addCase(updateTaskThunk.fulfilled, markTasksCacheStale);
+    builder.addCase(reassignTaskThunk.fulfilled, markTasksCacheStale);
 
     // Member Workload
     builder

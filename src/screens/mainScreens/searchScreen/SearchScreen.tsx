@@ -257,19 +257,22 @@ const SearchScreen: React.FC<SearchScreenProps> = ({
         onAvatarPress={onProfilePress}
         onNotificationsPress={onNotificationsPress}
         onCompassPress={onCompassPress}
+        leftComponent={
+          <TouchableOpacity
+            onPress={onBack}
+            style={styles.backButton}
+            activeOpacity={0.7}
+            accessibilityRole="button"
+            accessibilityLabel="Go back"
+            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+          >
+            <Feather name="chevron-left" size={22} color={Colors.white} />
+          </TouchableOpacity>
+        }
       />
 
       {/* Top Search Header */}
       <View style={styles.headerRow}>
-        <TouchableOpacity
-          onPress={onBack}
-          style={styles.backButton}
-          activeOpacity={0.7}
-          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-        >
-          <Feather name="chevron-left" size={24} color={Colors.white} />
-        </TouchableOpacity>
-
         <View style={styles.searchBarContainer}>
           <Feather name="search" size={18} color="#8E9CAE" style={styles.searchIcon} />
           <TextInput
@@ -489,12 +492,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingTop: 8,
     paddingBottom: 12,
-    gap: 12,
   },
   backButton: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     backgroundColor: '#122440',
     alignItems: 'center',
     justifyContent: 'center',
