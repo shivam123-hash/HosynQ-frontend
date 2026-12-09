@@ -9,7 +9,8 @@ import {
   RefreshControl,
   ActivityIndicator,
 } from 'react-native';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import InsetsView from '../../../components/InsetsView';
 import Feather from '@react-native-vector-icons/feather';
 import Colors from '../../../units/Colors';
 import AppTopBar from '../../../components/AppTopBar';
@@ -103,6 +104,9 @@ export const ChatsScreen: React.FC<ChatsScreenProps> = ({
 
   // Redux state
   const chatState = useAppSelector((state) => state.chat);
+  const unreadNotifications = useAppSelector(
+    (state) => state.notifications?.unreadCount || 0
+  );
   const familyState = useAppSelector((state) => state.family);
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -309,9 +313,11 @@ export const ChatsScreen: React.FC<ChatsScreenProps> = ({
   const animateThreadsEntrance = useEntranceAfterLoading(showThreadsLoader);
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
+    <InsetsView style={styles.safeArea} edges={['top', 'left', 'right']}>
       {/* Top Bar */}
       <AppTopBar
+        unreadCount={unreadNotifications}
+        hasUnreadNotifications={unreadNotifications > 0}
         onAvatarPress={onProfilePress}
         onExplorePress={onExplorePress}
         onNotificationsPress={onNotificationsPress}
@@ -517,7 +523,7 @@ export const ChatsScreen: React.FC<ChatsScreenProps> = ({
         partner={selectedJustUsPartner}
         isAvailable={true}
       />
-    </SafeAreaView>
+    </InsetsView>
   );
 };
 

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -7,36 +7,64 @@ import {
   ScrollView,
   Switch,
   StatusBar,
+  Alert,
+  Platform,
 } from 'react-native';
+import { NavigationContext } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Feather from '@react-native-vector-icons/feather';
 import { AppDialog } from '../../../components';
-import { AuthMeUser } from '../../../services/authServices';
+import { AuthMeUser, authServices } from '../../../services/authServices';
 import { updateBasicProfile } from '../../../redux/features/baseProfileSet/baseProfileSlice';
-import { maskPhoneNumber, useOptionalRedux } from './profileHelpers';
+import { useOptionalRedux } from './profileHelpers';
+import appLockService, { AppLockMethod } from '../../../units/AppLockService';
+
+const unlockMethodLabel = (method: AppLockMethod): string => {
+  switch (method) {
+    case 'facelock':
+      return Platform.OS === 'ios' ? 'Face ID' : 'Face unlock';
+    case 'pattern':
+      return 'Pattern';
+    case 'device':
+      return 'Phone screen lock';
+    case 'fingerprint':
+    default:
+      return Platform.OS === 'ios' ? 'Touch ID' : 'Fingerprint';
+  }
+};
+
+const unlockMethodIcon = (method: AppLockMethod) =>
+  method === 'facelock' ? 'smile' : method === 'pattern' ? 'activity' : method === 'device' ? 'key' : 'eye';
+
+const devicesSubtitle = (count: number | null): string => {
+  if (count === null) return 'See where you’re signed in';
+  if (count <= 1) return 'Only this phone is signed in';
+  return `${count} devices signed in`;
+};
 
 export interface SecurityScreenProps {
   onBack?: () => void;
   onUnlockMethodPress?: () => void;
-  onLockAfterPress?: () => void;
   onDevicesSessionsPress?: () => void;
-  onTwoStepCheckPress?: () => void;
   onToggleHideSensitiveNumbers?: (nextValue: boolean) => Promise<void> | void;
 }
 
 export const SecurityScreen: React.FC<SecurityScreenProps> = ({
   onBack,
   onUnlockMethodPress,
-  onLockAfterPress,
   onDevicesSessionsPress,
-  onTwoStepCheckPress,
   onToggleHideSensitiveNumbers,
 }) => {
   const insets = useSafeAreaInsets();
-  const { state: reduxState, dispatch, hasStore } = useOptionalRedux();
+  const { state: reduxState, dispatch } = useOptionalRedux();
   const authUser = (reduxState?.auth?.user as AuthMeUser | null) ?? null;
 
-  const [appLockEnabled, setAppLockEnabled] = useState(true);
+  // The real lock method saved on this phone; null = app lock is off.
+  const [lockMethod, setLockMethod] = useState<AppLockMethod | null>(null);
+  const appLockEnabled = lockMethod !== null;
+  const navigation = useContext(NavigationContext);
+  // Signed-in device count from GET auth/sessions; null = not loaded / failed.
+  const [deviceCount, setDeviceCount] = useState<number | null>(null);
   const [hideSensitiveNumbers, setHideSensitiveNumbers] = useState<boolean>(
     authUser?.hideSensitiveNumbers ?? true
   );
@@ -48,6 +76,52 @@ export const SecurityScreen: React.FC<SecurityScreenProps> = ({
     visible: false,
     message: '',
   });
+
+  const refreshLockMethod = useCallback(() => {
+    appLockService.getMethod().then(setLockMethod).catch(() => setLockMethod(null));
+  }, []);
+
+  const refreshDeviceCount = useCallback(() => {
+    authServices
+      .getSessions()
+      .then((sessions) => setDeviceCount(sessions.length))
+      .catch(() => setDeviceCount(null));
+  }, []);
+
+  // Read both on open and every time the user comes back here
+  // (e.g. from Unlock method, or after signing a device out).
+  useEffect(() => {
+    const refresh = () => {
+      refreshLockMethod();
+      refreshDeviceCount();
+    };
+    refresh();
+    if (!navigation) return;
+    return navigation.addListener('focus', refresh);
+  }, [navigation, refreshLockMethod, refreshDeviceCount]);
+
+  const handleToggleAppLock = (nextValue: boolean) => {
+    if (nextValue) {
+      // Turning on needs a method; it switches on once one is saved there.
+      onUnlockMethodPress?.();
+      return;
+    }
+    Alert.alert(
+      'Turn off app lock?',
+      'HosynQ will open without asking to unlock. Your saved pattern will be removed from this phone.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Turn off',
+          style: 'destructive',
+          onPress: async () => {
+            await appLockService.clear();
+            refreshLockMethod();
+          },
+        },
+      ],
+    );
+  };
 
   useEffect(() => {
     if (typeof authUser?.hideSensitiveNumbers === 'boolean') {
@@ -100,11 +174,6 @@ export const SecurityScreen: React.FC<SecurityScreenProps> = ({
     }
   };
 
-  const phoneForOtp = authUser?.phoneNumber
-    ? `OTP to ${maskPhoneNumber(authUser.phoneNumber, hideSensitiveNumbers)}`
-    : !hasStore
-    ? 'OTP to +91 98••• ••123'
-    : 'OTP via verified contact';
 
   return (
     <View style={[styles.container, { paddingTop: Math.max(insets.top, 20) + 8 }]}>
@@ -154,14 +223,15 @@ export const SecurityScreen: React.FC<SecurityScreenProps> = ({
             </View>
             <Switch
               value={appLockEnabled}
-              onValueChange={setAppLockEnabled}
+              onValueChange={handleToggleAppLock}
+              accessibilityLabel="App lock"
               trackColor={{ false: '#1F3352', true: '#F0923A' }}
               thumbColor="#FFFFFF"
               ios_backgroundColor="#1F3352"
             />
           </View>
 
-          {appLockEnabled && (
+          {lockMethod && (
             <>
               <View style={styles.divider} />
 
@@ -170,33 +240,14 @@ export const SecurityScreen: React.FC<SecurityScreenProps> = ({
                 onPress={onUnlockMethodPress}
                 activeOpacity={0.7}
                 accessibilityRole="button"
-                accessibilityLabel="Unlock with Fingerprint"
+                accessibilityLabel={`Unlock with ${unlockMethodLabel(lockMethod)}`}
               >
                 <View style={styles.rowIconBox}>
-                  <Feather name="eye" size={18} color="#8A97AB" />
+                  <Feather name={unlockMethodIcon(lockMethod)} size={18} color="#8A97AB" />
                 </View>
                 <View style={styles.rowInfo}>
                   <Text style={styles.rowLabel}>Unlock with</Text>
-                  <Text style={styles.rowValue}>Fingerprint</Text>
-                </View>
-                <Feather name="chevron-right" size={18} color="#5D6C83" />
-              </TouchableOpacity>
-
-              <View style={styles.divider} />
-
-              <TouchableOpacity
-                style={styles.navRow}
-                onPress={onLockAfterPress}
-                activeOpacity={0.7}
-                accessibilityRole="button"
-                accessibilityLabel="Lock after Immediately"
-              >
-                <View style={styles.rowIconBox}>
-                  <Feather name="clock" size={18} color="#8A97AB" />
-                </View>
-                <View style={styles.rowInfo}>
-                  <Text style={styles.rowLabel}>Lock after</Text>
-                  <Text style={styles.rowValue}>Immediately</Text>
+                  <Text style={styles.rowValue}>{unlockMethodLabel(lockMethod)}</Text>
                 </View>
                 <Feather name="chevron-right" size={18} color="#5D6C83" />
               </TouchableOpacity>
@@ -211,38 +262,16 @@ export const SecurityScreen: React.FC<SecurityScreenProps> = ({
             onPress={onDevicesSessionsPress}
             activeOpacity={0.7}
             accessibilityRole="button"
-            accessibilityLabel="Devices and sessions, 3 devices signed in"
+            accessibilityLabel={`Devices and sessions, ${devicesSubtitle(deviceCount)}`}
           >
             <View style={styles.iconBox}>
               <Feather name="smartphone" size={18} color="#8A97AB" />
             </View>
             <View style={styles.rowInfo}>
               <Text style={styles.rowTitle}>Devices and sessions</Text>
-              <Text style={styles.rowSubtitle}>3 devices signed in</Text>
+              <Text style={styles.rowSubtitle}>{devicesSubtitle(deviceCount)}</Text>
             </View>
             <Feather name="chevron-right" size={18} color="#5D6C83" />
-          </TouchableOpacity>
-
-          <View style={styles.divider} />
-
-          <TouchableOpacity
-            style={styles.navRow}
-            onPress={onTwoStepCheckPress}
-            activeOpacity={0.7}
-            accessibilityRole="button"
-            accessibilityLabel="Two-step check, on"
-          >
-            <View style={styles.iconBox}>
-              <Feather name="lock" size={18} color="#8A97AB" />
-            </View>
-            <View style={styles.rowInfo}>
-              <Text style={styles.rowTitle}>Two-step check</Text>
-              <Text style={styles.rowSubtitle}>{phoneForOtp}</Text>
-            </View>
-            <View style={styles.badgeOn}>
-              <Text style={styles.badgeOnText}>On</Text>
-            </View>
-            <Feather name="chevron-right" size={18} color="#5D6C83" style={{ marginLeft: 8 }} />
           </TouchableOpacity>
         </View>
 
@@ -404,18 +433,5 @@ const styles = StyleSheet.create({
     height: 1,
     backgroundColor: '#1F3352',
     marginLeft: 16,
-  },
-  badgeOn: {
-    paddingHorizontal: 12,
-    paddingVertical: 4,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: '#6FD9A6',
-    backgroundColor: 'transparent',
-  },
-  badgeOnText: {
-    fontSize: 12,
-    fontFamily: 'Roboto-SemiBold',
-    color: '#6FD9A6',
   },
 });

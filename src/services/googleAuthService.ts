@@ -82,6 +82,12 @@ export const signInWithGoogle = async (): Promise<GoogleAuthResult> => {
     await g.GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
     const response: any = await g.GoogleSignin.signIn();
 
+    // v13+ of @react-native-google-signin does not throw when the user closes
+    // the Google sheet: it resolves with { type: 'cancelled', data: null }.
+    if (response?.type === 'cancelled') {
+      return { success: false, cancelled: true, error: 'User cancelled sign-in' };
+    }
+
     // In latest @react-native-google-signin/google-signin, response structure has data
     const userInfo = response?.data || response;
     const user = userInfo?.user;
@@ -94,6 +100,14 @@ export const signInWithGoogle = async (): Promise<GoogleAuthResult> => {
       } catch (tokenErr) {
         console.log('[GoogleSignin] getTokens fallback error:', tokenErr);
       }
+    }
+
+    // Signed in but no token to send to our server: that is a real failure.
+    if (!idToken) {
+      return {
+        success: false,
+        error: "Couldn't get your Google account details. Please try again.",
+      };
     }
 
     return {

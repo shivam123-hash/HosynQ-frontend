@@ -1,4 +1,8 @@
+import type { Visibility } from '../../../components/VisibilityDropdown';
+
 export interface PersonalInfoInputFormData {
+  /** Who in the family can see this section. Left out, the saved setting stays. */
+  visibility?: Visibility;
   // Common ABOUT YOU
   fullName: string;
   nickname: string;
@@ -83,6 +87,8 @@ export interface PersonalInfoInputFormData {
 
   // Retired
   workedIn: string;
+  /** Free text, used only when workedIn is "Other". */
+  workedInOther: string;
   lastRole: string;
   organisation: string;
   retiredYear: string;
@@ -173,12 +179,39 @@ export const DEFAULT_PERSONAL_INPUT_DATA: PersonalInfoInputFormData = {
 
   // Retired
   workedIn: '',
+  workedInOther: '',
   lastRole: '',
   organisation: '',
   retiredYear: '',
   pensionNumber: '',
   wakeUpTime: '',
   sleepTime: '',
+};
+
+/** "Worked in" chips shown for Retired, and the backend value of each. */
+const WORKED_IN_TO_BACKEND: Record<string, string> = {
+  Government: 'GOVERNMENT',
+  'Private company': 'PRIVATE_COMPANY',
+  'Own business': 'OWN_BUSINESS',
+  Other: 'OTHER',
+};
+
+/** Older profiles may hold sectors that are no longer chips: show them as Other. */
+const RETIRED_SECTOR_LABELS: Record<string, string> = {
+  ARMED_FORCES: 'Armed forces',
+  TEACHING: 'Teaching',
+};
+
+export const mapWorkedInToBackend = (workedIn?: string): string | undefined =>
+  workedIn ? WORKED_IN_TO_BACKEND[workedIn] : undefined;
+
+export const mapWorkedInFromBackend = (workedIn?: string): string => {
+  if (!workedIn) return '';
+  const label = Object.keys(WORKED_IN_TO_BACKEND).find(
+    (k) => WORKED_IN_TO_BACKEND[k] === workedIn,
+  );
+  if (label) return label;
+  return RETIRED_SECTOR_LABELS[workedIn] ? 'Other' : '';
 };
 
 const DAY_MAP_TO_BACKEND: Record<string, string> = {
@@ -525,17 +558,10 @@ export const buildPersonalPayload = (
     }
 
     case 'RETIRED': {
-      let wIn = 'TEACHING';
-      const wLower = (formData.workedIn || '').toLowerCase();
-      if (wLower.includes('gov')) wIn = 'GOVERNMENT';
-      else if (wLower.includes('private')) wIn = 'PRIVATE_COMPANY';
-      else if (wLower.includes('business')) wIn = 'OWN_BUSINESS';
-      else if (wLower.includes('arm') || wLower.includes('force'))
-        wIn = 'ARMED_FORCES';
-      else if (wLower.includes('teach')) wIn = 'TEACHING';
-      else if (wLower.includes('other')) wIn = 'OTHER';
-
-      personal.workedIn = wIn;
+      personal.workedIn = mapWorkedInToBackend(formData.workedIn);
+      if (personal.workedIn === 'OTHER') {
+        personal.workedInOther = formData.workedInOther?.trim() || undefined;
+      }
       personal.institutionName = formData.organisation?.trim() || undefined;
       personal.designationOrGrade = formData.lastRole?.trim() || undefined;
       personal.retiredYear = formData.retiredYear
@@ -546,6 +572,10 @@ export const buildPersonalPayload = (
       personal.scheduleEnd = formatTimeTo24h(formData.sleepTime);
       break;
     }
+  }
+
+  if (formData.visibility) {
+    personal.visibility = formData.visibility;
   }
 
   return { personal };
@@ -693,7 +723,11 @@ export const mapBackendToPersonalForm = (
     handlesSchoolRuns: Boolean(backend.handlesSchoolRuns),
 
     // Retired
-    workedIn: backend.workedIn || '',
+    workedIn: mapWorkedInFromBackend(backend.workedIn),
+    workedInOther:
+      backend.workedInOther ||
+      RETIRED_SECTOR_LABELS[backend.workedIn as string] ||
+      '',
     lastRole: backend.designationOrGrade || '',
     organisation: backend.institutionName || '',
     retiredYear: backend.retiredYear ? String(backend.retiredYear) : '',

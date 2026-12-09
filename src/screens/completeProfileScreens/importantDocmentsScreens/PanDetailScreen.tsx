@@ -13,14 +13,19 @@ import { RFValue } from 'react-native-responsive-fontsize';
 import Colors from '../../../units/Colors';
 import CommonBtn from '../../../components/CommonBtn';
 import { AppConfirmationModal, ThreeDotsLoader } from '../../../components';
+import DocumentPagesViewer, { DocumentPage } from '../components/DocumentPagesViewer';
+import { appAlert } from '../../../components/AppAlert';
 
 export interface PanDetailScreenProps {
   userName?: string;
   panNumber?: string;
   fullName?: string;
   dob?: string;
+  /** False when no photo of the card was uploaded. */
+  hasFile?: boolean;
   fileName?: string;
   fileDetails?: string;
+  pages?: DocumentPage[];
   buttonTitle?: string;
   isDeleting?: boolean;
   onBack?: () => void;
@@ -31,12 +36,14 @@ export interface PanDetailScreenProps {
 }
 
 const PanDetailScreen: React.FC<PanDetailScreenProps> = ({
-  userName = 'Priya',
-  panNumber = 'ABCDE 1234 F',
-  fullName = 'PRIYA SHARMA',
-  dob = '8 Aug 1988',
-  fileName = 'PAN_Card_Priya.pdf',
-  fileDetails = '1 page · Added 12 Oct 2026',
+  userName = '',
+  panNumber = '—',
+  fullName = '—',
+  dob = '—',
+  hasFile = false,
+  fileName = 'PAN',
+  fileDetails = '',
+  pages = [],
   buttonTitle = 'Edit',
   isDeleting = false,
   onBack,
@@ -47,6 +54,16 @@ const PanDetailScreen: React.FC<PanDetailScreenProps> = ({
 }) => {
   const insets = useSafeAreaInsets();
   const [isDeleteModalVisible, setIsDeleteModalVisible] = useState(false);
+  const [isViewerVisible, setIsViewerVisible] = useState(false);
+
+  const handleViewFile = () => {
+    onViewFile?.();
+    if (pages.length > 0) {
+      setIsViewerVisible(true);
+    } else {
+      appAlert('No photo', 'No photo of this PAN card was uploaded.');
+    }
+  };
 
   return (
     <View
@@ -114,23 +131,31 @@ const PanDetailScreen: React.FC<PanDetailScreenProps> = ({
         {/* File Card */}
         <View style={styles.fileCard}>
           <View style={styles.fileIconBadge}>
-            <Feather name="file-text" size={18} color="#F0913A" />
+            <Feather
+              name={hasFile ? 'file-text' : 'image'}
+              size={18}
+              color={hasFile ? '#F0913A' : '#64748B'}
+            />
           </View>
           <View style={styles.fileInfo}>
             <Text style={styles.fileNameText} numberOfLines={1}>
-              {fileName}
+              {hasFile ? fileName : 'No PAN card uploaded'}
             </Text>
-            <Text style={styles.fileDetailsText}>{fileDetails}</Text>
+            <Text style={styles.fileDetailsText}>
+              {hasFile ? fileDetails : 'Tap Edit to add a photo'}
+            </Text>
           </View>
-          <TouchableOpacity
-            activeOpacity={0.7}
-            onPress={onViewFile}
-            style={styles.eyeButton}
-            accessibilityRole="button"
-            accessibilityLabel="View document file"
-          >
-            <Feather name="eye" size={20} color="#F0913A" />
-          </TouchableOpacity>
+          {hasFile ? (
+            <TouchableOpacity
+              activeOpacity={0.7}
+              onPress={handleViewFile}
+              style={styles.eyeButton}
+              accessibilityRole="button"
+              accessibilityLabel="View document file"
+            >
+              <Feather name="eye" size={20} color="#F0913A" />
+            </TouchableOpacity>
+          ) : null}
         </View>
 
         {/* Details Card */}
@@ -201,6 +226,13 @@ const PanDetailScreen: React.FC<PanDetailScreenProps> = ({
           borderRadius={26}
         />
       </View>
+
+      <DocumentPagesViewer
+        visible={isViewerVisible}
+        title={fileName}
+        pages={pages}
+        onClose={() => setIsViewerVisible(false)}
+      />
 
       {/* Delete PAN Confirmation Modal */}
       <AppConfirmationModal

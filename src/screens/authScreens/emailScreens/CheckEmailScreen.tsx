@@ -6,9 +6,8 @@ import {
   TouchableOpacity,
   StatusBar,
   ScrollView,
-  Linking,
-  Platform,
   ActivityIndicator,
+  Alert,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Feather from '@react-native-vector-icons/feather';
@@ -24,10 +23,11 @@ import {
   sendEmailLink,
   simulateDevEmailClick,
 } from '../../../redux/features/emailFlow/authSlice';
-import { fetchLifeProfileFullThunk } from '../../../redux/features/lifeProfile/lifeProfileSlice';
+import { fetchLifeProfileSummaryThunk } from '../../../redux/features/lifeProfile/lifeProfileSlice';
 import { getMyFamilyThunk } from '../../../redux/features/family/familySlice';
 import { authServices } from '../../../services';
 import { saveMyMemberId } from '../../../units/AsyncStorageManager';
+import { openEmailApp } from '../../../units/openEmailApp';
 import { getDeviceInfo } from '../../../units/DeviceInfo';
 import type {
   AuthNavigationProp,
@@ -40,10 +40,12 @@ interface CheckEmailScreenProps {
   devVerifyUrl?: string;
   devToken?: string;
   resendCooldownSeconds?: number;
-  onBack?: () => void;
+  /** Called with the seconds left on the resend cooldown. */
+  onBack?: (remainingCooldownSeconds: number) => void;
   onOpenEmailApp?: () => void;
   onResendLink?: () => void;
-  onUseDifferentEmail?: () => void;
+  /** Called with the seconds left on the resend cooldown, so the email screen can keep counting. */
+  onUseDifferentEmail?: (remainingCooldownSeconds: number) => void;
   onVerified?: (data: any) => void;
 }
 
@@ -142,7 +144,7 @@ const CheckEmailScreen: React.FC<CheckEmailScreenProps> = ({
                   await saveMyMemberId(resolvedMemberId);
                   try {
                     await dispatch(
-                      fetchLifeProfileFullThunk({ memberId: resolvedMemberId })
+                      fetchLifeProfileSummaryThunk({ memberId: resolvedMemberId })
                     ).unwrap();
                   } catch (fetchErr) {
                     console.log(
@@ -223,7 +225,7 @@ const CheckEmailScreen: React.FC<CheckEmailScreenProps> = ({
       clearInterval(pollIntervalRef.current);
     }
     if (onBack) {
-      onBack();
+      onBack(cooldown);
     } else if (navigation?.canGoBack && navigation.canGoBack()) {
       navigation.goBack();
     } else if (navigation?.navigate) {
@@ -236,9 +238,13 @@ const CheckEmailScreen: React.FC<CheckEmailScreenProps> = ({
       clearInterval(pollIntervalRef.current);
     }
     if (onUseDifferentEmail) {
-      onUseDifferentEmail();
-    } else if (navigation?.navigate) {
-      navigation.navigate('Email');
+      onUseDifferentEmail(cooldown);
+    } else if (navigation?.popTo) {
+      navigation.popTo('Email', {
+        prefillEmail: email,
+        resendAvailableAt: Date.now() + cooldown * 1000,
+        consentAccepted: true,
+      });
     }
   };
 
@@ -246,12 +252,22 @@ const CheckEmailScreen: React.FC<CheckEmailScreenProps> = ({
     if (onOpenEmailApp) {
       onOpenEmailApp();
     } else {
-      const mailUrl = Platform.OS === 'ios' ? 'message:' : 'mailto:';
-      Linking.canOpenURL(mailUrl).then((supported) => {
-        if (supported) {
-          Linking.openURL(mailUrl);
-        }
-      });
+      openEmailApp('Open email app')
+        .then((result) => {
+          if (result === 'no-app') {
+            Alert.alert(
+              'No email app found',
+              `Open your email on any device and tap the link we sent to ${email}.`
+            );
+          }
+        })
+        .catch((err) => {
+          console.log('[CheckEmailScreen] open email app error:', err);
+          Alert.alert(
+            "Couldn't open email app",
+            `Open your email and tap the link we sent to ${email}.`
+          );
+        });
     }
   };
 

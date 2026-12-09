@@ -280,11 +280,29 @@ describe('PersonalProfile Dynamic Status & PATCH Payload Integration', () => {
       expect(payload.personal.handlesSchoolRuns).toBe(true);
     });
 
+    test('RETIRED sends workedInOther only when "Other" is picked', () => {
+      const payload = buildPersonalPayload({
+        ...DEFAULT_PERSONAL_INPUT_DATA,
+        status: 'Retired',
+        workedIn: 'Government',
+        workedInOther: 'left over from an earlier pick',
+      });
+      expect(payload.personal.workedIn).toBe('GOVERNMENT');
+      expect(payload.personal.workedInOther).toBeUndefined();
+
+      const empty = buildPersonalPayload({
+        ...DEFAULT_PERSONAL_INPUT_DATA,
+        status: 'Retired',
+      });
+      expect(empty.personal.workedIn).toBeUndefined();
+    });
+
     test('builds exact payload for RETIRED', () => {
       const payload = buildPersonalPayload({
         ...DEFAULT_PERSONAL_INPUT_DATA,
         status: 'Retired',
-        workedIn: 'Teaching',
+        workedIn: 'Other',
+        workedInOther: 'NGO / Armed Forces / Farming',
         organisation: 'Govt. Girls Senior Secondary School',
         lastRole: 'Hindi teacher',
         retiredYear: '2011',
@@ -294,7 +312,8 @@ describe('PersonalProfile Dynamic Status & PATCH Payload Integration', () => {
       });
 
       expect(payload.personal.occupationStatus).toBe('RETIRED');
-      expect(payload.personal.workedIn).toBe('TEACHING');
+      expect(payload.personal.workedIn).toBe('OTHER');
+      expect(payload.personal.workedInOther).toBe('NGO / Armed Forces / Farming');
       expect(payload.personal.institutionName).toBe(
         'Govt. Girls Senior Secondary School'
       );
@@ -395,7 +414,7 @@ describe('PersonalProfile Dynamic Status & PATCH Payload Integration', () => {
 
       const root = renderer!.root;
       expect(root.findByProps({ children: 'SCHOOL' })).toBeTruthy();
-      expect(root.findByProps({ children: 'School name *' })).toBeTruthy();
+      expect(root.findByProps({ children: 'School name' })).toBeTruthy();
       expect(root.findByProps({ children: 'GETTING THERE' })).toBeTruthy();
       expect(root.findByProps({ children: 'How they get there' })).toBeTruthy();
     });
@@ -417,8 +436,8 @@ describe('PersonalProfile Dynamic Status & PATCH Payload Integration', () => {
 
       const root = renderer!.root;
       expect(root.findByProps({ children: 'COLLEGE' })).toBeTruthy();
-      expect(root.findByProps({ children: 'College name *' })).toBeTruthy();
-      expect(root.findByProps({ children: 'Course *' })).toBeTruthy();
+      expect(root.findByProps({ children: 'College name' })).toBeTruthy();
+      expect(root.findByProps({ children: 'Course' })).toBeTruthy();
       expect(root.findByProps({ children: 'STAYING' })).toBeTruthy();
       expect(
         root.findByProps({ children: 'Stays in a hostel or PG' })
@@ -442,8 +461,8 @@ describe('PersonalProfile Dynamic Status & PATCH Payload Integration', () => {
 
       const root = renderer!.root;
       expect(root.findByProps({ children: 'BUSINESS' })).toBeTruthy();
-      expect(root.findByProps({ children: 'Business name *' })).toBeTruthy();
-      expect(root.findByProps({ children: 'Type of business *' })).toBeTruthy();
+      expect(root.findByProps({ children: 'Business name' })).toBeTruthy();
+      expect(root.findByProps({ children: 'Type of business' })).toBeTruthy();
     });
 
     test('renders Homemaker note and routine when status is Homemaker', () => {
@@ -463,7 +482,7 @@ describe('PersonalProfile Dynamic Status & PATCH Payload Integration', () => {
 
       const root = renderer!.root;
       expect(
-        root.findByProps({ children: 'USUAL ROUTINE (OPTIONAL)' })
+        root.findByProps({ children: 'USUAL ROUTINE' })
       ).toBeTruthy();
       expect(
         root.findByProps({ children: 'Market or errand days' })
@@ -490,7 +509,7 @@ describe('PersonalProfile Dynamic Status & PATCH Payload Integration', () => {
 
       const root = renderer!.root;
       expect(
-        root.findByProps({ children: 'EARLIER WORK (OPTIONAL)' })
+        root.findByProps({ children: 'EARLIER WORK' })
       ).toBeTruthy();
       expect(
         root.findByProps({ children: 'Worked in (pick one)' })
@@ -499,7 +518,7 @@ describe('PersonalProfile Dynamic Status & PATCH Payload Integration', () => {
         root.findByProps({ children: 'Pension or PPO number' })
       ).toBeTruthy();
       expect(
-        root.findByProps({ children: 'DAILY ROUTINE (OPTIONAL)' })
+        root.findByProps({ children: 'DAILY ROUTINE' })
       ).toBeTruthy();
     });
   });

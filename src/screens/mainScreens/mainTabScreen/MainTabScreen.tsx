@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
   View,
   StyleSheet,
@@ -45,17 +45,15 @@ import { deleteReminderThunk } from '../../../redux/features/reminders/reminders
 import { fetchNeedsAttentionThunk } from '../../../redux/features/home/needsAttentionSlice';
 import { ReminderApi } from '../../../services/remindersServices';
 import { formatReminderScheduleLabel } from '../addFlow/reminderApiHelpers';
-import {
-  SideMenuModal,
-  LogoutConfirmationModal,
-  mapFamilyAccountRole,
-} from '../menuScreens';
+import { LogoutConfirmationModal } from '../menuScreens';
+import MainSideMenu, { MainSideMenuHandle } from './MainSideMenu';
 import { CompassModal } from '../compassScreen';
 import QrCodeScannerModal from '../../../components/QrCodeScannerModal';
 import {
   useAppDispatch,
   useAppSelector,
   getProfile,
+  store,
 } from '../../../redux';
 import { fetchTasks } from '../../../redux/features/tasks/tasksSlice';
 import {
@@ -102,12 +100,16 @@ const MainTabScreen: React.FC<MainTabScreenProps> = ({
   useEffect(() => {
     dispatch(getProfile());
     if (familyMembersList.length === 0) {
-      dispatch(getMyFamilyBasicThunk());
-      dispatch(getMyFamilyThunk());
+      // App's start-up may already have asked for them: don't ask twice.
+      const family: any = store.getState().family;
+      if (!family?.basicFamilyLoading) dispatch(getMyFamilyBasicThunk());
+      if (!family?.myFamilyLoading) dispatch(getMyFamilyThunk());
     }
   }, [familyMembersList.length, dispatch]);
   const [activeTab, setActiveTab] = useState<NavigationTab>(initialTab);
-  const [sideMenuVisible, setSideMenuVisible] = useState(false);
+  // The drawer keeps its own open state (see MainSideMenu), so opening it doesn't re-render every tab.
+  const sideMenuRef = useRef<MainSideMenuHandle>(null);
+  const openSideMenu = useCallback(() => sideMenuRef.current?.open(), []);
   const [showLogoutModal, setShowLogoutModal] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const [addSheetVisible, setAddSheetVisible] = useState(false);
@@ -168,12 +170,6 @@ const MainTabScreen: React.FC<MainTabScreenProps> = ({
     }
   }, [initialTab]);
 
-  useEffect(() => {
-    if (sideMenuVisible) {
-      dispatch(getProfile());
-    }
-  }, [sideMenuVisible, dispatch]);
-
   const isJestEnv =
     typeof globalThis !== 'undefined' &&
     Boolean((globalThis as any).process?.env?.JEST_WORKER_ID);
@@ -201,23 +197,13 @@ const MainTabScreen: React.FC<MainTabScreenProps> = ({
       if (navigation && typeof navigation.navigate === 'function') {
         navigation.navigate('ConsentLedger');
       } else {
-        setSideMenuVisible(true);
+        openSideMenu();
       }
     },
   });
 
-  const sideMenuUserName =
-    authUser?.fullName || (isJestEnv ? 'Priya Sharma' : 'Your profile');
-  const sideMenuFamilyRole = authUser?.family
-    ? mapFamilyAccountRole(authUser.family.myRole)
-    : isJestEnv
-    ? 'Owner'
-    : '';
-  const sideMenuFamilyName =
-    authUser?.family?.name || (isJestEnv ? 'The Sharma Family' : '');
-
-  const handleOpenMenu = onExplorePress || (() => setSideMenuVisible(true));
-  const handleAvatarPress = () => setSideMenuVisible(true);
+  const handleOpenMenu = onExplorePress || openSideMenu;
+  const handleAvatarPress = openSideMenu;
   const handleOpenCompass = () => setCompassVisible(true);
 
   const handleNavigateToItem = useCallback(
@@ -559,35 +545,10 @@ const MainTabScreen: React.FC<MainTabScreenProps> = ({
       />
 
       {/* Side Menu Drawer (MNU-01) */}
-      <SideMenuModal
-        visible={sideMenuVisible}
-        onClose={() => setSideMenuVisible(false)}
-        userName={sideMenuUserName}
-        familyRole={sideMenuFamilyRole}
-        familyName={sideMenuFamilyName}
-        avatarUrl={authUser?.avatarUrl}
-        avatarColor={authUser?.avatarColor}
-        onSelectMyProfile={() => {
-          setSideMenuVisible(false);
-          if (onProfilePress) {
-            onProfilePress();
-          } else if (navigation) {
-            navigation.navigate('MyProfile');
-          }
-        }}
-        onSelectNotifications={() => {
-          setSideMenuVisible(false);
-          // Drawer → notification *settings* (MNU-03). The notifications list
-          // is opened from the header bell (onNotificationsPress).
-          navigation?.navigate('NotificationPreferences');
-        }}
-        onSelectPrivacyConsent={() => navigation?.navigate('PrivacyConsent')}
-        onSelectSecurity={() => navigation?.navigate('Security')}
-        onSelectSubscription={() => navigation?.navigate('Subscription')}
-        onSelectAccount={() => navigation?.navigate('Account')}
-        onSelectHelpSupport={() => navigation?.navigate('HelpSupport')}
-        onSelectPolicies={() => navigation?.navigate('Policies')}
-        onSelectAbout={() => navigation?.navigate('AboutUs')}
+      <MainSideMenu
+        ref={sideMenuRef}
+        navigation={navigation}
+        onProfilePress={onProfilePress}
         onLogout={() => setShowLogoutModal(true)}
       />
       <LogoutConfirmationModal

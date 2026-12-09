@@ -8,6 +8,12 @@ export interface PersonalInfoHeaderProps {
   subtitle?: string;
   onBack?: () => void;
   icon?: 'back' | 'close';
+  /** Optional button on the right, e.g. Edit. Without it the title stays centred on a spacer. */
+  rightAction?: {
+    icon: 'edit-2';
+    accessibilityLabel: string;
+    onPress: () => void;
+  };
 }
 
 const PersonalInfoHeader: React.FC<PersonalInfoHeaderProps> = ({
@@ -15,6 +21,7 @@ const PersonalInfoHeader: React.FC<PersonalInfoHeaderProps> = ({
   subtitle = 'Priya · Section 1 of 5',
   onBack,
   icon = 'back',
+  rightAction,
 }) => {
   return (
     <View style={styles.headerContainer}>
@@ -43,8 +50,20 @@ const PersonalInfoHeader: React.FC<PersonalInfoHeaderProps> = ({
         ) : null}
       </View>
 
-      {/* Spacer to keep title centered */}
-      <View style={styles.spacer} />
+      {rightAction ? (
+        <TouchableOpacity
+          activeOpacity={0.7}
+          onPress={rightAction.onPress}
+          style={styles.backButton}
+          accessibilityRole="button"
+          accessibilityLabel={rightAction.accessibilityLabel}
+        >
+          <Feather name={rightAction.icon} size={17} color="#FFFFFF" />
+        </TouchableOpacity>
+      ) : (
+        // Spacer to keep title centered
+        <View style={styles.spacer} />
+      )}
     </View>
   );
 };

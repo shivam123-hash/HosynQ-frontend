@@ -6,8 +6,6 @@ import {
   StatusBar,
   ScrollView,
   TouchableOpacity,
-  Switch,
-  Alert,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Feather from '@react-native-vector-icons/feather';
@@ -81,7 +79,6 @@ const HealthProfileDetailsScreen: React.FC<HealthProfileDetailsScreenProps> = ({
   const medicines = useAppSelector((state) => state.medicine?.medicines || []);
 
   const [schedule, setSchedule] = useState<MedicineTimeGroup[]>([]);
-  const [missedDoseAlert, setMissedDoseAlert] = useState(true);
 
   // Sync redux medicines to time slots
   React.useEffect(() => {
@@ -185,6 +182,11 @@ const HealthProfileDetailsScreen: React.FC<HealthProfileDetailsScreenProps> = ({
         subtitle={`${userName} · Section 3 of 5`}
         onBack={onBack}
         icon="back"
+        rightAction={
+          onEditPress
+            ? { icon: 'edit-2', accessibilityLabel: 'Edit health profile', onPress: onEditPress }
+            : undefined
+        }
       />
 
       <ScrollView
@@ -192,18 +194,6 @@ const HealthProfileDetailsScreen: React.FC<HealthProfileDetailsScreenProps> = ({
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
-        {/* Privacy Banner */}
-        <View style={styles.privacyBanner}>
-          <Feather
-            name="lock"
-            size={14}
-            color="#8E9BAE"
-            style={styles.privacyIcon}
-          />
-          <Text style={styles.privacyText}>
-            Only you and Rohan can see this.
-          </Text>
-        </View>
 
         {/* CARD 1: Doctor, Clinic Location & Hospital */}
         <View style={styles.card}>
@@ -473,34 +463,13 @@ const HealthProfileDetailsScreen: React.FC<HealthProfileDetailsScreenProps> = ({
           </View>
         )}
 
-        {/* MISSED DOSE ALERT CARD */}
-        <View style={styles.missedDoseCard}>
-          <View style={styles.missedDoseContent}>
-            <Text style={styles.missedDoseTitle}>If a dose is missed</Text>
-            <Text style={styles.missedDoseSubtitle}>
-              Remind Dadi, then tell Priya after 30 min
-            </Text>
-          </View>
-          <Switch
-            value={missedDoseAlert}
-            onValueChange={setMissedDoseAlert}
-            trackColor={{ false: '#223554', true: '#F0913A' }}
-            thumbColor="#FFFFFF"
-          />
-        </View>
       </ScrollView>
 
       {/* STICKY BOTTOM BAR: + Add medicine */}
       <View style={styles.bottomBar}>
         <CommonBtn
           title="+ Add medicine"
-          onPress={() => {
-            if (onAddMedicine) {
-              onAddMedicine();
-            } else {
-              Alert.alert('Add medicine', 'Opening Add medicine flow...');
-            }
-          }}
+          onPress={() => onAddMedicine?.()}
           backgroundColor={Colors.primary || '#F0913A'}
           textColor="#FFFFFF"
           height={52}
@@ -525,25 +494,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingTop: 10,
     paddingBottom: 24,
-  },
-  privacyBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#0D2038',
-    borderRadius: 14,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    marginBottom: 16,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.05)',
-  },
-  privacyIcon: {
-    marginRight: 10,
-  },
-  privacyText: {
-    color: '#8E9BAE',
-    fontSize: RFValue(12.5),
-    fontFamily: 'Roboto-Medium',
   },
   card: {
     backgroundColor: '#0B1E36',
@@ -748,32 +698,6 @@ const styles = StyleSheet.create({
   },
   statusBadgeTextDue: {
     color: '#8E9BAE',
-  },
-  missedDoseCard: {
-    backgroundColor: '#0B1E36',
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
-    padding: 16,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 16,
-  },
-  missedDoseContent: {
-    flex: 1,
-    marginRight: 12,
-  },
-  missedDoseTitle: {
-    color: '#FFFFFF',
-    fontSize: RFValue(13.5),
-    fontFamily: 'Roboto-SemiBold',
-  },
-  missedDoseSubtitle: {
-    color: '#8E9BAE',
-    fontSize: RFValue(11.5),
-    marginTop: 4,
-    lineHeight: 16,
   },
   emptyMedicineCard: {
     backgroundColor: '#0B1E36',

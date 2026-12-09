@@ -8,6 +8,7 @@ import {
   TouchableOpacity,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useMemberName } from '../../../hooks/useMemberName';
 import Feather from '@react-native-vector-icons/feather';
 import { RFValue } from 'react-native-responsive-fontsize';
 import Colors from '../../../units/Colors';
@@ -60,7 +61,7 @@ const DEFAULT_MILESTONES: MilestoneRecord[] = [
 
 const ChildMilestonesScreen: React.FC<ChildMilestonesScreenProps> = ({
   memberId,
-  childName = 'Aarav',
+  childName: childNameProp,
   milestones,
   onBack,
   onTabChange,
@@ -68,6 +69,8 @@ const ChildMilestonesScreen: React.FC<ChildMilestonesScreenProps> = ({
   onMilestonePress,
 }) => {
   const insets = useSafeAreaInsets();
+  const { firstName: memberFirstName } = useMemberName(memberId);
+  const childName = childNameProp || memberFirstName;
 
   const lifeProfileVaccination = useAppSelector(
     (state) => state.lifeProfile?.vaccination,

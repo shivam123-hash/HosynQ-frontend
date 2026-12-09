@@ -19,6 +19,8 @@ export interface BeforeAccountSetupScreenProps {
   onAgreeAndContinue?: (consentAccepted: boolean) => void;
   onPressTerms?: () => void;
   onPressPrivacy?: () => void;
+  /** True while the login / link request triggered by "Agree and continue" is running. */
+  loading?: boolean;
 }
 
 const BeforeAccountSetupScreen: React.FC<BeforeAccountSetupScreenProps> = ({
@@ -26,12 +28,13 @@ const BeforeAccountSetupScreen: React.FC<BeforeAccountSetupScreenProps> = ({
   onAgreeAndContinue,
   onPressTerms,
   onPressPrivacy,
+  loading = false,
 }) => {
   const insets = useSafeAreaInsets();
   const [isAgreed, setIsAgreed] = useState(false);
 
   const handleAgreeAndContinue = () => {
-    if (!isAgreed) return;
+    if (!isAgreed || loading) return;
     onAgreeAndContinue?.(true);
   };
 
@@ -155,6 +158,7 @@ const BeforeAccountSetupScreen: React.FC<BeforeAccountSetupScreenProps> = ({
             title="Agree and continue"
             onPress={handleAgreeAndContinue}
             disabled={!isAgreed}
+            loading={loading}
             backgroundColor={isAgreed ? Colors.primary : Colors.authButtonDisabledBg}
             textColor={isAgreed ? Colors.white : Colors.authButtonDisabledText}
             height={56}

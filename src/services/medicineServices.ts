@@ -33,9 +33,11 @@ export interface UpdateMedicineRequest {
   endsOn?: string | null;
   unitsLeft?: number;
   remindAtEachDose?: boolean;
-  missedDoseAfterMin?: number;
-  missedDoseTellMemberId?: string;
-  reorderWhenDaysLeft?: number;
+  /** null turns the missed-dose alert off. */
+  missedDoseAfterMin?: number | null;
+  missedDoseTellMemberId?: string | null;
+  /** null turns the reorder reminder off. */
+  reorderWhenDaysLeft?: number | null;
 }
 
 export const medicineServices = {

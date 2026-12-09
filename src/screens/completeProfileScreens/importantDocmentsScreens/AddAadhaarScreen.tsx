@@ -15,12 +15,19 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Feather from '@react-native-vector-icons/feather';
+import VisibilityDropdown, {
+  DEFAULT_DOCUMENT_VISIBILITY,
+  type Visibility,
+} from '../../../components/VisibilityDropdown';
 import { RFValue } from 'react-native-responsive-fontsize';
 import Colors from '../../../units/Colors';
 import CommonBtn from '../../../components/CommonBtn';
 import { PersonalInfoHeader, DocumentPhotoUploadField } from '../components';
+import { getLastFourDigits } from './documentPayloadUtils';
 
 export interface AadhaarFormData {
+  /** Who in the family can see this document. */
+  visibility?: Visibility;
   aadhaarNumber: string;
   fullName: string;
   keepLastFourOnly: boolean;
@@ -107,6 +114,8 @@ const AddAadhaarScreen: React.FC<AddAadhaarScreenProps> = ({
       }
     }
   };
+
+  const lastFour = getLastFourDigits(formData.aadhaarNumber);
 
   const isFormValid = Boolean(
     formData.aadhaarNumber?.replace(/[^0-9]/g, '').length >= 4 &&
@@ -198,11 +207,8 @@ const AddAadhaarScreen: React.FC<AddAadhaarScreenProps> = ({
             <View style={styles.inputWithIcon}>
               <TextInput
                 style={[styles.inputBox, styles.inputFlex]}
-                value={
-                  showNumber
-                    ? formData.aadhaarNumber.replace(/•/g, '5')
-                    : formData.aadhaarNumber
-                }
+                value={formData.aadhaarNumber}
+                secureTextEntry={!showNumber}
                 onChangeText={(t) =>
                   setFormData((prev) => ({ ...prev, aadhaarNumber: t }))
                 }
@@ -246,7 +252,9 @@ const AddAadhaarScreen: React.FC<AddAadhaarScreenProps> = ({
                 Keep only the last 4 numbers
               </Text>
               <Text style={styles.toggleSubtitle}>
-                We'll show •••• •••• 2290 and delete the rest
+                {lastFour
+                  ? `We'll show •••• •••• ${lastFour} and delete the rest`
+                  : "We'll show only the last 4 numbers and delete the rest"}
               </Text>
             </View>
             <Switch
@@ -256,6 +264,14 @@ const AddAadhaarScreen: React.FC<AddAadhaarScreenProps> = ({
               }
               trackColor={{ false: '#334155', true: '#F0913A' }}
               thumbColor="#FFFFFF"
+            />
+          </View>
+
+          {/* Who in the family can see this document */}
+          <View style={{ marginTop: 20 }}>
+            <VisibilityDropdown
+              value={formData.visibility ?? DEFAULT_DOCUMENT_VISIBILITY}
+              onChange={(v) => setFormData((prev) => ({ ...prev, visibility: v }))}
             />
           </View>
         </ScrollView>

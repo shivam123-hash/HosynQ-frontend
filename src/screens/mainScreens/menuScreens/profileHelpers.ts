@@ -35,6 +35,7 @@ export const PROFILE_FAMILY_ROLE_OPTIONS = [
   'Child',
   'Sibling',
   'Grandparent',
+  'Single parent',
   'Head of Family',
   'Other',
 ];

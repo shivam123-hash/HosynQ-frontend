@@ -132,6 +132,7 @@ const notificationsSlice = createSlice({
       state.unreadCount = action.payload.unreadCount ?? 0;
     });
 
+
     // Mark all read
     builder.addCase(markAllNotificationsReadThunk.fulfilled, (state, action) => {
       state.unreadCount = action.payload.unreadCount ?? 0;
@@ -150,6 +151,26 @@ const notificationsSlice = createSlice({
           : n
       );
     });
+
+    // GET /home carries the unread count in its HEADER section: keep the one
+    // count every tab's bell reads in step with it. (Action types by name, so
+    // this slice doesn't import the Home slice.)
+    builder.addMatcher(
+      (action: any) =>
+        action?.type === 'home/fetchPage/fulfilled' ||
+        action?.type === 'home/fetchSection/fulfilled',
+      (state, action: any) => {
+        const header =
+          action.type === 'home/fetchPage/fulfilled'
+            ? action.payload?.sections?.find((s: any) => s?.type === 'HEADER')?.data
+            : action.payload?.section === 'HEADER'
+            ? action.payload?.data
+            : undefined;
+        if (typeof header?.unreadNotifications === 'number') {
+          state.unreadCount = header.unreadNotifications;
+        }
+      }
+    );
   },
 });
 

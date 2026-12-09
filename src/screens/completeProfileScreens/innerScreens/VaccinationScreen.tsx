@@ -8,6 +8,7 @@ import {
   TouchableOpacity,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useMemberName } from '../../../hooks/useMemberName';
 import { useNavigation } from '@react-navigation/native';
 import Feather from '@react-native-vector-icons/feather';
 import { RFValue } from 'react-native-responsive-fontsize';
@@ -119,7 +120,7 @@ const DEFAULT_MILESTONES: MilestoneItem[] = [
 const VaccinationScreen: React.FC<VaccinationScreenProps> = ({
   memberId,
   initialTab = 'vaccines',
-  childName = 'Aarav',
+  childName: childNameProp,
   onBack,
   onAddVaccineRecord,
   onAddMeasurement,
@@ -128,6 +129,8 @@ const VaccinationScreen: React.FC<VaccinationScreenProps> = ({
   onMilestonePress,
 }) => {
   const insets = useSafeAreaInsets();
+  const { firstName: memberFirstName } = useMemberName(memberId);
+  const childName = childNameProp || memberFirstName;
   const dispatch = useAppDispatch();
   let navigation: any = null;
   try {

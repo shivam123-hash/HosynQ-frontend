@@ -14,44 +14,61 @@ import { RFValue } from 'react-native-responsive-fontsize';
 import Colors from '../../../units/Colors';
 import CommonBtn from '../../../components/CommonBtn';
 import { AppConfirmationModal, ThreeDotsLoader } from '../../../components';
+import DocumentPagesViewer, { DocumentPage } from '../components/DocumentPagesViewer';
+import { formatAadhaarForDisplay } from './documentPayloadUtils';
+import { appAlert } from '../../../components/AppAlert';
 
 export interface AadhaarDetailScreenProps {
   userName?: string;
   aadhaarNumber?: string;
   fullName?: string;
   isMasked?: boolean;
+  /** False when no photo of the card was uploaded. */
+  hasFile?: boolean;
   fileName?: string;
   fileDetails?: string;
+  /** "Front & Back attached", "Front attached", "Not uploaded". */
+  photosLabel?: string;
+  pages?: DocumentPage[];
   isDeleting?: boolean;
   onBack?: () => void;
   onOptionsPress?: () => void;
   onDeletePress?: () => void;
   onViewFile?: () => void;
   onEditPress?: () => void;
-  onSave?: (data: any) => void;
 }
 
 const AadhaarDetailScreen: React.FC<AadhaarDetailScreenProps> = ({
-  userName = 'Priya',
-  aadhaarNumber = '•••• •••• 2290',
-  fullName = 'Priya Sharma',
+  userName = '',
+  aadhaarNumber = '',
+  fullName = '',
   isMasked = true,
-  fileName = 'Aadhaar_Priya.pdf',
-  fileDetails = '2 pages (Front & Back) · Added 12 Oct 2026',
+  hasFile = false,
+  fileName = 'Aadhaar',
+  fileDetails = '',
+  photosLabel = 'Not uploaded',
+  pages = [],
   isDeleting = false,
   onBack,
   onOptionsPress,
   onDeletePress,
   onViewFile,
   onEditPress,
-  onSave,
 }) => {
   const insets = useSafeAreaInsets();
   const [isDeleteModalVisible, setIsDeleteModalVisible] = useState(false);
-  const [maskState, setMaskState] = useState(isMasked);
+  const [isViewerVisible, setIsViewerVisible] = useState(false);
+  // Only the last four are kept when the number was saved that way, so there is nothing to reveal.
+  const hasFullNumber = /^\d{12}$/.test(aadhaarNumber.replace(/\s/g, ''));
+  const [maskState, setMaskState] = useState(isMasked || !hasFullNumber);
 
-  const handleSave = () => {
-    onSave?.({ maskState });
+  const handleViewFile = () => {
+    onViewFile?.();
+    if (pages.length > 0) {
+      setIsViewerVisible(true);
+    } else {
+      appAlert('No photo', 'No photo of this Aadhaar card was uploaded.');
+    }
   };
 
   return (
@@ -120,23 +137,31 @@ const AadhaarDetailScreen: React.FC<AadhaarDetailScreenProps> = ({
         {/* File Card */}
         <View style={styles.fileCard}>
           <View style={styles.fileIconBadge}>
-            <Feather name="credit-card" size={18} color="#F0913A" />
+            <Feather
+              name={hasFile ? 'credit-card' : 'image'}
+              size={18}
+              color={hasFile ? '#F0913A' : '#64748B'}
+            />
           </View>
           <View style={styles.fileInfo}>
             <Text style={styles.fileNameText} numberOfLines={1}>
-              {fileName}
+              {hasFile ? fileName : 'No Aadhaar card uploaded'}
             </Text>
-            <Text style={styles.fileDetailsText}>{fileDetails}</Text>
+            <Text style={styles.fileDetailsText}>
+              {hasFile ? fileDetails : 'Tap Edit to add a photo'}
+            </Text>
           </View>
-          <TouchableOpacity
-            activeOpacity={0.7}
-            onPress={onViewFile}
-            style={styles.eyeButton}
-            accessibilityRole="button"
-            accessibilityLabel="View document file"
-          >
-            <Feather name="eye" size={20} color="#F0913A" />
-          </TouchableOpacity>
+          {hasFile ? (
+            <TouchableOpacity
+              activeOpacity={0.7}
+              onPress={handleViewFile}
+              style={styles.eyeButton}
+              accessibilityRole="button"
+              accessibilityLabel="View document file"
+            >
+              <Feather name="eye" size={20} color="#F0913A" />
+            </TouchableOpacity>
+          ) : null}
         </View>
 
         {/* Details Card */}
@@ -148,7 +173,9 @@ const AadhaarDetailScreen: React.FC<AadhaarDetailScreenProps> = ({
             </View>
             <View style={styles.detailTextContainer}>
               <Text style={styles.detailLabel}>Aadhaar number</Text>
-              <Text style={styles.detailValue}>{aadhaarNumber}</Text>
+              <Text style={styles.detailValue}>
+                {formatAadhaarForDisplay(aadhaarNumber, maskState)}
+              </Text>
             </View>
             <Feather name="lock" size={15} color="#64748B" />
           </View>
@@ -162,7 +189,7 @@ const AadhaarDetailScreen: React.FC<AadhaarDetailScreenProps> = ({
             </View>
             <View style={styles.detailTextContainer}>
               <Text style={styles.detailLabel}>Name on Aadhaar</Text>
-              <Text style={styles.detailValue}>{fullName}</Text>
+              <Text style={styles.detailValue}>{fullName || '—'}</Text>
             </View>
           </View>
 
@@ -190,7 +217,7 @@ const AadhaarDetailScreen: React.FC<AadhaarDetailScreenProps> = ({
             </View>
             <View style={styles.detailTextContainer}>
               <Text style={styles.detailLabel}>Photos</Text>
-              <Text style={styles.detailValue}>Front & Back attached</Text>
+              <Text style={styles.detailValue}>{photosLabel}</Text>
             </View>
           </View>
         </View>
@@ -201,11 +228,14 @@ const AadhaarDetailScreen: React.FC<AadhaarDetailScreenProps> = ({
             <View style={styles.privacyTextContainer}>
               <Text style={styles.privacyTitle}>Masked Aadhaar</Text>
               <Text style={styles.privacySubtitle}>
-                Keep only last 4 digits visible for maximum identity protection.
+                {hasFullNumber
+                  ? 'Keep only last 4 digits visible for maximum identity protection.'
+                  : 'Only the last 4 digits are saved for this Aadhaar.'}
               </Text>
             </View>
             <Switch
               value={maskState}
+              disabled={!hasFullNumber}
               onValueChange={setMaskState}
               trackColor={{ false: '#334155', true: '#F0913A' }}
               thumbColor="#FFFFFF"
@@ -217,14 +247,21 @@ const AadhaarDetailScreen: React.FC<AadhaarDetailScreenProps> = ({
       {/* Bottom Button */}
       <View style={styles.bottomBar}>
         <CommonBtn
-          title="Done"
-          onPress={handleSave || onBack}
+          title="Edit"
+          onPress={onEditPress || onBack}
           backgroundColor={Colors.primary || '#F0913A'}
           textColor="#FFFFFF"
           height={52}
           borderRadius={26}
         />
       </View>
+
+      <DocumentPagesViewer
+        visible={isViewerVisible}
+        title={fileName}
+        pages={pages}
+        onClose={() => setIsViewerVisible(false)}
+      />
 
       {/* Delete Aadhaar Confirmation Modal */}
       <AppConfirmationModal

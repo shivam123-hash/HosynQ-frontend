@@ -13,6 +13,8 @@ import Colors from '../../../../units/Colors';
 import Typography from '../../../../units/Typography';
 
 export interface TasksHeaderProps {
+  /** Unread notifications: the bell shows a dot when above 0. */
+  unreadCount?: number;
   onProfilePress?: () => void;
   onExplorePress?: () => void;
   onNotificationsPress?: () => void;
@@ -26,6 +28,7 @@ export interface TasksHeaderProps {
 }
 
 const TasksHeader: React.FC<TasksHeaderProps> = ({
+  unreadCount = 0,
   onProfilePress,
   onExplorePress,
   onNotificationsPress,
@@ -43,6 +46,8 @@ const TasksHeader: React.FC<TasksHeaderProps> = ({
     <View style={styles.container}>
       {/* Unified Single Top Bar for the entire app */}
       <AppTopBar
+        unreadCount={unreadCount}
+        hasUnreadNotifications={unreadCount > 0}
         onAvatarPress={onProfilePress}
         onExplorePress={onExplorePress}
         onNotificationsPress={onNotificationsPress}

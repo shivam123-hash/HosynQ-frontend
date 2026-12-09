@@ -624,6 +624,95 @@ export const mapLeadDaysToReminders = (leadDays?: number[]): string[] => {
   return list.length > 0 ? list : ['6 months', '1 month'];
 };
 
+/** Last four digits of an ID number, whether stored full, masked (XXXX…2290) or as the last four only. */
+export const getLastFourDigits = (value?: string | null): string => {
+  const digits = (value || '').replace(/[^0-9]/g, '');
+  return digits.length >= 4 ? digits.slice(-4) : '';
+};
+
+/** "•••• •••• 2290" when masked; "1234 5678 2290" when the full 12 digits are known. */
+export const formatAadhaarForDisplay = (
+  value?: string | null,
+  masked: boolean = true,
+): string => {
+  const raw = (value || '').replace(/\s/g, '');
+  const last4 = getLastFourDigits(raw);
+  if (!last4) return '—';
+  if (!masked && /^\d{12}$/.test(raw)) {
+    return raw.replace(/(\d{4})(?=\d)/g, '$1 ');
+  }
+  return `•••• •••• ${last4}`;
+};
+
+export interface DocumentFilesInfo {
+  frontUri: string;
+  backUri: string;
+  hasFront: boolean;
+  hasBack: boolean;
+  pageCount: number;
+  /** e.g. "2 pages (Front & Back) · Added 12 Oct 2026", or "No photo uploaded". */
+  detailsLabel: string;
+  /** e.g. "Front & Back attached", "Front attached", "Not uploaded". */
+  photosLabel: string;
+  pages: { label: string; uri: string }[];
+}
+
+/**
+ * What was actually uploaded for a document. The saved document from the
+ * server decides; form values only fill the gap before it has loaded, and
+ * a photo only counts there when it went up with a scan.
+ */
+export const resolveDocumentFiles = (
+  form: any,
+  doc: any,
+): DocumentFilesInfo => {
+  const frontUri: string =
+    doc?.fileUrl || form?.fileUrl || form?.frontImageUri || '';
+  const backUri: string = doc?.backFileUrl || form?.backImageUri || '';
+
+  let hasFront: boolean;
+  let hasBack: boolean;
+  if (doc) {
+    hasFront = Boolean(doc.fileUrl || doc.fileName || doc.fileId || doc.hasFile);
+    hasBack = Boolean(
+      doc.backFileUrl || doc.backFileName || doc.backFileId || doc.hasBackFile,
+    );
+  } else {
+    const scanned = Boolean(form?.scanId);
+    hasFront = Boolean(frontUri || (scanned && form?.frontImageAdded));
+    hasBack = Boolean(backUri || (scanned && form?.backImageAdded));
+  }
+
+  const pageCount = (hasFront ? 1 : 0) + (hasBack ? 1 : 0);
+  const added = doc?.addedAt ? formatDisplayDateFromIso(doc.addedAt) : '';
+  const addedSuffix = added ? ` · Added ${added}` : ' · Added';
+
+  let detailsLabel = 'No photo uploaded';
+  if (hasFront && hasBack) detailsLabel = `2 pages (Front & Back)${addedSuffix}`;
+  else if (pageCount === 1) detailsLabel = `1 page${addedSuffix}`;
+
+  let photosLabel = 'Not uploaded';
+  if (hasFront && hasBack) photosLabel = 'Front & Back attached';
+  else if (hasFront) photosLabel = 'Front attached';
+  else if (hasBack) photosLabel = 'Back attached';
+
+  const pages = [
+    ...(frontUri ? [{ label: 'Front', uri: frontUri }] : []),
+    ...(backUri ? [{ label: 'Back', uri: backUri }] : []),
+  ];
+
+  return {
+    frontUri,
+    backUri,
+    hasFront,
+    hasBack,
+    pageCount,
+    detailsLabel,
+    photosLabel,
+    pages,
+  };
+};
+
 export const mapDocToPassportFormData = (doc: any) => {
   if (!doc) return null;
   return {
@@ -643,6 +732,7 @@ export const mapDocToPassportFormData = (doc: any) => {
     scanId: doc.scanId || '',
     fileUrl: doc.fileUrl || doc.fileUri || '',
     frontImageUri: doc.fileUrl || doc.frontImageUri || '',
+    backImageUri: doc.backFileUrl || doc.backImageUri || '',
   };
 };
 
@@ -726,9 +816,12 @@ export const mapDocToAadhaarFormData = (doc: any) => {
     fullName: doc.nameOnDocument || '',
     aadhaarNumber: doc.number || '',
     keepLastFourOnly: doc.keepLast4Only ?? true,
-    frontImageAdded: Boolean(doc.scanId || doc.scan),
-    backImageAdded: false,
+    frontImageAdded: Boolean(doc.fileUrl || doc.fileName || doc.fileId),
+    backImageAdded: Boolean(doc.backFileUrl || doc.backFileName || doc.backFileId),
     scanId: doc.scanId || '',
+    fileUrl: doc.fileUrl || '',
+    frontImageUri: doc.fileUrl || '',
+    backImageUri: doc.backFileUrl || '',
   };
 };
 
@@ -738,9 +831,12 @@ export const mapDocToPanFormData = (doc: any) => {
     fullName: doc.nameOnDocument || '',
     panNumber: doc.number || '',
     dob: doc.dateOfBirth ? formatDisplayDateFromIso(doc.dateOfBirth) : '',
-    frontImageAdded: Boolean(doc.scanId || doc.scan),
-    backImageAdded: false,
+    frontImageAdded: Boolean(doc.fileUrl || doc.fileName || doc.fileId),
+    backImageAdded: Boolean(doc.backFileUrl || doc.backFileName || doc.backFileId),
     scanId: doc.scanId || '',
+    fileUrl: doc.fileUrl || '',
+    frontImageUri: doc.fileUrl || '',
+    backImageUri: doc.backFileUrl || '',
   };
 };
 

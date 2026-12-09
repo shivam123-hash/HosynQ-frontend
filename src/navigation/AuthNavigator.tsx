@@ -1,6 +1,9 @@
 import React from 'react';
-import { Alert, Platform } from 'react-native';
-import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import { Alert, AppState, Platform } from 'react-native';
+import {
+  createNativeStackNavigator,
+  type NativeStackNavigationProp,
+} from '@react-navigation/native-stack';
 import { useNavigation } from '@react-navigation/native';
 import type {
   AuthStackParamList,
@@ -19,16 +22,25 @@ import {
   attachPhone,
   verifyAttachedPhone,
   clearPhoneError,
+  sendEmailLink,
 } from '../redux/features/emailFlow/authSlice';
-import { fetchLifeProfileFullThunk } from '../redux/features/lifeProfile/lifeProfileSlice';
+import { fetchLifeProfileSummaryThunk } from '../redux/features/lifeProfile/lifeProfileSlice';
 import { getDeviceInfo } from '../units/DeviceInfo';
-import { signInWithGoogle, signInWithApple, authServices } from '../services';
+import {
+  signInWithGoogle,
+  signInWithApple,
+  signOutGoogle,
+  authServices,
+} from '../services';
 import {
   registerPushDevice,
-  requestPushSystemPermission,
+  requestPushPermission,
+  checkPushSystemPermission,
+  openPushSettings,
   setPushPreferenceEnabled,
 } from '../services/pushNotificationService';
 import { saveMyMemberId } from '../units/AsyncStorageManager';
+import appLockService from '../units/AppLockService';
 // Onboarding Screens
 import OnboardingScreen from '../screens/onBordingScreens/OnboardingScreen';
 // Auth Screens
@@ -73,15 +85,17 @@ const OnboardingWrapper: React.FC<AuthScreenProps<'Onboarding'>> = ({
   />
 );
 
-const AuthMainWrapper: React.FC<AuthScreenProps<'AuthMain'>> = ({
-  navigation,
-}) => {
+/**
+ * After a successful login (Google / Apple), send the user to the right place
+ * based on the backend's `nextStep`.
+ */
+const usePostAuthNavigation = (
+  navigation: NativeStackNavigationProp<AuthStackParamList>
+) => {
   const dispatch = useAppDispatch();
   const rootNav = useNavigation<RootNavigationProp>();
-  const [googleLoading, setGoogleLoading] = React.useState(false);
-  const [appleLoading, setAppleLoading] = React.useState(false);
 
-  const handlePostAuthNavigation = async (
+  return async (
     res: any,
     fallbackName?: string
   ) => {
@@ -97,7 +111,7 @@ const AuthMainWrapper: React.FC<AuthScreenProps<'AuthMain'>> = ({
           await saveMyMemberId(resolvedMemberId);
           try {
             await dispatch(
-              fetchLifeProfileFullThunk({ memberId: resolvedMemberId })
+              fetchLifeProfileSummaryThunk({ memberId: resolvedMemberId })
             ).unwrap();
           } catch (fetchErr) {
             console.log('[AuthMain] Error prefetching profile:', fetchErr);
@@ -132,22 +146,25 @@ const AuthMainWrapper: React.FC<AuthScreenProps<'AuthMain'>> = ({
       });
     }
   };
+};
+
+const AuthMainWrapper: React.FC<AuthScreenProps<'AuthMain'>> = ({
+  navigation,
+}) => {
+  const [googleLoading, setGoogleLoading] = React.useState(false);
+  const [appleLoading, setAppleLoading] = React.useState(false);
 
   const handleGoogleSignIn = async () => {
     try {
       setGoogleLoading(true);
       const res = await signInWithGoogle();
       if (res.success && res.idToken) {
-        const deviceInfo = await getDeviceInfo();
-        const authRes = await dispatch(
-          googleLogin({
-            idToken: res.idToken,
-            consentAccepted: true,
-            deviceInfo,
-          })
-        ).unwrap();
-
-        await handlePostAuthNavigation(authRes, res.user?.name || undefined);
+        // Ask for consent first; the login itself happens on "Agree and continue".
+        navigation.navigate('BeforeAccountSetup', {
+          flow: 'google',
+          idToken: res.idToken,
+          name: res.user?.name || undefined,
+        });
       } else if (!res.cancelled) {
         Alert.alert(
           'Google Sign-In Error',
@@ -170,17 +187,12 @@ const AuthMainWrapper: React.FC<AuthScreenProps<'AuthMain'>> = ({
       setAppleLoading(true);
       const res = await signInWithApple();
       if (res.success && res.identityToken) {
-        const deviceInfo = await getDeviceInfo();
-        const authRes = await dispatch(
-          appleLogin({
-            identityToken: res.identityToken,
-            fullName: res.user?.name || undefined,
-            consentAccepted: true,
-            deviceInfo,
-          })
-        ).unwrap();
-
-        await handlePostAuthNavigation(authRes, res.user?.name || undefined);
+        // Ask for consent first; the login itself happens on "Agree and continue".
+        navigation.navigate('BeforeAccountSetup', {
+          flow: 'apple',
+          identityToken: res.identityToken,
+          name: res.user?.name || undefined,
+        });
       } else if (!res.cancelled) {
         Alert.alert(
           'Apple Sign-In Error',
@@ -228,6 +240,7 @@ const MobileNumberWrapper: React.FC<AuthScreenProps<'MobileNumber'>> = ({
     }}
     onGetOtp={(res) => {
       navigation.navigate('BeforeAccountSetup', {
+        flow: 'mobile',
         mobileNumber: res.phoneNumber || res.mobileNumber,
         verificationId: res.verificationId,
         devOtp: res.otp,
@@ -239,28 +252,109 @@ const MobileNumberWrapper: React.FC<AuthScreenProps<'MobileNumber'>> = ({
 
 const BeforeAccountSetupWrapper: React.FC<
   AuthScreenProps<'BeforeAccountSetup'>
-> = ({ navigation, route }) => (
-  <BeforeAccountSetupScreen
-    onBack={() => {
-      if (navigation.canGoBack()) {
-        navigation.goBack();
-      } else {
-        navigation.navigate('MobileNumber');
+> = ({ navigation, route }) => {
+  const dispatch = useAppDispatch();
+  const handlePostAuthNavigation = usePostAuthNavigation(navigation);
+  const params = route.params;
+  const flow = params?.flow ?? 'mobile';
+  const [loading, setLoading] = React.useState(false);
+  // Set once the login went through, so leaving the screen doesn't sign out of Google.
+  const completedRef = React.useRef(false);
+
+  // Leaving the consent screen without agreeing (back button or swipe) cancels a Google login.
+  React.useEffect(() => {
+    if (flow !== 'google') return;
+    return () => {
+      if (!completedRef.current) {
+        signOutGoogle();
       }
-    }}
-    onAgreeAndContinue={(consentAccepted) => {
-      console.log('[BeforeAccountSetup] Consent Accepted:', consentAccepted);
+    };
+  }, [flow]);
+
+  const handleBack = () => {
+    if (navigation.canGoBack()) {
+      navigation.goBack();
+    } else {
+      navigation.navigate(flow === 'mobile' ? 'MobileNumber' : 'AuthMain');
+    }
+  };
+
+  const handleAgree = async (consentAccepted: boolean) => {
+    if (!params || params.flow === undefined || params.flow === 'mobile') {
+      const p = params as Extract<
+        AuthStackParamList['BeforeAccountSetup'],
+        { mobileNumber: string }
+      >;
       navigation.navigate('Otp', {
-        mobileNumber: route.params?.mobileNumber || '',
-        verificationId: route.params?.verificationId,
-        devOtp: route.params?.devOtp,
-        resendCooldownSeconds: route.params?.resendCooldownSeconds || 60,
+        mobileNumber: p?.mobileNumber || '',
+        verificationId: p?.verificationId,
+        devOtp: p?.devOtp,
+        resendCooldownSeconds: p?.resendCooldownSeconds || 60,
         consentAccepted,
         deviceInfo: getDeviceInfo(),
       });
-    }}
-  />
-);
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const deviceInfo = getDeviceInfo();
+      if (params.flow === 'google') {
+        const authRes = await dispatch(
+          googleLogin({ idToken: params.idToken, consentAccepted, deviceInfo })
+        ).unwrap();
+        completedRef.current = true;
+        await handlePostAuthNavigation(authRes, params.name);
+      } else if (params.flow === 'apple') {
+        const authRes = await dispatch(
+          appleLogin({
+            identityToken: params.identityToken,
+            fullName: params.name,
+            consentAccepted,
+            deviceInfo,
+          })
+        ).unwrap();
+        completedRef.current = true;
+        await handlePostAuthNavigation(authRes, params.name);
+      } else if (params.flow === 'email') {
+        const res = await dispatch(
+          sendEmailLink({ email: params.email, consentAccepted, deviceInfo })
+        ).unwrap();
+        completedRef.current = true;
+        // Replace the consent screen, so going back from "Check your email" lands on the email field.
+        navigation.replace('CheckEmail', {
+          email: res?.email || params.email,
+          verificationId: res?.verificationId,
+          devVerifyUrl: res?.verifyUrl,
+          devToken: res?.token,
+          resendCooldownSeconds: res?.resendCooldownSeconds || 60,
+        });
+      }
+    } catch (err: any) {
+      console.log('[BeforeAccountSetup] login error:', err);
+      const title =
+        flow === 'google'
+          ? 'Google Sign-In Error'
+          : flow === 'apple'
+          ? 'Apple Sign-In Error'
+          : "Couldn't send the link";
+      const message =
+        err?.message ||
+        (typeof err === 'string' ? err : 'Something went wrong. Please try again.');
+      Alert.alert(title, message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <BeforeAccountSetupScreen
+      onBack={handleBack}
+      onAgreeAndContinue={handleAgree}
+      loading={loading}
+    />
+  );
+};
 
 const OtpWrapper: React.FC<AuthScreenProps<'Otp'>> = ({
   navigation,
@@ -321,7 +415,7 @@ const OtpWrapper: React.FC<AuthScreenProps<'Otp'>> = ({
             await saveMyMemberId(resolvedMemberId);
             try {
               await dispatch(
-                fetchLifeProfileFullThunk({ memberId: resolvedMemberId })
+                fetchLifeProfileSummaryThunk({ memberId: resolvedMemberId })
               ).unwrap();
             } catch (fetchErr) {
               console.log('[OtpScreen] Error prefetching profile:', fetchErr);
@@ -396,56 +490,76 @@ const TooManyAttemptsWrapper: React.FC<AuthScreenProps<'TooManyAttempts'>> = ({
   />
 );
 
-const EmailWrapper: React.FC<AuthScreenProps<'Email'>> = ({ navigation }) => (
-  <EmailScreen
-    onBack={() => {
-      if (navigation.canGoBack()) {
-        navigation.goBack();
-      } else {
-        navigation.navigate('AuthMain');
+const EmailWrapper: React.FC<AuthScreenProps<'Email'>> = ({
+  navigation,
+  route,
+}) => {
+  const consentAlreadyGiven = route.params?.consentAccepted === true;
+  return (
+    <EmailScreen
+      initialEmail={route.params?.prefillEmail}
+      resendAvailableAt={route.params?.resendAvailableAt}
+      onBack={() => {
+        if (navigation.canGoBack()) {
+          navigation.goBack();
+        } else {
+          navigation.navigate('AuthMain');
+        }
+      }}
+      // First time: consent first; the link is sent on "Agree and continue".
+      // Coming back to fix the email: consent is already given, so send the link right away.
+      onSubmitEmail={
+        consentAlreadyGiven
+          ? undefined
+          : (email) => {
+              navigation.navigate('BeforeAccountSetup', { flow: 'email', email });
+            }
       }
-    }}
-    onSendLink={(res) => {
-      navigation.navigate('CheckEmail', {
-        email: typeof res === 'string' ? res : res.email,
-        verificationId: res?.verificationId,
-        devVerifyUrl: res?.verifyUrl,
-        devToken: res?.token,
-        resendCooldownSeconds: res?.resendCooldownSeconds || 60,
-      });
-    }}
-  />
-);
+      onSendLink={(res) => {
+        navigation.navigate('CheckEmail', {
+          email: res?.email,
+          verificationId: res?.verificationId,
+          devVerifyUrl: res?.verifyUrl,
+          devToken: res?.token,
+          resendCooldownSeconds: res?.resendCooldownSeconds || 60,
+        });
+      }}
+    />
+  );
+};
 
 const CheckEmailWrapper: React.FC<AuthScreenProps<'CheckEmail'>> = ({
   navigation,
   route,
-}) => (
-  <CheckEmailScreen
-    email={route.params?.email || 'priya.sharma@gmail.com'}
-    verificationId={route.params?.verificationId}
-    devVerifyUrl={route.params?.devVerifyUrl}
-    devToken={route.params?.devToken}
-    resendCooldownSeconds={route.params?.resendCooldownSeconds || 60}
-    onBack={() => {
-      if (navigation.canGoBack()) {
-        navigation.goBack();
-      } else {
-        navigation.navigate('Email');
-      }
-    }}
-    onUseDifferentEmail={() => {
-      if (navigation.canGoBack()) {
-        navigation.goBack();
-      } else {
-        navigation.navigate('Email');
-      }
-    }}
-    onResendLink={() => {
-      console.log('Resend triggered in CheckEmailWrapper');
-    }}
-  />
-);
+}) => {
+  const email = route.params?.email || 'priya.sharma@gmail.com';
+  // Back to the email field (never to the consent screen), with the old email
+  // filled in and the resend cooldown still counting down.
+  const backToEmail = (remainingCooldownSeconds = 0) => {
+    navigation.popTo('Email', {
+      prefillEmail: email,
+      resendAvailableAt:
+        remainingCooldownSeconds > 0
+          ? Date.now() + remainingCooldownSeconds * 1000
+          : undefined,
+      consentAccepted: true,
+    });
+  };
+  return (
+    <CheckEmailScreen
+      email={email}
+      verificationId={route.params?.verificationId}
+      devVerifyUrl={route.params?.devVerifyUrl}
+      devToken={route.params?.devToken}
+      resendCooldownSeconds={route.params?.resendCooldownSeconds || 60}
+      onBack={backToEmail}
+      onUseDifferentEmail={backToEmail}
+      onResendLink={() => {
+        console.log('Resend triggered in CheckEmailWrapper');
+      }}
+    />
+  );
+};
 
 const AddMobileNumberWrapper: React.FC<AuthScreenProps<'AddMobileNumber'>> = ({
   navigation,
@@ -491,7 +605,7 @@ const AddMobileNumberWrapper: React.FC<AuthScreenProps<'AddMobileNumber'>> = ({
               await saveMyMemberId(resolvedMemberId);
               try {
                 await dispatch(
-                  fetchLifeProfileFullThunk({ memberId: resolvedMemberId })
+                  fetchLifeProfileSummaryThunk({ memberId: resolvedMemberId })
                 ).unwrap();
               } catch (e) {}
             }
@@ -569,7 +683,7 @@ const AttachPhoneOtpWrapper: React.FC<AuthScreenProps<'AttachPhoneOtp'>> = ({
             await saveMyMemberId(resolvedMemberId);
             try {
               await dispatch(
-                fetchLifeProfileFullThunk({ memberId: resolvedMemberId })
+                fetchLifeProfileSummaryThunk({ memberId: resolvedMemberId })
               ).unwrap();
             } catch (e) {}
           }
@@ -648,7 +762,7 @@ const DeviceSecurityWrapper: React.FC<AuthScreenProps<'DeviceSecurity'>> = ({
   route,
 }) => (
   <DeviceSecurityScreen
-    initialOption={route.params?.initialOption || 'fingerprint'}
+    initialOption={route.params?.initialOption}
     onBack={() => {
       if (navigation.canGoBack()) {
         navigation.goBack();
@@ -665,31 +779,83 @@ const DeviceSecurityWrapper: React.FC<AuthScreenProps<'DeviceSecurity'>> = ({
 
 const NotificationPermissionWrapper: React.FC<
   AuthScreenProps<'NotificationPermission'>
-> = ({ navigation }) => (
-  <NotificationPermissionScreen
-    onBack={() => {
-      if (navigation.canGoBack()) {
-        navigation.goBack();
-      } else {
-        navigation.navigate('DeviceSecurity');
-      }
-    }}
-    onTurnOnNotifications={async () => {
-      const granted = await requestPushSystemPermission();
+> = ({ navigation }) => {
+  // Set while the user is in Settings turning notifications on; checked on return.
+  const awaitingSettings = React.useRef(false);
+
+  const finish = React.useCallback(
+    async (granted: boolean) => {
       await setPushPreferenceEnabled(granted);
-      console.log('[NotificationPermission] Turn on pressed, granted:', granted);
       if (granted) {
         registerPushDevice({ force: true, promptPermission: false });
       }
       navigation.navigate('SetUpFamily');
-    }}
-    onNotNow={async () => {
-      await setPushPreferenceEnabled(false);
-      console.log('[NotificationPermission] Notifications skipped (Not now)');
-      navigation.navigate('SetUpFamily');
-    }}
-  />
-);
+    },
+    [navigation]
+  );
+
+  // Back from Settings: if notifications are now allowed, carry on by itself.
+  React.useEffect(() => {
+    const sub = AppState.addEventListener('change', async (state) => {
+      if (state !== 'active' || !awaitingSettings.current) return;
+      awaitingSettings.current = false;
+      if (await checkPushSystemPermission()) {
+        await finish(true);
+      }
+    });
+    return () => sub.remove();
+  }, [finish]);
+
+  const handleTurnOn = async () => {
+    const result = await requestPushPermission();
+    console.log('[NotificationPermission] Turn on pressed, result:', result);
+
+    if (result === 'blocked') {
+      // The phone won't show its popup again; only Settings can turn them on.
+      Alert.alert(
+        'Notifications are off for HosynQ',
+        Platform.OS === 'ios'
+          ? 'Turn them on in Settings → HosynQ → Notifications, then come back.'
+          : 'Turn them on in Settings → Notifications for HosynQ, then come back.',
+        [
+          { text: 'Not now', style: 'cancel', onPress: () => finish(false) },
+          {
+            text: 'Open Settings',
+            onPress: () => {
+              awaitingSettings.current = true;
+              appLockService.skipNextLock();
+              openPushSettings().catch(() => {
+                awaitingSettings.current = false;
+              });
+            },
+          },
+        ]
+      );
+      return;
+    }
+
+    // 'granted', or 'denied' when the user tapped "Don't allow" on the popup.
+    await finish(result === 'granted');
+  };
+
+  return (
+    <NotificationPermissionScreen
+      onBack={() => {
+        if (navigation.canGoBack()) {
+          navigation.goBack();
+        } else {
+          navigation.navigate('DeviceSecurity');
+        }
+      }}
+      onTurnOnNotifications={handleTurnOn}
+      onNotNow={async () => {
+        await setPushPreferenceEnabled(false);
+        console.log('[NotificationPermission] Notifications skipped (Not now)');
+        navigation.navigate('SetUpFamily');
+      }}
+    />
+  );
+};
 
 const SetUpFamilyWrapper: React.FC<AuthScreenProps<'SetUpFamily'>> = ({
   navigation,

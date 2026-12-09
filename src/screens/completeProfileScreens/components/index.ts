@@ -63,3 +63,6 @@ export * from './DocumentConsentModal';
 
 export { default as DocumentPhotoUploadField } from './DocumentPhotoUploadField';
 export * from './DocumentPhotoUploadField';
+
+export { default as DocumentPagesViewer } from './DocumentPagesViewer';
+export * from './DocumentPagesViewer';

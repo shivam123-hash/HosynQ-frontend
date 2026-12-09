@@ -1,28 +1,31 @@
 import React, { useState, useEffect } from 'react';
-import { Alert, View } from 'react-native';
+import { View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import {
   useAppDispatch,
   useAppSelector,
   fetchLifeProfileSectionThunk,
   updateLifeProfileSectionThunk,
-  fetchLifeProfileFullThunk,
+  fetchLifeProfileSummaryThunk,
   fetchMedicinesThunk,
   giveConsentThunk,
   setLifeProfileConsent,
   setConsentDenied,
 } from '../../../redux';
 import { getMyMemberId } from '../../../units/AsyncStorageManager';
+import { useMemberName } from '../../../hooks/useMemberName';
 import HealthProfileInputScreen, {
   HealthProfileFormValues,
   DEFAULT_HEALTH_FORM_VALUES,
 } from './HealthProfileInputScreen';
 import HealthProfileDetailsScreen from './HealthProfileDetailsScreen';
+import { getSectionVisibility } from '../../../components/VisibilityDropdown';
 import {
   buildHealthPayload,
   mapBackendToHealthForm,
 } from './healthPayloadUtils';
 import { DocumentConsentModal } from '../components';
+import { appAlert } from '../../../components/AppAlert';
 
 export type HealthProfileMode = 'input' | 'details';
 
@@ -69,7 +72,7 @@ const HealthProfileScreen: React.FC<HealthProfileScreenProps> = ({
   memberId,
   initialData,
   initialMode = 'input',
-  userName = 'Priya',
+  userName: userNameProp,
   onBack,
   onSave,
   onAddMedicine,
@@ -92,6 +95,7 @@ const HealthProfileScreen: React.FC<HealthProfileScreenProps> = ({
   const authUser = useAppSelector((state) => state.auth?.user || state.emailAuth?.user);
   const familyState = useAppSelector((state) => (state as any).family);
   const lifeProfileHealth = useAppSelector((state) => state.lifeProfile?.health);
+  const lifeProfileFull = useAppSelector((state) => state.lifeProfile?.full);
   const consent = useAppSelector((state) => state.lifeProfile?.consent);
   const consentDenied = useAppSelector((state) => state.lifeProfile?.consentDenied);
 
@@ -104,6 +108,9 @@ const HealthProfileScreen: React.FC<HealthProfileScreenProps> = ({
     authUser?.id ||
     authUser?._id ||
     'me';
+
+  const { firstName } = useMemberName(resolvedMemberId);
+  const userName = userNameProp || firstName;
 
   // Fetch health section and medicines list
   useEffect(() => {
@@ -160,8 +167,8 @@ const HealthProfileScreen: React.FC<HealthProfileScreenProps> = ({
       setShowConsentModal(false);
     } catch (error: any) {
       console.log('[HealthProfile Consent] Error giving consent:', error);
-      if (Alert?.alert) {
-        Alert.alert(
+      {
+        appAlert(
           'Permission Notice',
           error?.message || 'Could not record permission right now. Please try again.'
         );
@@ -248,7 +255,7 @@ const HealthProfileScreen: React.FC<HealthProfileScreenProps> = ({
       // Refresh full profile & health section
       try {
         await Promise.all([
-          dispatch(fetchLifeProfileFullThunk({ memberId: targetMemberId })),
+          dispatch(fetchLifeProfileSummaryThunk({ memberId: targetMemberId })),
           dispatch(fetchLifeProfileSectionThunk({ memberId: targetMemberId, section: 'health' })),
           dispatch(fetchMedicinesThunk({ memberId: targetMemberId })),
         ]);
@@ -260,8 +267,8 @@ const HealthProfileScreen: React.FC<HealthProfileScreenProps> = ({
       setCurrentMode('details');
     } catch (error: any) {
       console.log('[HealthProfile] Save Error:', error);
-      if (Alert?.alert) {
-        Alert.alert(
+      {
+        appAlert(
           'Save Failed',
           Array.isArray(error)
             ? error.join('\n')
@@ -310,7 +317,16 @@ const HealthProfileScreen: React.FC<HealthProfileScreenProps> = ({
   return (
     <View style={{ flex: 1 }}>
       <HealthProfileInputScreen
-        initialValues={formData}
+        initialValues={{
+          ...formData,
+          // Saved in the profile's privacy block (the section response carries it too).
+          visibility:
+            formData.visibility ??
+            getSectionVisibility(
+              (lifeProfileHealth as any)?.privacy ? lifeProfileHealth : lifeProfileFull,
+              'health',
+            ),
+        }}
         userName={userName}
         onClose={() => {
           // If details exist (e.g. user entered edit mode from details), return to details

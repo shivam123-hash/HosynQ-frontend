@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import {
   View,
   Text,
@@ -14,13 +14,12 @@ import Ionicons from '@react-native-vector-icons/ionicons';
 import { RFValue } from 'react-native-responsive-fontsize';
 import Colors from '../../units/Colors';
 import CommonBtn from '../../components/CommonBtn';
-import AppConfirmationModal from '../../components/AppConfirmationModal';
+import PatternSetupModal from '../../components/PatternSetupModal';
 import { SecurityOptionCard } from './components';
-import biometricService, {
-  BiometricOptionType,
-} from '../../units/BiometricService';
+import { AppLockMethod } from '../../units/AppLockService';
+import useLockMethodSetup from '../../hooks/useLockMethodSetup';
 
-export type SecurityOptionType = BiometricOptionType;
+export type SecurityOptionType = AppLockMethod;
 
 export interface DeviceSecurityScreenProps {
   initialOption?: SecurityOptionType;
@@ -28,121 +27,54 @@ export interface DeviceSecurityScreenProps {
   onContinue?: (selectedOption: SecurityOptionType) => void;
 }
 
+/** Android phones mostly unlock with a fingerprint, iPhones with Face ID. */
+const RECOMMENDED_METHOD: SecurityOptionType =
+  Platform.OS === 'ios' ? 'facelock' : 'fingerprint';
+
 const DeviceSecurityScreen: React.FC<DeviceSecurityScreenProps> = ({
-  initialOption = 'fingerprint',
+  initialOption,
   onBack,
   onContinue,
 }) => {
   const insets = useSafeAreaInsets();
-  const [selectedSecurity, setSelectedSecurity] =
-    useState<SecurityOptionType>(initialOption);
-  const [loading, setLoading] = useState(false);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [detectedSensor, setDetectedSensor] = useState<string>('Biometrics');
-  const [isFaceIdDevice, setIsFaceIdDevice] = useState(false);
-  const [sensorNotice, setSensorNotice] = useState<{
-    visible: boolean;
-    title: string;
-    message: string;
-    onConfirm: () => void;
-  }>({
-    visible: false,
-    title: '',
-    message: '',
-    onConfirm: () => {},
-  });
+  const [selectedSecurity, setSelectedSecurity] = useState<SecurityOptionType>(
+    initialOption ?? RECOMMENDED_METHOD,
+  );
+  const [localError, setLocalError] = useState<string | null>(null);
+  const [patternSetupVisible, setPatternSetupVisible] = useState(false);
 
-  useEffect(() => {
-    // Detect hardware capabilities on mount
-    biometricService.checkAvailability().then(res => {
-      setDetectedSensor(res.sensorName);
-      if (
-        res.biometryType === 'FaceID' ||
-        (Platform.OS === 'ios' && res.available)
-      ) {
-        setIsFaceIdDevice(true);
-        setSelectedSecurity('facelock');
-      }
-    });
-  }, []);
+  const lockSetup = useLockMethodSetup({
+    onConfigured: (method) => onContinue?.(method),
+  });
+  const loading = lockSetup.busy;
+  const errorMessage = localError ?? lockSetup.error;
+
+  const selectOption = (id: string) => {
+    setSelectedSecurity(id as SecurityOptionType);
+    setLocalError(null);
+    lockSetup.clearError();
+  };
 
   const handleContinue = async () => {
-    // --- Biometric Authentication Setup (Fingerprint & Face Lock) ---
-    setLoading(true);
-    setErrorMessage(null);
+    setLocalError(null);
+    lockSetup.clearError();
 
+    if (selectedSecurity === 'pattern') {
+      setPatternSetupVisible(true);
+      return;
+    }
+    if (selectedSecurity === 'device') {
+      await lockSetup.choosePhoneLock();
+      return;
+    }
+    // Fingerprint / face: checks it is set up on the phone, helps set it up if not.
     try {
-      const { available, sensorName } =
-        await biometricService.checkAvailability();
-
-      if (!available) {
-        setLoading(false);
-        setSensorNotice({
-          visible: true,
-          title: 'Biometrics Not Active',
-          message: `Biometric sensor (${sensorName}) was not detected on this device. Do you want to proceed to the next step?`,
-          onConfirm: async () => {
-            setSensorNotice(prev => ({ ...prev, visible: false }));
-            await biometricService.savePreference(true, selectedSecurity);
-            onContinue?.(selectedSecurity);
-          },
-        });
-        return;
-      }
-
-      const promptMsg =
-        selectedSecurity === 'facelock'
-          ? 'Scan Face ID to set up HosynQ lock'
-          : 'Touch fingerprint sensor to set up HosynQ lock';
-
-      console.log(
-        '[DeviceSecurityScreen] Prompting for biometric setup:',
-        promptMsg,
-      );
-      const authResult = await biometricService.authenticate(promptMsg);
-
-      if (!authResult.success) {
-        setLoading(false);
-        if (authResult.cancelled) {
-          console.log(
-            '[DeviceSecurityScreen] Biometric setup prompt cancelled by user',
-          );
-          return;
-        }
-        setErrorMessage(
-          authResult.error ||
-            'Biometric verification failed. Please try again.',
-        );
-        return;
-      }
-
-      console.log(
-        '[DeviceSecurityScreen] ✅ Biometric setup successfully verified!',
-      );
-
-      // Save preference so app remembers user choice on re-open
-      await biometricService.savePreference(true, selectedSecurity);
-      onContinue?.(selectedSecurity);
+      await lockSetup.setUpBiometric(selectedSecurity);
     } catch (error: any) {
-      console.log(
-        '[DeviceSecurityScreen] Biometric verification warning:',
-        error,
+      console.log('[DeviceSecurityScreen] Biometric setup error:', error);
+      setLocalError(
+        "Couldn't set up this lock on your phone. Try again or choose Pattern.",
       );
-      setLoading(false);
-      setSensorNotice({
-        visible: true,
-        title: 'Setup Notice',
-        message:
-          error?.message ||
-          'Biometric verification could not be completed on this device. Do you want to proceed?',
-        onConfirm: async () => {
-          setSensorNotice(prev => ({ ...prev, visible: false }));
-          await biometricService.savePreference(true, selectedSecurity);
-          onContinue?.(selectedSecurity);
-        },
-      });
-    } finally {
-      setLoading(false);
     }
   };
 
@@ -189,19 +121,15 @@ const DeviceSecurityScreen: React.FC<DeviceSecurityScreenProps> = ({
           </Text>
         </View>
 
-        {/* 2 Security Options (Fingerprint & Face Lock) */}
+        {/* Three options: Fingerprint, Face, Pattern */}
         <View style={styles.optionsSection}>
-          {/* Option 1: Fingerprint */}
           <SecurityOptionCard
             id="fingerprint"
-            title="Fingerprint"
-            description="Fastest. Uses the biometrics already on your phone."
-            isRecommended={!isFaceIdDevice}
+            title={Platform.OS === 'ios' ? 'Touch ID' : 'Fingerprint'}
+            description="Fastest. Uses the fingerprint already saved on your phone."
+            isRecommended={RECOMMENDED_METHOD === 'fingerprint'}
             isSelected={selectedSecurity === 'fingerprint'}
-            onSelect={id => {
-              setSelectedSecurity(id as SecurityOptionType);
-              setErrorMessage(null);
-            }}
+            onSelect={selectOption}
             icon={
               <Ionicons
                 name="finger-print-outline"
@@ -211,19 +139,26 @@ const DeviceSecurityScreen: React.FC<DeviceSecurityScreenProps> = ({
             }
           />
 
-          {/* Option 2: Face Lock */}
           <SecurityOptionCard
             id="facelock"
-            title={isFaceIdDevice ? 'Face ID' : 'Face lock'}
+            title={Platform.OS === 'ios' ? 'Face ID' : 'Face unlock'}
             description="Quick & secure. Uses facial recognition on your phone."
-            isRecommended={isFaceIdDevice}
+            isRecommended={RECOMMENDED_METHOD === 'facelock'}
             isSelected={selectedSecurity === 'facelock'}
-            onSelect={id => {
-              setSelectedSecurity(id as SecurityOptionType);
-              setErrorMessage(null);
-            }}
+            onSelect={selectOption}
             icon={
               <Ionicons name="scan-outline" size={24} color={Colors.primary} />
+            }
+          />
+
+          <SecurityOptionCard
+            id="pattern"
+            title="Pattern"
+            description="Draw a pattern that only you know. Works on every phone."
+            isSelected={selectedSecurity === 'pattern'}
+            onSelect={selectOption}
+            icon={
+              <Ionicons name="apps-outline" size={22} color={Colors.primary} />
             }
           />
         </View>
@@ -260,17 +195,13 @@ const DeviceSecurityScreen: React.FC<DeviceSecurityScreenProps> = ({
         </View>
       </ScrollView>
 
-      <AppConfirmationModal
-        visible={sensorNotice.visible}
-        title={sensorNotice.title}
-        message={sensorNotice.message}
-        confirmText="Proceed"
-        cancelText="Cancel"
-        isDestructive={false}
-        confirmColor="#F0913A"
-        iconName="shield"
-        onConfirm={sensorNotice.onConfirm}
-        onCancel={() => setSensorNotice(prev => ({ ...prev, visible: false }))}
+      <PatternSetupModal
+        visible={patternSetupVisible}
+        onClose={() => setPatternSetupVisible(false)}
+        onDone={() => {
+          setPatternSetupVisible(false);
+          onContinue?.('pattern');
+        }}
       />
     </View>
   );

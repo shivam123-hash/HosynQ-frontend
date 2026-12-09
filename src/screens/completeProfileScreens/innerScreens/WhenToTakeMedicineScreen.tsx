@@ -7,7 +7,6 @@ import {
   ScrollView,
   TouchableOpacity,
   Switch,
-  Alert,
   Modal,
   TextInput,
 } from 'react-native';
@@ -22,13 +21,15 @@ import {
   formatTime,
   parseDateTimeString,
 } from '../../../components';
-import { useAppDispatch, useAppSelector } from '../../../redux';
+import { useAppDispatch } from '../../../redux';
+import { useMemberName } from '../../../hooks/useMemberName';
 import {
   updateMedicineThunk,
   fetchMedicinesThunk,
 } from '../../../redux/features/medicine/medicineSlice';
 import { UpdateMedicineRequest } from '../../../services/medicineServices';
 import { getMyMemberId } from '../../../units/AsyncStorageManager';
+import { appAlert } from '../../../components/AppAlert';
 
 export interface WhenToTakeMedicineData {
   frequency: string;
@@ -99,11 +100,8 @@ const WhenToTakeMedicineScreen: React.FC<WhenToTakeMedicineScreenProps> = ({
   onTabletsLeftPress,
 }) => {
   const dispatch = useAppDispatch();
-  const familyState = useAppSelector((state: any) => state.family);
-  const familyMembers =
-    familyState?.myFamilyData?.family?.members ||
-    familyState?.familyData?.family?.members ||
-    [];
+  // Whose medicine this is.
+  const { firstName: patientName } = useMemberName(memberId);
 
   const insets = useSafeAreaInsets();
   const [frequency, setFrequency] = useState<string>(
@@ -137,9 +135,6 @@ const WhenToTakeMedicineScreen: React.FC<WhenToTakeMedicineScreenProps> = ({
   );
   const [remindAtDose, setRemindAtDose] = useState<boolean>(
     initialData?.remindAtDose ?? true,
-  );
-  const [missedDoseAlert, setMissedDoseAlert] = useState<boolean>(
-    initialData?.missedDoseAlert ?? true,
   );
   const [reorderAlert, setReorderAlert] = useState<boolean>(
     initialData?.reorderAlert ?? true,
@@ -213,16 +208,13 @@ const WhenToTakeMedicineScreen: React.FC<WhenToTakeMedicineScreenProps> = ({
       endDate,
       tabletsLeft,
       remindAtDose,
-      missedDoseAlert,
+      missedDoseAlert: false,
       reorderAlert,
     };
 
     setIsSaving(true);
     try {
       if (medicineId) {
-        // Resolve a valid family member for missed dose alerts
-        const otherMember = familyMembers.find((m: any) => m.id && m.id !== memberId);
-        const tellMemberId = otherMember?.id || familyMembers[0]?.id || memberId;
 
         const freqEnum =
           frequency === 'Some days'
@@ -299,13 +291,11 @@ const WhenToTakeMedicineScreen: React.FC<WhenToTakeMedicineScreenProps> = ({
           endsOn: endsOnIso,
           unitsLeft: parseUnitsLeft(tabletsLeft),
           remindAtEachDose: remindAtDose,
-          ...(missedDoseAlert
-            ? {
-                missedDoseAfterMin: 30,
-                ...(tellMemberId ? { missedDoseTellMemberId: tellMemberId } : {}),
-              }
-            : {}),
-          ...(reorderAlert ? { reorderWhenDaysLeft: 5 } : {}),
+          // Sent as null when switched off: a left-out key keeps the old value on the server.
+          // The missed-dose alert was taken out of the app; clear any old setting.
+          missedDoseAfterMin: null,
+          missedDoseTellMemberId: null,
+          reorderWhenDaysLeft: reorderAlert ? 5 : null,
         };
 
         console.log('====================================');
@@ -341,7 +331,7 @@ const WhenToTakeMedicineScreen: React.FC<WhenToTakeMedicineScreenProps> = ({
         err?.message ||
         (Array.isArray(err?.message) ? err.message.join(', ') : null) ||
         'Failed to save schedule. Saving locally.';
-      Alert.alert('Notice', errMsg, [
+      appAlert('Notice', errMsg, [
         {
           text: 'OK',
           onPress: () => {
@@ -615,7 +605,7 @@ const WhenToTakeMedicineScreen: React.FC<WhenToTakeMedicineScreenProps> = ({
               if (onEndsPress) {
                 onEndsPress();
               } else {
-                Alert.alert(
+                appAlert(
                   'Medication Duration',
                   'Choose when this medication schedule ends:',
                   [
@@ -634,7 +624,6 @@ const WhenToTakeMedicineScreen: React.FC<WhenToTakeMedicineScreenProps> = ({
                     },
                     { text: 'Cancel', style: 'cancel' },
                   ],
-                  { cancelable: true }
                 );
               }
             }}
@@ -679,12 +668,14 @@ const WhenToTakeMedicineScreen: React.FC<WhenToTakeMedicineScreenProps> = ({
 
         {/* Reminder Settings Card */}
         <View style={styles.cardContainer}>
-          {/* Remind Dadi at each dose */}
+          {/* Remind at each dose */}
           <View style={styles.switchRow}>
             <View style={styles.switchTextContainer}>
-              <Text style={styles.switchTitle}>Remind Dadi at each dose</Text>
+              <Text style={styles.switchTitle}>
+                {`Remind ${patientName} at each dose`}
+              </Text>
               <Text style={styles.switchSubtitle}>
-                On her phone, with Taken and Snooze
+                A notification at each dose time
               </Text>
             </View>
             <Switch
@@ -697,28 +688,13 @@ const WhenToTakeMedicineScreen: React.FC<WhenToTakeMedicineScreenProps> = ({
 
           <View style={styles.divider} />
 
-          {/* If a dose is missed */}
-          <View style={styles.switchRow}>
-            <View style={styles.switchTextContainer}>
-              <Text style={styles.switchTitle}>If a dose is missed</Text>
-              <Text style={styles.switchSubtitle}>
-                Tell Priya after 30 minutes
-              </Text>
-            </View>
-            <Switch
-              value={missedDoseAlert}
-              onValueChange={setMissedDoseAlert}
-              trackColor={{ false: '#1E293B', true: '#F0913A' }}
-              thumbColor="#FFFFFF"
-            />
-          </View>
-
-          <View style={styles.divider} />
-
           {/* Remind to reorder */}
           <View style={styles.switchRow}>
             <View style={styles.switchTextContainer}>
               <Text style={styles.switchTitle}>Remind to reorder</Text>
+              <Text style={styles.switchSubtitle}>
+                When about 5 days of tablets are left
+              </Text>
             </View>
             <Switch
               value={reorderAlert}

@@ -278,18 +278,28 @@ describe('Menu & Settings Screens (MNU-01 to MNU-12)', () => {
     expect(textsStatus).toContain('Cancel request');
   });
 
-  it('renders SecurityScreen (MNU-09) and UnlockMethodScreen (MNU-12)', () => {
+  it('renders SecurityScreen (MNU-09) and UnlockMethodScreen (MNU-12)', async () => {
+    const getSessionsSpy = jest
+      .spyOn(authServices, 'getSessions')
+      .mockResolvedValue([
+        { id: 'a', deviceInfo: 'iPhone (iOS 18.1)', isCurrent: true, loginAt: '', lastActiveAt: '', expiresAt: '' },
+        { id: 'b', deviceInfo: 'Windows PC', isCurrent: false, loginAt: '', lastActiveAt: '', expiresAt: '' },
+      ]);
     let rendererSec: ReactTestRenderer.ReactTestRenderer;
-    ReactTestRenderer.act(() => {
+    await ReactTestRenderer.act(async () => {
       rendererSec = renderWithSafeArea(<SecurityScreen />);
     });
     const textsSec = getAllTexts(rendererSec!);
     expect(textsSec).toContain('Security');
     expect(textsSec).toContain('Your account is well protected.');
     expect(textsSec).toContain('App lock');
-    expect(textsSec).toContain('Fingerprint');
+    // No unlock method saved on this phone, so app lock is off and its rows are hidden.
+    expect(textsSec).not.toContain('Unlock with');
     expect(textsSec).toContain('Devices and sessions');
-    expect(textsSec).toContain('Two-step check');
+    expect(textsSec).toContain('2 devices signed in');
+    expect(textsSec).not.toContain('Two-step check');
+    expect(textsSec).not.toContain('Lock after');
+    getSessionsSpy.mockRestore();
 
     let rendererUnlock: ReactTestRenderer.ReactTestRenderer;
     ReactTestRenderer.act(() => {
@@ -299,9 +309,28 @@ describe('Menu & Settings Screens (MNU-01 to MNU-12)', () => {
     expect(textsUnlock).toContain('Unlock method');
     expect(textsUnlock).toContain('Fingerprint');
     expect(textsUnlock).toContain('Face unlock');
-    expect(textsUnlock).toContain('Passkey');
-    expect(textsUnlock).toContain('Pattern or PIN');
+    expect(textsUnlock).not.toContain('Passkey');
+    expect(textsUnlock).toContain('Pattern');
     expect(textsUnlock).toContain('Save');
+  });
+
+  it('SecurityScreen shows the unlock method actually saved on this phone', async () => {
+    const AsyncStorage = require('@react-native-async-storage/async-storage');
+    const storage = AsyncStorage.default ?? AsyncStorage;
+    await storage.setItem('@hosynq_app_lock_method', 'facelock');
+    const getSessionsSpy = jest.spyOn(authServices, 'getSessions').mockResolvedValue([]);
+
+    let rendererSec: ReactTestRenderer.ReactTestRenderer;
+    await ReactTestRenderer.act(async () => {
+      rendererSec = renderWithSafeArea(<SecurityScreen />);
+    });
+    const texts = getAllTexts(rendererSec!);
+    expect(texts).toContain('Unlock with');
+    expect(texts).toContain('Face ID');
+    expect(texts).not.toContain('Fingerprint');
+
+    await storage.removeItem('@hosynq_app_lock_method');
+    getSessionsSpy.mockRestore();
   });
 
   it('renders DevicesSessionsScreen (MNU-10) from GET auth/sessions and SignOutDeviceModal (MNU-11)', async () => {

@@ -10,7 +10,7 @@ import {
   Animated,
 } from 'react-native';
 import Feather from '@react-native-vector-icons/feather';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import InsetsView from '../../../components/InsetsView';
 import Colors from '../../../units/Colors';
 import BottomNavBar from '../homeScreen/components/BottomNavBar';
 import { NavigationTab } from '../homeScreen/types';
@@ -224,6 +224,9 @@ const TasksScreen: React.FC<TasksScreenProps> = ({
     byStatusFailed: tasksByStatusFailed,
   } = useAppSelector((state) => state.tasks);
   const { lists: apiLists, loading: listsLoading } = useAppSelector((state) => state.lists);
+  const unreadNotifications = useAppSelector(
+    (state) => state.notifications?.unreadCount || 0
+  );
   const familyState = useAppSelector((state) => state.family);
   const {
     upcomingTrips,
@@ -1102,11 +1105,12 @@ const TasksScreen: React.FC<TasksScreenProps> = ({
     isFilterActive;
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
+    <InsetsView style={styles.safeArea} edges={['top', 'left', 'right']}>
       <StatusBar barStyle="light-content" />
 
       {/* Screen Header */}
       <TasksHeader
+        unreadCount={unreadNotifications}
         onProfilePress={onProfilePress}
         onExplorePress={onExplorePress}
         onNotificationsPress={onNotificationsPress}
@@ -1454,7 +1458,7 @@ const TasksScreen: React.FC<TasksScreenProps> = ({
           setTripPlannerVisible(true);
         }}
       />
-    </SafeAreaView>
+    </InsetsView>
   );
 };
 

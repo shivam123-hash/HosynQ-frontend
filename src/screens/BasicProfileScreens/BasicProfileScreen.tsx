@@ -52,9 +52,8 @@ const FAMILY_ROLE_OPTIONS = [
   'Mother',
   'Son',
   'Daughter',
-  'Spouse',
-  'Sibling',
   'Grandparent',
+  'Single parent',
   'Other',
 ];
 

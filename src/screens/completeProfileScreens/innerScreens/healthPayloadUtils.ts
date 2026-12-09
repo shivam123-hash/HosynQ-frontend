@@ -91,10 +91,37 @@ export const mapDoctorSpeciality = (spec?: string): string => {
 export const mapCheckupRepeat = (rep?: string): string => {
   if (!rep) return 'YEARLY';
   const clean = rep.trim().toUpperCase();
+  if (clean.includes('CUSTOM')) return 'CUSTOM';
+  if (clean.includes('ONCE')) return 'ONCE';
   if (clean.includes('3')) return 'EVERY_3_MONTHS';
   if (clean.includes('6')) return 'EVERY_6_MONTHS';
-  if (clean.includes('ONCE')) return 'ONCE';
+  if (clean.includes('2')) return 'EVERY_2_YEARS';
   return 'YEARLY';
+};
+
+/** Backend checkupRepeat → label shown in the "Repeat every" dropdown. */
+export const mapCheckupRepeatToLabel = (rep?: string): string => {
+  switch ((rep || '').toUpperCase()) {
+    case 'EVERY_3_MONTHS':
+      return '3 months';
+    case 'EVERY_6_MONTHS':
+      return '6 months';
+    case 'EVERY_2_YEARS':
+      return '2 years';
+    case 'ONCE':
+      return 'Once';
+    case 'CUSTOM':
+      return 'Custom';
+    default:
+      return '1 year';
+  }
+};
+
+/** Parses the custom "repeat after N days" input; only whole days > 0 count. */
+export const parseCustomDays = (value?: string | number | null): number | undefined => {
+  if (value === undefined || value === null) return undefined;
+  const n = Number(String(value).trim());
+  return Number.isInteger(n) && n > 0 ? n : undefined;
 };
 
 export const mapEyewear = (ew?: string): string => {
@@ -205,6 +232,12 @@ export const buildHealthPayload = (form: HealthProfileFormValues): Record<string
   }
 
   health.checkupRepeat = mapCheckupRepeat(form.checkups.repeatEvery);
+  if (health.checkupRepeat === 'CUSTOM') {
+    const customDays = parseCustomDays(form.checkups.customDays);
+    if (customDays) {
+      health.checkupCustomDays = customDays;
+    }
+  }
   health.eyewear = mapEyewear(form.eyesight.wears);
 
   const rightPower = formatEyePower(form.eyesight.rightEyePower);
@@ -220,6 +253,10 @@ export const buildHealthPayload = (form: HealthProfileFormValues): Record<string
   const eyeTestDate = toIsoDateString(form.eyesight.lastEyeTest);
   if (eyeTestDate) {
     health.lastEyeTestDate = eyeTestDate;
+  }
+
+  if (form.visibility) {
+    health.visibility = form.visibility;
   }
 
   return health;
@@ -268,15 +305,11 @@ export const mapBackendToHealthForm = (backendHealth: any): HealthProfileFormVal
       })
     : DEFAULT_HEALTH_FORM_VALUES.conditions;
 
-  const rawRepeat = (backendHealth.checkupRepeat || 'YEARLY').replace(/_/g, ' ');
-  const repeatEvery =
-    rawRepeat === 'YEARLY'
-      ? '1 year'
-      : rawRepeat === 'EVERY 6 MONTHS'
-      ? '6 months'
-      : rawRepeat === 'EVERY 3 MONTHS'
-      ? '3 months'
-      : '1 year';
+  const repeatEvery = mapCheckupRepeatToLabel(backendHealth.checkupRepeat);
+  const customDays =
+    repeatEvery === 'Custom' && parseCustomDays(backendHealth.checkupCustomDays)
+      ? String(backendHealth.checkupCustomDays)
+      : '';
 
   const rawEyewear = (backendHealth.eyewear || 'GLASSES').toLowerCase();
   const wears =
@@ -305,6 +338,7 @@ export const mapBackendToHealthForm = (backendHealth: any): HealthProfileFormVal
       lastCheckup: formatDisplayDate(backendHealth.lastCheckupDate) || DEFAULT_HEALTH_FORM_VALUES.checkups.lastCheckup,
       nextCheckup: formatDisplayDate(backendHealth.nextCheckupDate) || DEFAULT_HEALTH_FORM_VALUES.checkups.nextCheckup,
       repeatEvery,
+      customDays,
     },
     eyesight: {
       wears: wears as any,

@@ -6,6 +6,7 @@ import {
   TouchableOpacity,
   Modal,
   Pressable,
+  Image,
 } from 'react-native';
 import Feather from '@react-native-vector-icons/feather';
 import { RFValue } from 'react-native-responsive-fontsize';
@@ -167,6 +168,31 @@ const ChooseAvatarBottomSheet: React.FC<ChooseAvatarBottomSheetProps> = ({
             Use a photo, or keep your initial on a colour.
           </Text>
 
+          {/* Live preview of what will be saved: the picked photo, or the initial on the picked colour */}
+          <View style={styles.previewWrapper} testID="avatar-preview">
+            <View
+              style={[
+                styles.previewCircle,
+                selectedAvatar?.type === 'color' && {
+                  backgroundColor: selectedAvatar.color,
+                },
+              ]}
+            >
+              {selectedAvatar?.type === 'image' ? (
+                <Image
+                  source={{ uri: selectedAvatar.uri }}
+                  style={styles.previewImage}
+                  accessibilityLabel="Selected photo"
+                />
+              ) : (
+                <Text style={styles.previewInitial}>{initialLetter}</Text>
+              )}
+            </View>
+            <Text style={styles.previewCaption}>
+              {selectedAvatar?.type === 'image' ? 'Your photo' : 'Your initial'}
+            </Text>
+          </View>
+
           {/* Take photo & From gallery Buttons */}
           <View style={styles.actionButtonsRow}>
             <TouchableOpacity
@@ -312,6 +338,36 @@ const styles = StyleSheet.create({
     lineHeight: RFValue(17),
     marginBottom: 22,
     paddingHorizontal: 16,
+  },
+  previewWrapper: {
+    alignItems: 'center',
+    marginBottom: 20,
+  },
+  previewCircle: {
+    width: 92,
+    height: 92,
+    borderRadius: 46,
+    borderWidth: 2.5,
+    borderColor: Colors.primary,
+    backgroundColor: '#132338',
+    justifyContent: 'center',
+    alignItems: 'center',
+    overflow: 'hidden',
+  },
+  previewImage: {
+    width: '100%',
+    height: '100%',
+  },
+  previewInitial: {
+    color: '#FFFFFF',
+    fontSize: RFValue(30),
+    fontFamily: 'Roboto-Bold',
+  },
+  previewCaption: {
+    marginTop: 8,
+    color: Colors.textSecondary,
+    fontSize: RFValue(11.5),
+    fontFamily: 'Roboto-Medium',
   },
   actionButtonsRow: {
     flexDirection: 'row',

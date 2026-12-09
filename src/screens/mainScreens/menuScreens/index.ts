@@ -1,4 +1,4 @@
-export * from './SideMenuModal';
+export * from './sideMenu';
 export * from './MyProfileScreen';
 export * from './EditProfileScreen';
 export * from './profileHelpers';

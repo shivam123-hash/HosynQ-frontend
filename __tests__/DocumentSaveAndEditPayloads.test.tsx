@@ -532,3 +532,33 @@ describe('Document Save & Edit Payload Builders (Step 2 - Important Documents)',
     });
   });
 });
+
+describe('resolveDocumentFiles', () => {
+  const { resolveDocumentFiles, formatAadhaarForDisplay } = require('../src/screens/completeProfileScreens/importantDocmentsScreens/documentPayloadUtils');
+
+  test('counts front and back pages from the saved document', () => {
+    const info = resolveDocumentFiles(null, {
+      fileUrl: 'https://x/front.jpg',
+      backFileUrl: 'https://x/back.jpg',
+      addedAt: '2026-10-12T00:00:00Z',
+    });
+    expect(info.pageCount).toBe(2);
+    expect(info.detailsLabel).toBe('2 pages (Front & Back) · Added 12 Oct 2026');
+    expect(info.pages.map((p: any) => p.label)).toEqual(['Front', 'Back']);
+  });
+
+  test('a document saved without photos shows none', () => {
+    const info = resolveDocumentFiles({ frontImageAdded: true }, { id: 'a', hasFile: false });
+    expect(info.hasFront).toBe(false);
+    expect(info.photosLabel).toBe('Not uploaded');
+    expect(info.detailsLabel).toBe('No photo uploaded');
+  });
+
+  test('formats Aadhaar from full, masked or last-four values', () => {
+    expect(formatAadhaarForDisplay('1234 5678 9012', true)).toBe('•••• •••• 9012');
+    expect(formatAadhaarForDisplay('123456789012', false)).toBe('1234 5678 9012');
+    expect(formatAadhaarForDisplay('XXXXXXXX9012', false)).toBe('•••• •••• 9012');
+    expect(formatAadhaarForDisplay('9012')).toBe('•••• •••• 9012');
+    expect(formatAadhaarForDisplay('')).toBe('—');
+  });
+});

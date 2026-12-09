@@ -20,7 +20,7 @@ describe('Section 4 & Medicine Flow Screens', () => {
     ReactTestRenderer.act(() => {
       renderer = ReactTestRenderer.create(
         <SafeAreaProvider initialMetrics={safeAreaMetrics}>
-          <VaccinationScreen initialTab="vaccines" />
+          <VaccinationScreen initialTab="vaccines" childName="Aarav" />
         </SafeAreaProvider>,
       );
     });

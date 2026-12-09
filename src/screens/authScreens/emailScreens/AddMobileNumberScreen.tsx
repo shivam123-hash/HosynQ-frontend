@@ -20,6 +20,14 @@ import {
   attachPhone,
   clearPhoneError,
 } from '../../../redux/features/emailFlow/authSlice';
+import {
+  INDIA_COUNTRY_CODE,
+  PHONE_MAX_DIGITS,
+  isValidIndianMobile,
+  sanitizePhoneInput,
+  toIndianE164,
+  validateIndianMobile,
+} from '../../../utils/validation';
 
 export interface AddMobileNumberScreenProps {
   email?: string;
@@ -64,7 +72,8 @@ const AddMobileNumberScreen: React.FC<AddMobileNumberScreenProps> = ({
       rawError.toLowerCase().includes('conflict'));
 
   const errorMessage = isConflict ? null : rawError;
-  const isButtonDisabled = loading || cleanDigits.length !== 10 || Boolean(errorMessage);
+  const isButtonDisabled =
+    loading || !isValidIndianMobile(cleanDigits) || Boolean(errorMessage);
 
   useEffect(() => {
     dispatch(clearPhoneError());
@@ -79,25 +88,23 @@ const AddMobileNumberScreen: React.FC<AddMobileNumberScreenProps> = ({
   }, [isConflict]);
 
   const handlePhoneChange = (text: string) => {
-    const digits = text.replace(/\D/g, '');
-    if (digits.length <= 10) {
-      setPhoneNumber(digits);
-      setLocalError(null);
-      if (phoneError) {
-        dispatch(clearPhoneError());
-      }
-    } else {
-      setLocalError('Please enter a valid 10-digit mobile number');
+    const digits = sanitizePhoneInput(text);
+    setPhoneNumber(digits);
+    // Live validation: a wrong first digit shows right away.
+    setLocalError(validateIndianMobile(digits, { partial: true }));
+    if (phoneError) {
+      dispatch(clearPhoneError());
     }
   };
 
   const handleSendCode = async () => {
-    if (cleanDigits.length !== 10) {
-      setLocalError('Please enter a valid 10-digit mobile number');
+    const validationError = validateIndianMobile(cleanDigits);
+    if (validationError) {
+      setLocalError(validationError);
       return;
     }
 
-    const formattedWithPrefix = `+91${cleanDigits}`;
+    const formattedWithPrefix = toIndianE164(cleanDigits);
     console.log('[AddMobileNumberScreen] Submitting phone number:', formattedWithPrefix);
 
     try {
@@ -161,7 +168,7 @@ const AddMobileNumberScreen: React.FC<AddMobileNumberScreenProps> = ({
             onChangeText={handlePhoneChange}
             placeholder="98765 43210"
             keyboardType="phone-pad"
-            maxLength={10}
+            maxLength={PHONE_MAX_DIGITS}
             activeBackgroundColor={Colors.cardBackground}
             inactiveBackgroundColor="transparent"
             activeBorderColor={Colors.primary}
@@ -172,7 +179,7 @@ const AddMobileNumberScreen: React.FC<AddMobileNumberScreenProps> = ({
             leftOffset={100}
             leftComponent={
               <View style={styles.countryCodeRow}>
-                <Text style={styles.countryCodeText}>+91</Text>
+                <Text style={styles.countryCodeText}>{INDIA_COUNTRY_CODE}</Text>
                 <Feather
                   name="chevron-down"
                   size={14}

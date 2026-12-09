@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   StatusBar,
   View,
@@ -20,7 +20,7 @@ import {
   setupPushListeners,
 } from './src/services/pushNotificationService';
 import {
-  fetchLifeProfileFullThunk,
+  fetchLifeProfileSummaryThunk,
   loadCachedLifeProfileThunk,
 } from './src/redux/features/lifeProfile/lifeProfileSlice';
 import {
@@ -34,9 +34,34 @@ import {
   saveMyMemberId,
   clearUserData,
 } from './src/units/AsyncStorageManager';
+import { AppLockGate, getStartupLockMethod } from './src/components/AppLockGate';
+import type { AppLockMethod } from './src/units/AppLockService';
+import { AppAlertHost } from './src/components/AppAlert';
+import {
+  SPLASH_BACKGROUND,
+  hideSplashVideo,
+  playSplashVideo,
+} from './src/components/VideoSplashScreen';
+
+// If the first screen still isn't ready this long after the video ends (slow
+// network on /auth/me), take the video down and show the loader instead.
+const APP_READY_SAFETY_MS = 8000;
 
 function AppContent() {
   const [isCheckingAuth, setIsCheckingAuth] = useState(true);
+  // The native video splash plays above the app while the session check and the
+  // first screen render underneath. It holds its last frame until the app is ready.
+  const [videoDone, setVideoDone] = useState(false);
+  const [appReady, setAppReady] = useState(false);
+  const readyFrame = useRef<number | null>(null);
+  const handleNavigationReady = useCallback(() => {
+    // One frame later, so the first screen has actually been drawn.
+    readyFrame.current = requestAnimationFrame(() => setAppReady(true));
+  }, []);
+  // undefined = not checked yet; null = open unlocked; a method = open on the lock screen.
+  const [startupLock, setStartupLock] = useState<AppLockMethod | null | undefined>(
+    undefined
+  );
   const [initialTarget, setInitialTarget] = useState<{
     root: 'Auth' | 'Profile' | 'Home';
     authScreen?: any;
@@ -45,6 +70,34 @@ function AppContent() {
     root: 'Auth',
     authScreen: 'Onboarding',
   });
+
+  useEffect(() => {
+    let cancelled = false;
+    playSplashVideo().then(() => {
+      if (!cancelled) setVideoDone(true);
+    });
+    // Whether the app opens locked doesn't depend on /auth/me: read it now.
+    getStartupLockMethod()
+      .catch(() => null)
+      .then((method) => {
+        if (!cancelled) setStartupLock(method);
+      });
+    return () => {
+      cancelled = true;
+      if (readyFrame.current !== null) cancelAnimationFrame(readyFrame.current);
+    };
+  }, []);
+
+  // Take the video down once it has played AND the first screen is drawn.
+  useEffect(() => {
+    if (!videoDone) return;
+    if (appReady) {
+      hideSplashVideo();
+      return;
+    }
+    const safety = setTimeout(hideSplashVideo, APP_READY_SAFETY_MS);
+    return () => clearTimeout(safety);
+  }, [videoDone, appReady]);
 
   useEffect(() => {
     configureGoogleSignIn();
@@ -93,23 +146,11 @@ function AppContent() {
 
             if (resolvedMemberId) {
               await saveMyMemberId(resolvedMemberId);
-              // Pre-fetch fresh life profile before un-blocking render
-              try {
-                console.log(
-                  '[AppBootstrap] Pre-fetching full life profile for:',
-                  resolvedMemberId
-                );
-                await store
-                  .dispatch(
-                    fetchLifeProfileFullThunk({ memberId: resolvedMemberId })
-                  )
-                  .unwrap();
-              } catch (fetchErr) {
-                console.log(
-                  '[AppBootstrap] Full life profile fetch error (cached profile retained):',
-                  fetchErr
-                );
-              }
+              // Profile progress for Home's banner, in the background: Home doesn't wait for it
+              // (it has PROFILE_CARD meanwhile), and each Complete profile screen loads its own section.
+              store.dispatch(
+                fetchLifeProfileSummaryThunk({ memberId: resolvedMemberId })
+              );
             }
 
             // Decide landing screen based on backend response:
@@ -153,6 +194,8 @@ function AppContent() {
             if (meError?.response?.status === 401) {
               console.log('[AppBootstrap] Session expired. Clearing stored data.');
               await clearUserData();
+              // Signed out now: no lock screen to show.
+              setStartupLock(null);
             } else if (storedMemberId) {
               console.log(
                 '[AppBootstrap] Network unavailable. Offline fallback to Home.'
@@ -179,7 +222,7 @@ function AppContent() {
     };
   }, []);
 
-  if (isCheckingAuth) {
+  if (isCheckingAuth || startupLock === undefined) {
     return (
       <View style={styles.loadingContainer}>
         <StatusBar barStyle="light-content" />
@@ -191,13 +234,17 @@ function AppContent() {
   return (
     <SafeAreaProvider>
       <StatusBar barStyle="light-content" />
-      <NavigationContainer ref={navigationRef}>
-        <RootNavigator
-          initialRouteName={initialTarget.root}
-          authInitialRouteName={initialTarget.authScreen || 'Onboarding'}
-          initialMemberId={initialTarget.memberId}
-        />
-      </NavigationContainer>
+      <AppLockGate initialLockMethod={startupLock} deferLockScreen={!videoDone}>
+        <NavigationContainer ref={navigationRef} onReady={handleNavigationReady}>
+          <RootNavigator
+            initialRouteName={initialTarget.root}
+            authInitialRouteName={initialTarget.authScreen || 'Onboarding'}
+            initialMemberId={initialTarget.memberId}
+          />
+        </NavigationContainer>
+      </AppLockGate>
+      {/* The app's own alerts (appAlert), shown above every screen. */}
+      <AppAlertHost />
     </SafeAreaProvider>
   );
 }
@@ -213,7 +260,7 @@ export default function App() {
 const styles = StyleSheet.create({
   loadingContainer: {
     flex: 1,
-    backgroundColor: '#0A111F',
+    backgroundColor: SPLASH_BACKGROUND,
     justifyContent: 'center',
     alignItems: 'center',
   },

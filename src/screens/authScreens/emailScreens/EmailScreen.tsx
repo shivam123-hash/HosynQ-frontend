@@ -29,6 +29,12 @@ import { Fonts } from '../../../units';
 interface EmailScreenProps {
   onBack?: () => void;
   onSendLink?: (response: any) => void;
+  /** When given, the screen hands the email over (e.g. to the consent screen) instead of sending the link itself. */
+  onSubmitEmail?: (email: string) => void;
+  /** Pre-fills the field, e.g. when the user comes back to fix a wrong email. */
+  initialEmail?: string;
+  /** Epoch ms until which the send button stays disabled with a countdown. */
+  resendAvailableAt?: number;
   loading?: boolean;
   errorMessage?: string | null;
 }
@@ -38,6 +44,9 @@ const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const EmailScreen: React.FC<EmailScreenProps> = ({
   onBack,
   onSendLink,
+  onSubmitEmail,
+  initialEmail,
+  resendAvailableAt,
   loading: externalLoading,
   errorMessage: externalErrorMessage,
 }) => {
@@ -48,14 +57,41 @@ const EmailScreen: React.FC<EmailScreenProps> = ({
     state => state.emailAuth,
   );
 
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(initialEmail ?? '');
   const [localError, setLocalError] = useState<string | null>(null);
+  const getSecondsLeft = () =>
+    resendAvailableAt
+      ? Math.max(0, Math.ceil((resendAvailableAt - Date.now()) / 1000))
+      : 0;
+  const [secondsLeft, setSecondsLeft] = useState(getSecondsLeft);
+
+  // Coming back from "Use a different email": put the old email back so it can be fixed.
+  useEffect(() => {
+    if (initialEmail) {
+      setEmail(initialEmail);
+    }
+  }, [initialEmail]);
+
+  // Keep the resend cooldown running here, so a new link can't be requested too soon.
+  useEffect(() => {
+    setSecondsLeft(getSecondsLeft());
+    if (!resendAvailableAt || resendAvailableAt <= Date.now()) return;
+    const timer = setInterval(() => {
+      const left = getSecondsLeft();
+      setSecondsLeft(left);
+      if (left <= 0) clearInterval(timer);
+    }, 1000);
+    return () => clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [resendAvailableAt]);
 
   const loading = externalLoading ?? reduxLoading;
   const errorMessage = externalErrorMessage ?? localError ?? reduxError;
   const trimmed = email.trim();
   const isEmailValid = EMAIL_REGEX.test(trimmed);
-  const isButtonDisabled = loading || !isEmailValid || Boolean(errorMessage);
+  const isCoolingDown = secondsLeft > 0;
+  const isButtonDisabled =
+    loading || !isEmailValid || Boolean(errorMessage) || isCoolingDown;
 
   useEffect(() => {
     dispatch(clearEmailError());
@@ -81,6 +117,7 @@ const EmailScreen: React.FC<EmailScreenProps> = ({
   };
 
   const handleSendLink = async () => {
+    if (isCoolingDown) return;
     if (!trimmed) {
       setLocalError('Please enter your email address');
       return;
@@ -93,6 +130,11 @@ const EmailScreen: React.FC<EmailScreenProps> = ({
 
     setLocalError(null);
     dispatch(clearEmailError());
+
+    if (onSubmitEmail) {
+      onSubmitEmail(trimmed);
+      return;
+    }
 
     const payload = {
       email: trimmed,
@@ -195,7 +237,11 @@ const EmailScreen: React.FC<EmailScreenProps> = ({
 
           {/* Send sign-in link Button */}
           <CommonBtn
-            title="Send sign-in link"
+            title={
+              isCoolingDown
+                ? `Send sign-in link (${secondsLeft}s)`
+                : 'Send sign-in link'
+            }
             onPress={handleSendLink}
             loading={loading}
             disabled={isButtonDisabled}

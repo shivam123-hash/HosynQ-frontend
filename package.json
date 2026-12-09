@@ -37,6 +37,7 @@
     "react-native-camera-kit": "^18.0.1",
     "react-native-date-picker": "^5.0.13",
     "react-native-image-crop-picker": "^0.52.0",
+    "react-native-keychain": "^11.0.0",
     "react-native-responsive-fontsize": "^0.5.1",
     "react-native-safe-area-context": "^5.5.2",
     "react-native-screens": "^4.30.1",

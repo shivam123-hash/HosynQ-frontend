@@ -350,7 +350,6 @@ const VaccinationWrapper: React.FC<ProfileScreenProps<'Vaccination'>> = ({
         memberId: route.params?.memberId,
         vaccine: (vaccine as any)?.raw || vaccine,
         vaccineId: (vaccine as any)?.id || (vaccine as any)?._id || (vaccine as any)?.raw?.id,
-        childName: 'Aarav',
       })
     }
   />
@@ -363,7 +362,7 @@ const VaccineDetailWrapper: React.FC<
     memberId={route.params?.memberId}
     vaccine={route.params?.vaccine}
     vaccineId={route.params?.vaccineId || (route.params?.vaccine as any)?.id || (route.params?.vaccine as any)?._id}
-    childName={route.params?.childName || 'Aarav'}
+    childName={route.params?.childName}
     onBack={() => navigation.goBack()}
     onEditVaccine={() =>
       navigation.navigate('AddVaccine', {
@@ -406,7 +405,7 @@ const AddMeasurementWrapper: React.FC<
 > = ({ navigation, route }) => (
   <AddMeasurementScreen
     memberId={route.params?.memberId}
-    childName={route.params?.childName || 'Aarav'}
+    childName={route.params?.childName}
     onClose={() => navigation.goBack()}
     onSave={(data) => {
       console.log('Measurement saved:', data);
@@ -438,7 +437,7 @@ const AddMilestoneWrapper: React.FC<ProfileScreenProps<'AddMilestone'>> = ({
 }) => (
   <AddMilestoneScreen
     memberId={route.params?.memberId}
-    childName={route.params?.childName || 'Aarav'}
+    childName={route.params?.childName}
     onClose={() => navigation.goBack()}
     onSave={(data) => {
       console.log('Milestone saved:', data);
@@ -509,7 +508,6 @@ const Step4Wrapper: React.FC<ProfileScreenProps<'Step4'>> = ({
         memberId: route.params?.memberId,
         vaccine: (vaccine as any)?.raw || vaccine,
         vaccineId: (vaccine as any)?.id || (vaccine as any)?._id || (vaccine as any)?.raw?.id,
-        childName: 'Aarav',
       })
     }
     onContinue={(data) => {

@@ -1,11 +1,5 @@
 import React, { useState } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  StatusBar,
-  ScrollView,
-} from 'react-native';
+import { View, Text, StyleSheet, StatusBar } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { RFValue } from 'react-native-responsive-fontsize';
 import Colors from '../../../units/Colors';
@@ -82,7 +76,7 @@ const JoinFamilyIdScreen: React.FC<JoinFamilyIdScreenProps> = ({
 }) => {
   const insets = useSafeAreaInsets();
   const dispatch = useAppDispatch();
-  const { joinLoading, joinError } = useAppSelector((state) => state.family);
+  const { joinLoading, joinError } = useAppSelector(state => state.family);
 
   const [familyId, setFamilyId] = useState(initialFamilyId);
   const [showError, setShowError] = useState(initialShowError);
@@ -104,9 +98,12 @@ const JoinFamilyIdScreen: React.FC<JoinFamilyIdScreenProps> = ({
     dispatch(clearJoinError());
 
     try {
-      console.log('[JoinFamilyIdScreen] Sending join request for:', cleanedCode);
+      console.log(
+        '[JoinFamilyIdScreen] Sending join request for:',
+        cleanedCode,
+      );
       const res = await dispatch(
-        requestJoinFamilyThunk({ familyCode: cleanedCode })
+        requestJoinFamilyThunk({ familyCode: cleanedCode }),
       ).unwrap();
 
       console.log('[JoinFamilyIdScreen] Join request response:', res);
@@ -134,7 +131,10 @@ const JoinFamilyIdScreen: React.FC<JoinFamilyIdScreenProps> = ({
   const handleScanSuccess = (scannedRaw: string) => {
     setIsScannerOpen(false);
     const parsedCode = extractFamilyCode(scannedRaw);
-    console.log('[JoinFamilyIdScreen] Extracted family code from QR:', parsedCode);
+    console.log(
+      '[JoinFamilyIdScreen] Extracted family code from QR:',
+      parsedCode,
+    );
     if (parsedCode) {
       setFamilyId(parsedCode);
       // Automatically send join request with the scanned family code!
@@ -177,7 +177,7 @@ const JoinFamilyIdScreen: React.FC<JoinFamilyIdScreenProps> = ({
             <CommonInput
               label="Family ID"
               value={familyId}
-              onChangeText={(text) => {
+              onChangeText={text => {
                 setFamilyId(text);
                 if (showError) setShowError(false);
                 if (errorMessage) setErrorMessage(null);
@@ -284,11 +284,13 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     lineHeight: RFValue(32),
     marginBottom: 8,
+    textAlign: 'center',
   },
   subtitle: {
     fontSize: RFValue(13.5),
     color: Colors.textSecondary,
     lineHeight: RFValue(20),
+    textAlign: 'center',
   },
   inputWrapper: {
     marginBottom: 24,

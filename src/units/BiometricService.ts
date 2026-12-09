@@ -6,6 +6,20 @@ const rnBiometrics = new ReactNativeBiometrics({
   allowDeviceCredentials: true, // Enables Phone Passcode / PIN / Pattern fallback!
 });
 
+// Biometrics only (no passcode fallback): used to tell whether Face ID /
+// fingerprint is actually set up. With device credentials allowed, the check
+// says "available" whenever the phone has a passcode, even with no face/finger saved.
+const rnBiometricsOnly = new ReactNativeBiometrics({
+  allowDeviceCredentials: false,
+});
+
+/**
+ * enrolled      – Face ID / fingerprint is set up and can be used.
+ * not_enrolled  – the phone has the sensor, but nothing is saved yet.
+ * unavailable   – no sensor, or HosynQ isn't allowed to use it.
+ */
+export type BiometricEnrollmentStatus = 'enrolled' | 'not_enrolled' | 'unavailable';
+
 const BIOMETRIC_ENABLED_KEY = '@hosynq_biometric_enabled';
 const BIOMETRIC_TYPE_KEY = '@hosynq_biometric_type';
 
@@ -58,6 +72,30 @@ export const biometricService = {
         biometryType: null,
         sensorName: 'Device Lock',
       };
+    }
+  },
+
+  /**
+   * 1b. Is Face ID / fingerprint actually set up on this phone (ignoring the passcode)?
+   */
+  checkEnrollment: async (): Promise<BiometricEnrollmentStatus> => {
+    try {
+      const { available, error } = await rnBiometricsOnly.isSensorAvailable();
+      if (available) {
+        return 'enrolled';
+      }
+      const err = String(error ?? '');
+      // Android: BIOMETRIC_ERROR_NONE_ENROLLED. iOS: LAErrorBiometryNotEnrolled (code -7).
+      if (
+        err.includes('NONE_ENROLLED') ||
+        err.includes('NotEnrolled') ||
+        err.includes('Code=-7')
+      ) {
+        return 'not_enrolled';
+      }
+      return 'unavailable';
+    } catch {
+      return 'unavailable';
     }
   },
 

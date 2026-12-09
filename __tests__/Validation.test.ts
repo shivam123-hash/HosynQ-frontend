@@ -2,6 +2,10 @@ import {
   getAgeInYears,
   getMaxBirthDateForAge,
   hasErrors,
+  isValidIndianMobile,
+  stripIndiaCountryCode,
+  toIndianE164,
+  validateIndianMobile,
   isValidEmail,
   sanitizePhoneInput,
   validateEmail,
@@ -49,5 +53,32 @@ describe('validation utils', () => {
   it('hasErrors detects any message', () => {
     expect(hasErrors({ email: null, phone: null })).toBe(false);
     expect(hasErrors({ email: null, phone: 'bad' })).toBe(true);
+  });
+
+  it('validates Indian mobile numbers', () => {
+    expect(isValidIndianMobile('9876543210')).toBe(true);
+    expect(isValidIndianMobile('6123456789')).toBe(true);
+    expect(isValidIndianMobile('5876543210')).toBe(false);
+    expect(isValidIndianMobile('987654321')).toBe(false);
+
+    expect(validateIndianMobile('9876543210')).toBeNull();
+    expect(validateIndianMobile('')).toBe('Mobile number is required');
+    expect(validateIndianMobile('12345')).toBe('Mobile number must start with 6, 7, 8 or 9');
+    expect(validateIndianMobile('98765')).toBe('Mobile number must be 10 digits');
+
+    // While typing: unfinished but correct so far is fine, a wrong first digit is not.
+    expect(validateIndianMobile('', { partial: true })).toBeNull();
+    expect(validateIndianMobile('98765', { partial: true })).toBeNull();
+    expect(validateIndianMobile('0', { partial: true })).toBe(
+      'Mobile number must start with 6, 7, 8 or 9',
+    );
+  });
+
+  it('strips and adds the +91 country code', () => {
+    expect(stripIndiaCountryCode('+91 98765 43210')).toBe('9876543210');
+    expect(stripIndiaCountryCode('+91 ')).toBe('');
+    expect(stripIndiaCountryCode('919876543210')).toBe('9876543210');
+    expect(stripIndiaCountryCode('9123456789')).toBe('9123456789');
+    expect(toIndianE164('9876543210')).toBe('+919876543210');
   });
 });

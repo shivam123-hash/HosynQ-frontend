@@ -19,6 +19,13 @@ import CommonInput from '../../../components/CommonInput';
 import KeyboardAvoidingWrapper from '../../../components/KeyboardAvoidingWrapper';
 import { useAppDispatch, useAppSelector } from '../../../redux';
 import { sendOtp, clearAuthError } from '../../../redux/features/mobileFlow/authSlice';
+import {
+  INDIA_COUNTRY_CODE,
+  isValidIndianMobile,
+  stripIndiaCountryCode,
+  toIndianE164,
+  validateIndianMobile,
+} from '../../../utils/validation';
 import type { AuthNavigationProp } from '../../../navigation/types';
 
 interface MobileNumberScreenProps {
@@ -44,17 +51,11 @@ const MobileNumberScreen: React.FC<MobileNumberScreenProps> = ({
   const [mobileNumber, setMobileNumber] = useState('+91 ');
   const [localError, setLocalError] = useState<string | null>(null);
 
-  const getDigits = (text: string) => {
-    const withoutPrefix = text.startsWith('+91')
-      ? text.slice(3)
-      : text.replace(/^\+?91/, '');
-    return withoutPrefix.replace(/\D/g, '');
-  };
-
-  const digits = getDigits(mobileNumber);
+  const digits = stripIndiaCountryCode(mobileNumber);
   const loading = externalLoading ?? reduxLoading;
   const errorMessage = externalErrorMessage ?? localError ?? reduxError;
-  const isButtonDisabled = loading || digits.length !== 10 || Boolean(errorMessage);
+  const isButtonDisabled =
+    loading || !isValidIndianMobile(digits) || Boolean(errorMessage);
 
   useEffect(() => {
     dispatch(clearAuthError());
@@ -72,44 +73,28 @@ const MobileNumberScreen: React.FC<MobileNumberScreenProps> = ({
   };
 
   const handlePhoneChange = (text: string) => {
-    let cleanDigits = '';
-    if (text.startsWith('+91')) {
-      cleanDigits = text.slice(3).replace(/\D/g, '');
-    } else {
-      cleanDigits = text.replace(/^\+?91/, '').replace(/\D/g, '');
-    }
+    const cleanDigits = stripIndiaCountryCode(text);
+    setMobileNumber(`${INDIA_COUNTRY_CODE} ${cleanDigits}`);
 
-    const formatted = '+91 ' + cleanDigits;
-    setMobileNumber(formatted);
-
-    // Instant validation: if user enters more than 10 digits
-    if (cleanDigits.length > 10) {
-      setLocalError('Please enter a valid 10-digit mobile number');
-    } else {
-      setLocalError(null);
-      if (reduxError) {
-        dispatch(clearAuthError());
-      }
+    // Live validation: wrong first digit or too many digits shows right away.
+    setLocalError(validateIndianMobile(cleanDigits, { partial: true }));
+    if (reduxError) {
+      dispatch(clearAuthError());
     }
   };
 
   const handleGetOtp = async () => {
-    const cleanDigits = getDigits(mobileNumber);
-
-    if (cleanDigits.length === 0) {
-      setLocalError('Please enter your mobile number');
-      return;
-    }
-
-    if (cleanDigits.length !== 10) {
-      setLocalError('Please enter a valid 10-digit mobile number');
+    const cleanDigits = stripIndiaCountryCode(mobileNumber);
+    const validationError = validateIndianMobile(cleanDigits);
+    if (validationError) {
+      setLocalError(validationError);
       return;
     }
 
     setLocalError(null);
     dispatch(clearAuthError());
 
-    const fullPhoneNumber = `+91${cleanDigits}`;
+    const fullPhoneNumber = toIndianE164(cleanDigits);
     console.log('[MobileNumberScreen] Submitting phone number for OTP:', fullPhoneNumber);
 
     try {

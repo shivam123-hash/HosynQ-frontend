@@ -36,6 +36,12 @@ export interface CommonDropdownProps {
   inactiveBorderColor?: string;
   activeBackgroundColor?: string;
   inactiveBackgroundColor?: string;
+  /**
+   * 'pill' (default): rounded capsule with the label inside it.
+   * 'boxed': the Complete profile form fields: label above a 50pt box with
+   * 14pt corners. labelStyle then styles that label; dropdownStyle the box.
+   */
+  variant?: 'pill' | 'boxed';
 }
 
 const CommonDropdown: React.FC<CommonDropdownProps> = ({
@@ -54,7 +60,9 @@ const CommonDropdown: React.FC<CommonDropdownProps> = ({
   inactiveBorderColor = Colors.inputBorder,
   activeBackgroundColor = Colors.cardBackground,
   inactiveBackgroundColor = 'transparent',
+  variant = 'pill',
 }) => {
+  const boxed = variant === 'boxed';
   const [isOpen, setIsOpen] = useState(false);
 
   // Normalize options to { label, value } objects
@@ -78,30 +86,54 @@ const CommonDropdown: React.FC<CommonDropdownProps> = ({
   };
 
   return (
-    <View style={[styles.wrapper, containerStyle]}>
+    <View style={[boxed ? styles.boxedWrapper : styles.wrapper, containerStyle]}>
+      {boxed ? (
+        <Text numberOfLines={1} style={[styles.boxedLabel, labelStyle]}>
+          {label}
+        </Text>
+      ) : null}
       {/* Dropdown Capsule Button */}
       <TouchableOpacity
         activeOpacity={0.75}
         onPress={handleOpen}
         disabled={disabled}
+        accessibilityRole="button"
+        accessibilityLabel={displayLabel ? `${label}: ${displayLabel}` : label}
         style={[
-          styles.dropdownContainer,
-          {
-            backgroundColor: hasValue || isOpen ? activeBackgroundColor : inactiveBackgroundColor,
-            borderColor: error
-              ? '#EF4444'
-              : isOpen
-              ? activeBorderColor
-              : hasValue
-              ? '#273C56'
-              : inactiveBorderColor,
-          },
+          boxed
+            ? [
+                styles.boxedContainer,
+                (error || isOpen) && {
+                  borderColor: error ? '#EF4444' : activeBorderColor,
+                },
+              ]
+            : [
+                styles.dropdownContainer,
+                {
+                  backgroundColor:
+                    hasValue || isOpen ? activeBackgroundColor : inactiveBackgroundColor,
+                  borderColor: error
+                    ? '#EF4444'
+                    : isOpen
+                    ? activeBorderColor
+                    : hasValue
+                    ? '#273C56'
+                    : inactiveBorderColor,
+                },
+              ],
           disabled && styles.disabled,
           dropdownStyle,
+          boxed && isOpen && !error && { borderColor: activeBorderColor },
         ]}
       >
-        {/* Floating label if value is selected */}
-        {hasValue ? (
+        {boxed ? (
+          <Text
+            numberOfLines={1}
+            style={hasValue ? styles.boxedValueText : styles.boxedPlaceholderText}
+          >
+            {hasValue ? displayLabel : placeholder || 'Select'}
+          </Text>
+        ) : hasValue ? (
           <View style={styles.contentWithLabel}>
             <Text numberOfLines={1} style={[styles.floatingLabel, labelStyle]}>
               {label}
@@ -121,16 +153,16 @@ const CommonDropdown: React.FC<CommonDropdownProps> = ({
           <Feather
             name={isOpen ? 'chevron-up' : 'chevron-down'}
             size={18}
-            color={isOpen ? Colors.primary : Colors.textSecondary}
+            color={isOpen ? Colors.primary : boxed ? '#8E9BAE' : Colors.textSecondary}
           />
         </View>
       </TouchableOpacity>
 
       {/* Error or Helper text */}
       {error ? (
-        <Text style={styles.errorText}>{error}</Text>
+        <Text style={[styles.errorText, boxed && styles.boxedHelperOffset]}>{error}</Text>
       ) : helperText ? (
-        <Text style={styles.helperText}>{helperText}</Text>
+        <Text style={boxed ? styles.boxedHelperText : styles.helperText}>{helperText}</Text>
       ) : null}
 
       {/* Options Selection Modal */}
@@ -206,6 +238,49 @@ const styles = StyleSheet.create({
   wrapper: {
     width: '100%',
     marginVertical: 8,
+  },
+  boxedWrapper: {
+    width: '100%',
+  },
+  boxedLabel: {
+    color: '#94A3B8',
+    fontSize: RFValue(12),
+    fontFamily: 'Roboto-Medium',
+    marginBottom: 6,
+  },
+  boxedContainer: {
+    height: 50,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+    backgroundColor: '#121C2F',
+    paddingHorizontal: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  boxedValueText: {
+    flex: 1,
+    color: '#FFFFFF',
+    fontSize: RFValue(13.5),
+    fontFamily: 'Roboto-Medium',
+  },
+  boxedPlaceholderText: {
+    flex: 1,
+    color: '#60728B',
+    fontSize: RFValue(13.5),
+    fontFamily: 'Roboto-Regular',
+  },
+  boxedHelperText: {
+    color: '#60728B',
+    fontSize: RFValue(11),
+    marginTop: 6,
+    marginLeft: 2,
+    fontFamily: 'Roboto-Regular',
+  },
+  boxedHelperOffset: {
+    marginLeft: 2,
+    marginTop: 6,
   },
   dropdownContainer: {
     height: 58,

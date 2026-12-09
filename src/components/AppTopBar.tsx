@@ -30,7 +30,7 @@ const AppTopBar: React.FC<AppTopBarProps> = ({
   userInitial,
   avatarUrl,
   avatarSource,
-  hasUnreadNotifications = true,
+  hasUnreadNotifications = false,
   unreadCount,
   onAvatarPress,
   onExplorePress,

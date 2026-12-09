@@ -123,8 +123,12 @@ describe('PersonalInfoScreen & Components', () => {
     const updateSpy = jest
       .spyOn(lifeProfileServices, 'updateLifeProfile')
       .mockResolvedValue({} as any);
+    // After a save the screen re-reads only the personal section and the summary (never view=full).
     const fetchFullSpy = jest
       .spyOn(lifeProfileServices, 'getFullProfile')
+      .mockResolvedValue({} as any);
+    const readSpy = jest
+      .spyOn(lifeProfileServices, 'getLifeProfile')
       .mockResolvedValue({} as any);
 
     let renderer: ReactTestRenderer.ReactTestRenderer;
@@ -176,6 +180,10 @@ describe('PersonalInfoScreen & Components', () => {
     ).toBeTruthy();
 
     updateSpy.mockRestore();
+    expect(fetchFullSpy).not.toHaveBeenCalled();
+    expect(readSpy).toHaveBeenCalledWith('member-priya', { section: 'personal' });
+    expect(readSpy).toHaveBeenCalledWith('member-priya', { view: 'summary' });
     fetchFullSpy.mockRestore();
+    readSpy.mockRestore();
   });
 });

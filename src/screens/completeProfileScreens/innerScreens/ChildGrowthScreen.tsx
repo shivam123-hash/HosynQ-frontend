@@ -8,6 +8,7 @@ import {
   TouchableOpacity,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useMemberName } from '../../../hooks/useMemberName';
 import Feather from '@react-native-vector-icons/feather';
 import { RFValue } from 'react-native-responsive-fontsize';
 import Colors from '../../../units/Colors';
@@ -31,12 +32,14 @@ export interface ChildGrowthScreenProps {
 
 const ChildGrowthScreen: React.FC<ChildGrowthScreenProps> = ({
   memberId,
-  childName = 'Aarav',
+  childName: childNameProp,
   onBack,
   onTabChange,
   onAddMeasurement,
 }) => {
   const insets = useSafeAreaInsets();
+  const { firstName: memberFirstName } = useMemberName(memberId);
+  const childName = childNameProp || memberFirstName;
 
   const lifeProfileVaccination = useAppSelector(
     (state) => state.lifeProfile?.vaccination,

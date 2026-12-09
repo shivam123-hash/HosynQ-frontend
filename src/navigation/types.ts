@@ -19,12 +19,18 @@ export type AuthStackParamList = {
   Onboarding: undefined;
   AuthMain: undefined;
   MobileNumber: undefined;
-  BeforeAccountSetup: {
-    mobileNumber: string;
-    verificationId?: string;
-    devOtp?: string;
-    resendCooldownSeconds?: number;
-  };
+  /** Consent screen shown before every login method (mobile, Google, Apple, email). */
+  BeforeAccountSetup:
+    | {
+        flow?: 'mobile';
+        mobileNumber: string;
+        verificationId?: string;
+        devOtp?: string;
+        resendCooldownSeconds?: number;
+      }
+    | { flow: 'google'; idToken: string; name?: string }
+    | { flow: 'apple'; identityToken: string; name?: string }
+    | { flow: 'email'; email: string };
   Otp: {
     mobileNumber: string;
     verificationId?: string;
@@ -34,7 +40,16 @@ export type AuthStackParamList = {
     deviceInfo?: string;
   };
   TooManyAttempts: { mobileNumber: string };
-  Email: undefined;
+  Email:
+    | {
+        /** Email to put back in the field when coming back from "Use a different email". */
+        prefillEmail?: string;
+        /** Epoch ms until which a new link can't be requested (resend cooldown). */
+        resendAvailableAt?: number;
+        /** Consent was already given in this sign-in, so don't ask again. */
+        consentAccepted?: boolean;
+      }
+    | undefined;
   CheckEmail: {
     email: string;
     verificationId?: string;

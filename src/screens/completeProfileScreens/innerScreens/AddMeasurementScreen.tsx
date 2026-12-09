@@ -10,9 +10,9 @@ import {
   Platform,
   Animated,
   Easing,
-  Alert,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useMemberName } from '../../../hooks/useMemberName';
 import Feather from '@react-native-vector-icons/feather';
 import { RFValue } from 'react-native-responsive-fontsize';
 import Colors from '../../../units/Colors';
@@ -23,10 +23,11 @@ import { useAppDispatch } from '../../../redux';
 import {
   updateLifeProfileSectionThunk,
   fetchLifeProfileSectionThunk,
-  fetchLifeProfileFullThunk,
+  fetchLifeProfileSummaryThunk,
 } from '../../../redux/features/lifeProfile/lifeProfileSlice';
 import { getMyMemberId } from '../../../units/AsyncStorageManager';
 import { buildGrowthItemPayload } from './vaccinationPayloadUtils';
+import { appAlert } from '../../../components/AppAlert';
 
 export interface MeasurementData {
   id?: string;
@@ -61,12 +62,14 @@ const formatMeasurementDate = (date: Date): string => {
 
 const AddMeasurementScreen: React.FC<AddMeasurementScreenProps> = ({
   memberId,
-  childName = 'Aarav',
+  childName: childNameProp,
   initialData,
   onClose,
   onSave,
 }) => {
   const insets = useSafeAreaInsets();
+  const { firstName: memberFirstName } = useMemberName(memberId);
+  const childName = childNameProp || memberFirstName;
   const dispatch = useAppDispatch();
 
   const [measuredDate, setMeasuredDate] = useState<Date>(new Date());
@@ -158,7 +161,7 @@ const AddMeasurementScreen: React.FC<AddMeasurementScreenProps> = ({
 
   const handleSave = async () => {
     if (height <= 0 && weight <= 0) {
-      Alert.alert('Required', 'Please enter height or weight measurement.');
+      appAlert('Required', 'Please enter height or weight measurement.');
       return;
     }
 
@@ -218,7 +221,7 @@ const AddMeasurementScreen: React.FC<AddMeasurementScreenProps> = ({
                 section: 'vaccination',
               }),
             ),
-            dispatch(fetchLifeProfileFullThunk({ memberId: targetMemberId })),
+            dispatch(fetchLifeProfileSummaryThunk({ memberId: targetMemberId })),
           ]);
         } catch (err) {
           console.log('[AddMeasurement] Error refreshing profile:', err);
@@ -230,7 +233,7 @@ const AddMeasurementScreen: React.FC<AddMeasurementScreenProps> = ({
     } catch (err: any) {
       console.warn('[AddMeasurement] Failed to save growth measurement:', err);
       const msg = err?.message || err?.error || 'Failed to save measurement';
-      Alert.alert('Error', msg);
+      appAlert('Error', msg);
     } finally {
       setIsSaving(false);
     }

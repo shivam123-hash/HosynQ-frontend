@@ -7,7 +7,6 @@ import {
   ScrollView,
   TouchableOpacity,
   Switch,
-  Alert,
   ActivityIndicator,
   Image,
   Modal,
@@ -19,6 +18,7 @@ import Colors from '../../../units/Colors';
 import CommonBtn from '../../../components/CommonBtn';
 import { AppConfirmationModal, ThreeDotsLoader } from '../../../components';
 import ReminderPillsSelector from '../components/ReminderPillsSelector';
+import { appAlert } from '../../../components/AppAlert';
 
 export interface VisaDetailScreenProps {
   country?: string;
@@ -187,7 +187,7 @@ const VisaDetailScreen: React.FC<VisaDetailScreenProps> = ({
               if (fileUri) {
                 setIsImageViewerVisible(true);
               } else {
-                Alert.alert('Notice', 'No photo/file attached to this visa document.');
+                appAlert('Notice', 'No photo/file attached to this visa document.');
               }
             }}
             style={styles.eyeButton}

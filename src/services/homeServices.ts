@@ -125,19 +125,12 @@ const withHomeApiLog = async <T>(
   requestInfo: Record<string, any> | undefined,
   executor: () => Promise<T>
 ): Promise<T> => {
-  console.log(`[Home API · ${apiTag}] Request:`, requestInfo ?? {});
+  // One line per call, in development only: printing whole responses (and
+  // pretty-printing them) slowed Home down, more so as the data grows.
+  if (__DEV__) console.log(`[Home API · ${apiTag}] Request:`, requestInfo ?? {});
   try {
     const res = await executor();
-    console.log(`[Home API · ${apiTag}] Success Response (raw):`, res);
-    try {
-      console.log(
-        `[Home API · ${apiTag}] Success Response (formatted):\n`,
-        JSON.stringify(res, null, 2)
-      );
-    } catch {
-      // ignore serialization issues
-    }
-    console.log(`[Home API · ${apiTag}] Success Response:`, res);
+    if (__DEV__) console.log(`[Home API · ${apiTag}] OK`);
     return res;
   } catch (err: any) {
     const msg = err?.response?.data?.message || err?.message || 'Request failed';

@@ -1,17 +1,17 @@
 import React, { memo } from 'react';
-import {
-  Pressable,
-  View,
-  Text,
-  StyleSheet,
-  StyleProp,
-  ViewStyle,
-} from 'react-native';
-import { RFValue } from 'react-native-responsive-fontsize';
+import { Pressable, StyleSheet, StyleProp, View, ViewStyle } from 'react-native';
 import Colors from '../../../units/Colors';
 
 const BG = Colors.background || '#0E1A2E';
 const DISABLED = '#3A4A60';
+
+/**
+ * Thin chevron as in the design (icon fonts only come with a thick stroke).
+ * CHEVRON_SIZE: arm length of the "V" (the V is ~1.4x this tall).
+ * CHEVRON_STROKE: line thickness.
+ */
+const CHEVRON_SIZE = 12;
+const CHEVRON_STROKE = 1.5;
 
 export interface NavButtonProps {
   direction: 'prev' | 'next';
@@ -31,13 +31,9 @@ const NavButton: React.FC<NavButtonProps> = ({
   style,
 }) => {
   const isFilled = variant === 'filled';
-  const chevronChar = direction === 'prev' ? '‹' : '›';
+  const isPrev = direction === 'prev';
 
-  const chevronColor = disabled
-    ? 'rgba(58, 74, 96, 0.4)'
-    : isFilled
-      ? BG
-      : '#FFFFFF';
+  const chevronColor = disabled ? '#4B5B72' : isFilled ? BG : '#FFFFFF';
 
   return (
     <Pressable
@@ -53,11 +49,20 @@ const NavButton: React.FC<NavButtonProps> = ({
         style,
       ]}
     >
-      <View style={styles.iconCenter}>
-        <Text style={[styles.chevron, { color: chevronColor }]}>
-          {chevronChar}
-        </Text>
-      </View>
+      {/* Two borders of a small square, turned 45°, make a thin chevron. The
+          shift keeps the visible "V" (not the square) in the exact centre. */}
+      <View
+        style={[
+          styles.chevron,
+          {
+            borderColor: chevronColor,
+            transform: [
+              { translateX: isPrev ? CHEVRON_SIZE * 0.25 : -CHEVRON_SIZE * 0.25 },
+              { rotate: isPrev ? '-135deg' : '45deg' },
+            ],
+          },
+        ]}
+      />
     </Pressable>
   );
 };
@@ -66,9 +71,9 @@ export default memo(NavButton);
 
 const styles = StyleSheet.create({
   btn: {
-    width: 54,
-    height: 54,
-    borderRadius: 27,
+    width: 56,
+    height: 56,
+    borderRadius: 28,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -86,24 +91,16 @@ const styles = StyleSheet.create({
     backgroundColor: 'transparent',
   },
   btnDisabled: {
-    borderColor: 'rgba(58, 74, 96, 0.35)',
+    borderColor: '#3A4A60',
     backgroundColor: 'transparent',
   },
   pressed: {
     opacity: 0.75,
   },
-  iconCenter: {
-    width: 54,
-    height: 54,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   chevron: {
-    includeFontPadding: false,
-    textAlign: 'center',
-    textAlignVertical: 'center',
-    fontSize: RFValue(30),
-    lineHeight: RFValue(30),
-    fontFamily: 'Roboto-Regular',
+    width: CHEVRON_SIZE,
+    height: CHEVRON_SIZE,
+    borderTopWidth: CHEVRON_STROKE,
+    borderRightWidth: CHEVRON_STROKE,
   },
 });

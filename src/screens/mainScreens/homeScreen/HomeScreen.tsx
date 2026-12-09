@@ -19,37 +19,32 @@ import ComingSoonScreen from '../ComingSoonScreen';
 import Feather from '@react-native-vector-icons/feather';
 import { RFValue } from 'react-native-responsive-fontsize';
 import { isJestTestEnv } from '../familyPulse/pulseApiHelpers';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import InsetsView from '../../../components/InsetsView';
 import { useNavigation } from '@react-navigation/native';
 import { Colors, Fonts } from '../../../units';
 import { useAppDispatch, useAppSelector } from '../../../redux';
 import {
-  fetchTasks,
   fetchTaskDetailThunk,
   completeTask,
   reopenTask,
 } from '../../../redux/features/tasks/tasksSlice';
-import { fetchUnreadCount } from '../../../redux/features/notifications/notificationsSlice';
 import {
   fetchCalendarFeed,
   createCalendarEvent,
   updateCalendarEvent,
-  calendarRangeKey,
-  shouldFetchCalendarRange,
 } from '../../../redux/features/calendar/calendarSlice';
 import { store as appStore } from '../../../redux/store';
 import { deleteReminderThunk } from '../../../redux/features/reminders/remindersSlice';
-import { fetchNeedsAttentionThunk } from '../../../redux/features/home/needsAttentionSlice';
 import { ReminderApi } from '../../../services/remindersServices';
 import {
   fetchHomePageThunk,
   fetchHomeSectionThunk,
   setActiveBriefPeriod,
+  HOME_MAX_LIMIT,
+  HOME_PAGE_LIMIT,
+  HOME_SIDE_LOADED_SECTIONS,
 } from '../../../redux/features/home/homeSlice';
-import {
-  fetchConsentsThunk,
-  giveConsentThunk,
-} from '../../../redux/features/consents/consentsSlice';
+import { giveConsentThunk } from '../../../redux/features/consents/consentsSlice';
 import { BriefPeriod } from '../../../services/homeServices';
 import {
   getCurrentCoordinates,
@@ -57,17 +52,11 @@ import {
   requestLocationPermission,
 } from '../../../services/locationService';
 import { isUUID } from '../tasksScreen/taskApiHelpers';
-import { mapApiTaskToUiTask } from '../tasksScreen/TasksScreen';
-import { format24HourTo12Hour } from '../addFlow/reminderApiHelpers';
 import {
   buildCreateEventPayload,
   buildUpdateEventPayload,
   extractFamilyMembersFromState,
 } from '../calendarScreen/calendarApiHelpers';
-import {
-  getMyFamilyBasicThunk,
-  getMyFamilyThunk,
-} from '../../../redux/features/family/familySlice';
 import {
   HomeHeader,
   HomeGreeting,
@@ -100,13 +89,18 @@ import {
   ToastConfig,
   useDocumentAccessConsent,
 } from '../addFlow';
+import { pulseSummaryText } from './familyPulseMapping';
+import {
+  mapAttentionItems,
+  mapFamilyMembers,
+  mapPendingTasks,
+  mapRecentlyDone,
+  mapUpcomingEvents,
+} from './homeSectionMappers';
 import { DocumentConsentModal } from '../../completeProfileScreens/components';
 import { FamilyPulseModal, FamilyHubModal } from '../familyPulse';
 import { CompassModal, CompassScreenMode } from '../compassScreen';
-import {
-  ReminderDetailModal,
-  mapHomeAttentionToHomeItem,
-} from '../needsAttentionScreen';
+import { ReminderDetailModal } from '../needsAttentionScreen';
 import { RemindersScreen } from '../remindersScreen';
 import { formatReminderScheduleLabel } from '../addFlow/reminderApiHelpers';
 import QrCodeScannerModal from '../../../components/QrCodeScannerModal';
@@ -151,6 +145,24 @@ export interface HomeScreenProps {
   onSearchPress?: () => void;
   showBottomNavBar?: boolean;
 }
+
+/** Coming back to Home within this long shows what is there instead of loading again. */
+const HOME_STALE_MS = 60 * 1000;
+
+/** The phone's date, as Home's API wants it. */
+const homeToday = () => new Date().toISOString().slice(0, 10);
+
+const homeFeedQuery = (limit: number = HOME_PAGE_LIMIT) => ({
+  today: homeToday(),
+  withinDays: 7,
+  previewSize: 5,
+  limit,
+});
+
+/** POST /consents (LOCATION) is sent at most once per app run. */
+let locationConsentSent = false;
+/** Home asks for the location permission (for the weather) once per app run. */
+let weatherAsked = false;
 
 const HomeScreen: React.FC<HomeScreenProps> = ({
   showLifeProfileBanner = false,
@@ -308,31 +320,34 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
         month: 'long',
       });
 
-  const unreadCount =
-    homeSections.HEADER?.unreadNotifications ??
-    (notificationsState?.unreadCount ?? 0);
+  // Kept in step with Home's HEADER section by the notifications slice, and
+  // lowered right away when notifications are read.
+  const unreadCount = notificationsState?.unreadCount ?? 0;
 
-  const [attentionItems, setAttentionItems] = useState<AttentionItem[]>(
-    isTestEnv ? INITIAL_ATTENTION_ITEMS : []
+  // Start from what is already loaded, so coming back to the Home tab draws
+  // the sections straight away instead of a frame of empty ones.
+  const currentFamily = familyState?.myFamilyData?.family || familyState?.family;
+  const [attentionItems, setAttentionItems] = useState<AttentionItem[]>(() =>
+    isTestEnv
+      ? INITIAL_ATTENTION_ITEMS
+      : mapAttentionItems(homeSections, needsAttentionState?.items) ?? []
   );
-  const [upcomingEvents, setUpcomingEvents] = useState<EventItem[]>(
-    isTestEnv ? INITIAL_UPCOMING_EVENTS : []
+  const [upcomingEvents, setUpcomingEvents] = useState<EventItem[]>(() =>
+    isTestEnv
+      ? INITIAL_UPCOMING_EVENTS
+      : mapUpcomingEvents(homeSections, calendarState?.feed?.events) ?? []
   );
-  const [tasks, setTasks] = useState<TaskItem[]>(
-    isTestEnv ? INITIAL_PENDING_TASKS : []
+  const [tasks, setTasks] = useState<TaskItem[]>(() =>
+    isTestEnv ? INITIAL_PENDING_TASKS : mapPendingTasks(homeSections, tasksState) ?? []
   );
-  const [recentlyDone, setRecentlyDone] = useState(
-    isTestEnv ? INITIAL_RECENTLY_DONE : []
+  const [recentlyDone, setRecentlyDone] = useState<
+    { id: string; title: string; completedBy: string; timeAgo: string }[]
+  >(() => (isTestEnv ? INITIAL_RECENTLY_DONE : mapRecentlyDone(homeSections) ?? []));
+  const [familyMembers, setFamilyMembers] = useState<FamilyMemberStatus[]>(() =>
+    isTestEnv
+      ? INITIAL_FAMILY_MEMBERS
+      : mapFamilyMembers(homeSections, currentFamily?.members, firstName) ?? []
   );
-  const [familyMembers, setFamilyMembers] = useState<FamilyMemberStatus[]>(
-    isTestEnv ? INITIAL_FAMILY_MEMBERS : []
-  );
-
-  useEffect(() => {
-    if (!isTestEnv) {
-      dispatch(fetchConsentsThunk('ALL'));
-    }
-  }, [dispatch, isTestEnv]);
 
   const {
     showConsentModal,
@@ -351,128 +366,102 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
 
   const effectiveScanLocked = isScanLocked ?? internalScanUploadLocked;
 
-  // Sync location permission, hit POST /consents (LOCATION) on grant, and refresh home feed
-  const syncLocationAndFeed = useCallback(
+  /**
+   * Loads Home's feed: the first screen's sections, or everything already shown
+   * when it is a reload after scrolling (so lower sections don't disappear).
+   * Skipped when it loaded less than a minute ago, unless forced.
+   */
+  const loadHomeFeed = useCallback(
+    (options: { force?: boolean; isRefresh?: boolean } = {}) => {
+      if (isTestEnv) return undefined;
+      const home = appStore.getState().home;
+      if (
+        !options.force &&
+        home.lastFetchedAt &&
+        Date.now() - home.lastFetchedAt < HOME_STALE_MS
+      ) {
+        return undefined;
+      }
+      // One already on its way (e.g. mount and the first focus together).
+      if (!options.isRefresh && home.loading) return undefined;
+      const shown = home.sectionOrder.filter(
+        (type) => !HOME_SIDE_LOADED_SECTIONS.includes(type)
+      ).length;
+      const limit = Math.min(HOME_MAX_LIMIT, Math.max(HOME_PAGE_LIMIT, shown));
+      return dispatch(
+        fetchHomePageThunk({
+          query: homeFeedQuery(limit),
+          isRefresh: options.isRefresh,
+        })
+      );
+    },
+    [dispatch, isTestEnv]
+  );
+
+  /**
+   * Weather, in the background: the feed never waits for the location
+   * permission or GPS. Asks for the permission only when requestIfMissing.
+   */
+  const syncWeather = useCallback(
     async (requestIfMissing = false) => {
       if (isTestEnv) return;
-      const todayStr = new Date().toISOString().slice(0, 10);
       try {
         let hasPerm = await checkLocationPermission();
         if (!hasPerm && requestIfMissing) {
           hasPerm = await requestLocationPermission();
         }
+        if (!hasPerm) return;
 
-        if (hasPerm) {
-          console.log('[HomeScreen] Location permission granted. Giving LOCATION consent...');
-          try {
-            await dispatch(giveConsentThunk({ kind: 'LOCATION' })).unwrap();
-            console.log('[HomeScreen] POST /consents (LOCATION) recorded successfully');
-          } catch (consentErr) {
-            console.log('[HomeScreen] Consent LOCATION recording notice:', consentErr);
-          }
-
-          const coords = await getCurrentCoordinates(2500);
-          console.log('[HomeScreen] Coordinates obtained for weather:', coords);
-          dispatch(
-            fetchHomePageThunk({
-              query: {
-                today: todayStr,
-                withinDays: 7,
-                previewSize: 5,
-                limit: 7,
-                lat: coords?.lat,
-                lng: coords?.lng,
-              },
-            })
-          );
-        } else {
-          console.log('[HomeScreen] Location not granted/denied. Fetching home feed without coords...');
-          dispatch(
-            fetchHomePageThunk({
-              query: {
-                today: todayStr,
-                withinDays: 7,
-                previewSize: 5,
-                limit: 7,
-              },
-            })
-          );
+        const consents = appStore.getState().consents?.consents || [];
+        const hasLocationConsent = consents.some(
+          (c) => c.kind === 'LOCATION' && c.status === 'ACTIVE'
+        );
+        if (!hasLocationConsent && !locationConsentSent) {
+          locationConsentSent = true;
+          dispatch(giveConsentThunk({ kind: 'LOCATION' }));
         }
-      } catch (err) {
-        console.warn('[HomeScreen] syncLocationAndFeed error:', err);
+
+        const coords = await getCurrentCoordinates(2500);
+        if (!coords) return;
         dispatch(
-          fetchHomePageThunk({
-            query: {
-              today: todayStr,
-              withinDays: 7,
-              previewSize: 5,
-              limit: 7,
-            },
+          fetchHomeSectionThunk({
+            section: 'WEATHER',
+            params: { today: homeToday(), lat: coords.lat, lng: coords.lng },
           })
         );
+      } catch (err) {
+        console.warn('[HomeScreen] syncWeather error:', err);
       }
     },
     [dispatch, isTestEnv]
   );
 
-  // Sync tasks, calendar feed, reminders, vault alerts, and unread count on mount
+  // Feed straight away; weather alongside (asking for location the first time).
+  // Switching back to the Home tab mounts it again: it then shows what is
+  // loaded and reloads only when that is over a minute old, as on focus.
   useEffect(() => {
     if (isTestEnv) return;
-    const todayStr = new Date().toISOString().slice(0, 10);
+    const firstLoad = !appStore.getState().home.hasLoadedInitial;
+    const reloading = loadHomeFeed({ force: firstLoad });
+    if (!weatherAsked) {
+      weatherAsked = true;
+      syncWeather(true);
+    } else if (reloading) {
+      syncWeather(false);
+    }
 
-    // 1. Initial Home Feed load (prompt permission on first load)
-    syncLocationAndFeed(true);
-
-    // 2. AppState listener: when user returns to app from Phone Settings
-    const appStateSub = AppState.addEventListener('change', async (nextState) => {
+    const appStateSub = AppState.addEventListener('change', (nextState) => {
       if (nextState === 'active') {
-        const hasPerm = await checkLocationPermission();
-        if (hasPerm) {
-          console.log('[HomeScreen] App active & location is granted. Refreshing weather...');
-          syncLocationAndFeed(false);
-        }
+        loadHomeFeed();
+        syncWeather(false);
       }
     });
 
-    // 3. Screen focus listener: when navigating back to HomeScreen
     const navUnsub = navigation?.addListener
       ? navigation.addListener('focus', () => {
-          syncLocationAndFeed(false);
+          loadHomeFeed();
         })
       : undefined;
-
-    // 4. Background sync tasks, unread count & calendar
-    dispatch(
-      fetchTasks({
-        status: 'PENDING',
-        today: todayStr,
-      })
-    );
-    dispatch(fetchUnreadCount());
-    // Today's events: cached separately from Calendar's months; call only if missing/old/changed.
-    const todayFeedParams = {
-      from: todayStr,
-      to: todayStr,
-      today: todayStr,
-      show: ['EVENTS'] as ('EVENTS' | 'TASKS')[],
-    };
-    const calendarCache = appStore.getState().calendar;
-    const todayFeedKey = calendarRangeKey(todayFeedParams);
-    if (
-      !calendarCache?.rangeInFlight?.[todayFeedKey] &&
-      shouldFetchCalendarRange(calendarCache?.byRange?.[todayFeedKey])
-    ) {
-      dispatch(fetchCalendarFeed(todayFeedParams));
-    }
-    if (!isTestEnv) {
-      dispatch(
-        fetchNeedsAttentionThunk({
-          section: 'ALL',
-          withinDays: 60,
-          limit: 30,
-        })
-      );
-    }
 
     return () => {
       appStateSub.remove();
@@ -480,143 +469,31 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
         navUnsub();
       }
     };
-  }, [navigation, syncLocationAndFeed, dispatch, isTestEnv]);
+  }, [navigation, loadHomeFeed, syncWeather, isTestEnv]);
 
-  // Sync Needs Attention from Home API or needsAttentionSlice
+  // Keep the lists in step with the Home API (and its Redux fallbacks).
   useEffect(() => {
-    const needsAttentionData = homeSections.NEEDS_ATTENTION;
-    if (needsAttentionData) {
-      const itemsList = Array.isArray(needsAttentionData.items) ? needsAttentionData.items : [];
-      const mapped = itemsList.map(mapHomeAttentionToHomeItem);
-      setAttentionItems(mapped);
-    } else if (needsAttentionState?.items && needsAttentionState.items.length > 0) {
-      const mapped = needsAttentionState.items.slice(0, 5).map(mapHomeAttentionToHomeItem);
-      setAttentionItems(mapped);
-    }
-  }, [homeSections.NEEDS_ATTENTION, needsAttentionState?.items]);
+    const mapped = mapAttentionItems(homeSections, needsAttentionState?.items);
+    if (mapped) setAttentionItems(mapped);
+  }, [homeSections.NEEDS_ATTENTION, needsAttentionState?.items]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Sync with Redux tasks when available (or Home API PENDING_TASKS)
-  const apiTasks = tasksState?.tasks || [];
   useEffect(() => {
-    const pendingData = homeSections.PENDING_TASKS;
-    const hasPendingSection = Boolean(pendingData);
-    const sourceTasks =
-      pendingData?.tasks && Array.isArray(pendingData.tasks)
-        ? pendingData.tasks
-        : apiTasks;
+    const mapped = mapPendingTasks(homeSections, tasksState);
+    if (mapped) setTasks(mapped);
+  }, [homeSections.PENDING_TASKS, tasksState?.tasks, tasksState?.loading]); // eslint-disable-line react-hooks/exhaustive-deps
 
-    if (hasPendingSection || (tasksState?.tasks && !tasksState?.loading)) {
-      const mapped: TaskItem[] = (sourceTasks || []).map((t: any) => {
-        const uiTask = mapApiTaskToUiTask(t);
-        const cat = (uiTask.category?.toLowerCase() || 'household') as TaskItem['category'];
-        const validCat = ['household', 'finance', 'health', 'travel'].includes(cat) ? cat : 'household';
-        const prio = (uiTask.priority?.toLowerCase() || 'medium') as TaskItem['priority'];
-        const validPrio = ['high', 'medium', 'low'].includes(prio) ? prio : 'medium';
-
-        return {
-          id: uiTask.id,
-          title: uiTask.title,
-          dueDate: uiTask.dueDate,
-          assignee: uiTask.assignee,
-          category: validCat,
-          isCompleted: uiTask.isCompleted,
-          priority: validPrio,
-          isOverdue: uiTask.dueType === 'overdue',
-        };
-      });
-      setTasks(mapped);
-    }
-  }, [apiTasks, homeSections.PENDING_TASKS, tasksState?.tasks, tasksState?.loading]);
-
-  // Sync calendar events from Home API UPCOMING_TODAY or today-filtered Redux feed
   const apiCalendarEvents = calendarState?.feed?.events;
   useEffect(() => {
-    const upcomingData = homeSections.UPCOMING_TODAY;
-    let sourceEvents: any[] | null = null;
+    const mapped = mapUpcomingEvents(homeSections, apiCalendarEvents);
+    if (mapped === null || (isTestEnv && mapped.length === 0)) return;
+    setUpcomingEvents(mapped);
+  }, [apiCalendarEvents, homeSections.UPCOMING_TODAY, isTestEnv]); // eslint-disable-line react-hooks/exhaustive-deps
 
-    if (upcomingData && Array.isArray(upcomingData.events)) {
-      // Home API UPCOMING_TODAY is the authoritative source for today's events
-      sourceEvents = upcomingData.events;
-    } else if (apiCalendarEvents && Array.isArray(apiCalendarEvents)) {
-      // Fallback only if homeSections.UPCOMING_TODAY is not yet loaded, and strictly filter today's events
-      const todayIso = new Date().toISOString().slice(0, 10);
-      sourceEvents = apiCalendarEvents.filter((e: any) => {
-        const start = e.startsOn || e.date || e.start || e.startDate;
-        return typeof start === 'string' && start.startsWith(todayIso);
-      });
-    }
-
-    if (sourceEvents !== null) {
-      if (isTestEnv && sourceEvents.length === 0) {
-        return;
-      }
-      const mapped: EventItem[] = sourceEvents.map((e: any, idx: number) => {
-        const rawId = e.id || e.eventId || e._id;
-        const eventId = rawId ? String(rawId) : `event-${idx}-${Date.now()}`;
-
-        // Parse time cleanly
-        let time12 = '10:00';
-        let period: 'AM' | 'PM' = 'AM';
-        if (e.time && typeof e.time === 'string' && e.period) {
-          time12 = e.time;
-          period = e.period;
-        } else if (e.startsOn && typeof e.startsOn === 'string' && e.startsOn.includes('T')) {
-          const formatted = format24HourTo12Hour(e.startsOn.slice(11, 16));
-          const [t, p] = formatted.split(' ');
-          time12 = t || '10:00';
-          period = (p as 'AM' | 'PM') || 'AM';
-        } else if (e.startTime) {
-          const [h, m] = String(e.startTime).split(':');
-          const hour = parseInt(h, 10);
-          period = hour >= 12 ? 'PM' : 'AM';
-          const hour12 = hour % 12 || 12;
-          time12 = `${hour12}:${m || '00'}`;
-        }
-
-        const goingList = Array.isArray(e.going) ? e.going : [];
-        const attendeesStr =
-          e.attendees ||
-          (goingList.length > 0
-            ? goingList.map((g: any) => g.fullName || g.name).join(', ')
-            : 'Everyone');
-
-        return {
-          id: eventId,
-          title: e.title || 'Untitled Event',
-          time: time12,
-          period: period,
-          location: e.location || 'Home',
-          attendees: attendeesStr,
-          category: (e.category?.toLowerCase() === 'personal' ? 'Personal' : 'Family') as any,
-          forMember: e.forMember?.fullName ? {
-            name: e.forMember.fullName,
-            initial: e.forMember.fullName[0].toUpperCase(),
-            color: e.forMember.avatarColor || '#3B82F6',
-          } : undefined,
-          isLiveNow: false,
-        };
-      });
-      setUpcomingEvents(mapped);
-    }
-  }, [apiCalendarEvents, homeSections.UPCOMING_TODAY, isTestEnv]);
-
-  // Sync recently done from Home API
   useEffect(() => {
-    const doneData = homeSections.RECENTLY_DONE;
-    if (doneData) {
-      const doneList = Array.isArray(doneData.tasks) ? doneData.tasks : [];
-      const mapped = doneList.map((t: any, idx: number) => ({
-        id: t.id || `done-${idx}`,
-        title: t.title || 'Completed Task',
-        completedBy: t.completedBy?.fullName || t.completedBy?.firstName || 'Family member',
-        timeAgo: 'Recently',
-      }));
-      setRecentlyDone(mapped);
-    }
-  }, [homeSections.RECENTLY_DONE]);
+    const mapped = mapRecentlyDone(homeSections);
+    if (mapped) setRecentlyDone(mapped);
+  }, [homeSections.RECENTLY_DONE]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Sync with Redux family members or Home API FAMILY_PULSE
-  const currentFamily = familyState?.myFamilyData?.family || familyState?.family;
   const familyName = useMemo(() => {
     return (
       currentFamily?.name ||
@@ -627,46 +504,9 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
   }, [currentFamily, familyState?.basicFamilyData]);
 
   useEffect(() => {
-    const pulseData = homeSections.FAMILY_PULSE;
-    if (pulseData?.members && Array.isArray(pulseData.members) && pulseData.members.length > 0) {
-      const mappedMembers: FamilyMemberStatus[] = pulseData.members.map(
-        (m: any, idx: number) => {
-          const name = m.fullName || (m.isMe ? 'You' : `Member ${idx + 1}`);
-          const initial = name.trim()[0]?.toUpperCase() || 'M';
-          return {
-            id: String(m.memberId || `mem-${idx}`),
-            name: m.isMe ? `${name.split(' ')[0]} (You)` : name.split(' ')[0],
-            initials: initial,
-            avatarBg: m.avatarColor || '#1F3A66',
-            status: m.state === 'HOME' ? 'At Home' : m.state === 'MOVING' ? 'On the move' : 'Online',
-            location: m.place || 'Home',
-            isSafe: true,
-          };
-        }
-      );
-      setFamilyMembers(mappedMembers);
-      return;
-    }
-
-    if (currentFamily?.members && currentFamily.members.length > 0) {
-      const mappedMembers: FamilyMemberStatus[] = currentFamily.members.map(
-        (m: any, idx: number) => {
-          const name = m.fullName || (m.isYou ? 'You' : `Member ${idx + 1}`);
-          const initial = name.trim()[0]?.toUpperCase() || 'M';
-          return {
-            id: String(m.id || m.memberId || m.userId || `mem-${idx}`),
-            name: m.isYou ? `${name.split(' ')[0]} (You)` : name.split(' ')[0],
-            initials: initial,
-            avatarBg: m.avatarColor || '#1F3A66',
-            status: 'Online',
-            location: 'Home',
-            isSafe: true,
-          };
-        }
-      );
-      setFamilyMembers(mappedMembers);
-    }
-  }, [currentFamily, homeSections.FAMILY_PULSE]);
+    const mapped = mapFamilyMembers(homeSections, currentFamily?.members, firstName);
+    if (mapped) setFamilyMembers(mapped);
+  }, [currentFamily, homeSections.FAMILY_PULSE, firstName]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const calendarFamilyMembers = useMemo(() => {
     return extractFamilyMembersFromState(familyState);
@@ -784,17 +624,10 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
     return 'Weather unavailable';
   }, [weatherSection]);
 
-  const safeText = useMemo(() => {
-    const counts = pulseSection?.counts;
-    if (!counts) return 'Everyone is safe';
-    if (counts.alert && counts.alert > 0) {
-      return `${counts.alert} need attention`;
-    }
-    if (counts.moving && counts.moving > 0) {
-      return `${(counts.safe ?? 0) + counts.moving} safe & moving`;
-    }
-    return 'Everyone is safe';
-  }, [pulseSection]);
+  const safeText = useMemo(
+    () => pulseSummaryText(pulseSection?.counts) ?? 'Everyone is safe',
+    [pulseSection]
+  );
 
   const importantDateText = useMemo(() => {
     const next = importantDateSection?.next;
@@ -820,69 +653,16 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
     return `${title} · in ${next.daysLeft}d`;
   }, [importantDateSection]);
 
-  useEffect(() => {
-    if (calendarFamilyMembers.length === 0 && !isTestEnv) {
-      dispatch(getMyFamilyBasicThunk());
-      dispatch(getMyFamilyThunk());
-    }
-  }, [calendarFamilyMembers.length, dispatch, isTestEnv]);
-
-  // Pull to refresh with current coordinates and section refresh
+  // Pull to refresh: the whole feed (everything shown), and the weather alongside.
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
-    const todayStr = new Date().toISOString().slice(0, 10);
     try {
-      const hasPerm = await checkLocationPermission();
-      let coords = null;
-      if (hasPerm) {
-        try {
-          await dispatch(giveConsentThunk({ kind: 'LOCATION' })).unwrap();
-        } catch {
-          // ignore
-        }
-        coords = await getCurrentCoordinates(3500);
-      }
-      await Promise.allSettled([
-        dispatch(
-          fetchHomePageThunk({
-            query: {
-              today: todayStr,
-              withinDays: 7,
-              previewSize: 5,
-              limit: 7,
-              lat: coords?.lat,
-              lng: coords?.lng,
-            },
-            isRefresh: true,
-          })
-        ),
-        dispatch(fetchUnreadCount()),
-        dispatch(
-          fetchTasks({
-            status: 'PENDING',
-            today: todayStr,
-          })
-        ),
-        dispatch(
-          fetchCalendarFeed({
-            from: todayStr,
-            to: todayStr,
-            today: todayStr,
-            show: ['EVENTS'],
-          })
-        ),
-        dispatch(
-          fetchNeedsAttentionThunk({
-            section: 'ALL',
-            withinDays: 60,
-            limit: 30,
-          })
-        ),
-      ]);
+      syncWeather(false);
+      await loadHomeFeed({ force: true, isRefresh: true });
     } finally {
       setRefreshing(false);
     }
-  }, [dispatch]);
+  }, [loadHomeFeed, syncWeather]);
 
   const handleWeatherPress = useCallback(async () => {
     const hasPerm = await checkLocationPermission();
@@ -903,40 +683,59 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
         );
       }
     } else {
-      syncLocationAndFeed(false);
+      syncWeather(false);
     }
-  }, [syncLocationAndFeed]);
+  }, [syncWeather]);
 
-  // Infinite scroll: load next sections batch when approaching bottom
+  // Next sections (the lower part of Home) when nearing the bottom.
+  const loadMoreSections = useCallback(() => {
+    const home = appStore.getState().home;
+    if (
+      !home.pagination.hasMore ||
+      !home.pagination.nextCursor ||
+      home.loadingMore ||
+      home.loading
+    ) {
+      return;
+    }
+    dispatch(
+      fetchHomePageThunk({
+        query: { ...homeFeedQuery(), before: home.pagination.nextCursor },
+        isLoadMore: true,
+      })
+    );
+  }, [dispatch]);
+
   const handleScroll = useCallback(
     (event: NativeSyntheticEvent<NativeScrollEvent>) => {
       const { layoutMeasurement, contentOffset, contentSize } = event.nativeEvent;
-      const isCloseToBottom =
-        layoutMeasurement.height + contentOffset.y >= contentSize.height - 350;
-
-      if (
-        isCloseToBottom &&
-        homeState.pagination.hasMore &&
-        !homeState.loadingMore &&
-        !homeState.loading &&
-        homeState.pagination.nextCursor
-      ) {
-        const todayStr = new Date().toISOString().slice(0, 10);
-        dispatch(
-          fetchHomePageThunk({
-            query: {
-              today: todayStr,
-              withinDays: 7,
-              previewSize: 5,
-              limit: 7,
-              before: homeState.pagination.nextCursor,
-            },
-            isLoadMore: true,
-          })
-        );
+      if (layoutMeasurement.height + contentOffset.y >= contentSize.height - 350) {
+        loadMoreSections();
       }
     },
-    [dispatch, homeState.pagination, homeState.loadingMore, homeState.loading]
+    [loadMoreSections]
+  );
+
+  // When the first page doesn't fill the screen there is nothing to scroll,
+  // so load the next one without waiting for a scroll.
+  const scrollViewHeight = React.useRef(0);
+  const handleScrollLayout = useCallback(
+    (e: { nativeEvent: { layout: { height: number } } }) => {
+      scrollViewHeight.current = e.nativeEvent.layout.height;
+    },
+    []
+  );
+  const handleContentSizeChange = useCallback(
+    (_w: number, contentHeight: number) => {
+      if (
+        homeState.hasLoadedInitial &&
+        scrollViewHeight.current > 0 &&
+        contentHeight <= scrollViewHeight.current + 350
+      ) {
+        loadMoreSections();
+      }
+    },
+    [homeState.hasLoadedInitial, loadMoreSections]
   );
 
   // Timeframe change on brief card (only updates BRIEF section data)
@@ -1109,11 +908,13 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
   // Skeleton on the first load only. When it gives way to the real content, the
   // sections fade in one after another from the top. Content that is already
   // there (tab switch, cache, pull-to-refresh, tests) shows without animation.
-  const showHomeSkeleton = !homeState.hasLoadedInitial && !isTestEnv;
+  const homeLoadFailed =
+    !homeState.hasLoadedInitial && Boolean(homeState.error) && !homeState.loading;
+  const showHomeSkeleton = !homeState.hasLoadedInitial && !isTestEnv && !homeLoadFailed;
   const animateHomeEntrance = useEntranceAfterLoading(showHomeSkeleton);
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
+    <InsetsView style={styles.safeArea} edges={['top', 'left', 'right']}>
       <StatusBar barStyle="light-content" />
 
       {/* Top Header */}
@@ -1138,6 +939,8 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.scrollContent}
         onScroll={handleScroll}
+        onLayout={handleScrollLayout}
+        onContentSizeChange={handleContentSizeChange}
         scrollEventThrottle={200}
         refreshControl={
           <RefreshControl
@@ -1148,7 +951,23 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
           />
         }
       >
-        {showHomeSkeleton ? (
+        {homeLoadFailed ? (
+          <View style={styles.loadErrorContainer} testID="home-load-error">
+            <Feather name="wifi-off" size={28} color={Colors.textSecondary} />
+            <Text style={styles.loadErrorTitle}>Couldn't load Home</Text>
+            <Text style={styles.loadErrorText}>
+              Check your connection and try again.
+            </Text>
+            <TouchableOpacity
+              style={styles.loadErrorButton}
+              onPress={() => loadHomeFeed({ force: true })}
+              accessibilityRole="button"
+              accessibilityLabel="Try again"
+            >
+              <Text style={styles.loadErrorButtonText}>Try again</Text>
+            </TouchableOpacity>
+          </View>
+        ) : showHomeSkeleton ? (
           <HomeScreenSkeleton />
         ) : (
           <>
@@ -1410,7 +1229,12 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
           <FamilyPulseSection
             members={familyMembers}
             familyName={familyName}
-            memberCount={currentFamily?.members?.length || familyMembers.length || 2}
+            memberCount={
+              pulseSection?.counts?.members ||
+              currentFamily?.members?.length ||
+              familyMembers.length ||
+              2
+            }
             suggestion={suggestion}
             todayMetricsText={todayMetricsText}
             weatherText={weatherText}
@@ -1753,10 +1577,9 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
           onClose={() => setSelectedReminderForDetail(null)}
           onUpdated={() => {
             dispatch(
-              fetchNeedsAttentionThunk({
-                section: 'ALL',
-                withinDays: 60,
-                limit: 30,
+              fetchHomeSectionThunk({
+                section: 'NEEDS_ATTENTION',
+                params: { today: homeToday(), withinDays: 7, previewSize: 5 },
               })
             );
           }}
@@ -1786,7 +1609,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
           showToast(`Scanned: ${scannedText.slice(0, 32)}`);
         }}
       />
-    </SafeAreaView>
+    </InsetsView>
   );
 };
 
@@ -1796,6 +1619,35 @@ const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: Colors.background,
+  },
+  loadErrorContainer: {
+    alignItems: 'center',
+    paddingHorizontal: 32,
+    paddingTop: 120,
+  },
+  loadErrorTitle: {
+    marginTop: 14,
+    color: Colors.text,
+    fontSize: RFValue(16),
+    fontFamily: 'Roboto-Bold',
+  },
+  loadErrorText: {
+    marginTop: 6,
+    color: Colors.textSecondary,
+    fontSize: RFValue(13),
+    textAlign: 'center',
+  },
+  loadErrorButton: {
+    marginTop: 18,
+    paddingHorizontal: 28,
+    paddingVertical: 12,
+    borderRadius: 24,
+    backgroundColor: Colors.primary,
+  },
+  loadErrorButtonText: {
+    color: '#FFFFFF',
+    fontSize: RFValue(14),
+    fontFamily: 'Roboto-Medium',
   },
   scrollContent: {
     paddingBottom: 160, // Generous padding so content isn't obscured by floating BottomNavBar

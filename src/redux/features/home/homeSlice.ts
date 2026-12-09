@@ -13,6 +13,8 @@ export interface HomeState {
   loadingMore: boolean;
   error: string | null;
   hasLoadedInitial: boolean;
+  /** When the feed (not a single section) last loaded: Home skips refetches within a minute. */
+  lastFetchedAt: number;
   today: string;
   sectionOrder: HomeSectionType[];
   sections: Partial<Record<HomeSectionType, any>>;
@@ -25,12 +27,24 @@ export interface HomeState {
   briefLoading: boolean;
 }
 
+/** Home asks for the first screen's sections first, the rest while scrolling. */
+export const HOME_PAGE_LIMIT = 6;
+/** Backend's most sections in one call (HomeQueryDto @Max). */
+export const HOME_MAX_LIMIT = 20;
+/**
+ * Sections Home loads on their own (?section=), never in a page: a page
+ * reload keeps them. WEATHER needs the phone's location, which Home gets in
+ * the background so the feed never waits for GPS.
+ */
+export const HOME_SIDE_LOADED_SECTIONS: HomeSectionType[] = ['WEATHER'];
+
 const initialState: HomeState = {
   loading: false,
   refreshing: false,
   loadingMore: false,
   error: null,
   hasLoadedInitial: false,
+  lastFetchedAt: 0,
   today: '',
   sectionOrder: [],
   sections: {},
@@ -103,14 +117,25 @@ export const homeSlice = createSlice({
         state.error = null;
       })
       .addCase(fetchHomePageThunk.fulfilled, (state, action) => {
-        state.loading = false;
-        state.refreshing = false;
-        state.loadingMore = false;
+        const isLoadMore = action.meta.arg.isLoadMore;
+        if (isLoadMore) {
+          // The feed was reloaded while this page was on its way: it no longer
+          // follows on from what is shown.
+          if (action.meta.arg.query.before !== state.pagination.nextCursor) {
+            state.loadingMore = false;
+            return;
+          }
+        }
+        // A page only clears its own spinner, so a reload running at the same time keeps its own.
+        if (isLoadMore) {
+          state.loadingMore = false;
+        } else {
+          state.loading = false;
+          state.refreshing = false;
+        }
         state.hasLoadedInitial = true;
         state.today = action.payload.today;
         state.pagination = action.payload.pagination;
-
-        const isLoadMore = action.meta.arg.isLoadMore;
         if (isLoadMore) {
           // Append new sections
           action.payload.sections.forEach((sec) => {
@@ -120,9 +145,13 @@ export const homeSlice = createSlice({
             }
           });
         } else {
-          // Replace sections
+          // Replace sections (a full reload), keeping the ones loaded on their own.
+          state.lastFetchedAt = Date.now();
           const newMap: Partial<Record<HomeSectionType, any>> = {};
           const newOrder: HomeSectionType[] = [];
+          HOME_SIDE_LOADED_SECTIONS.forEach((type) => {
+            if (state.sections[type] !== undefined) newMap[type] = state.sections[type];
+          });
           action.payload.sections.forEach((sec) => {
             newMap[sec.type] = sec.data;
             newOrder.push(sec.type);
@@ -132,9 +161,12 @@ export const homeSlice = createSlice({
         }
       })
       .addCase(fetchHomePageThunk.rejected, (state, action) => {
-        state.loading = false;
-        state.refreshing = false;
-        state.loadingMore = false;
+        if (action.meta.arg.isLoadMore) {
+          state.loadingMore = false;
+        } else {
+          state.loading = false;
+          state.refreshing = false;
+        }
         state.error = action.payload || 'Failed to fetch home feed.';
       });
 

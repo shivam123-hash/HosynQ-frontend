@@ -17,6 +17,10 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Feather from '@react-native-vector-icons/feather';
+import VisibilityDropdown, {
+  DEFAULT_DOCUMENT_VISIBILITY,
+  type Visibility,
+} from '../../../components/VisibilityDropdown';
 import { RFValue } from 'react-native-responsive-fontsize';
 import Colors from '../../../units/Colors';
 import CommonBtn from '../../../components/CommonBtn';
@@ -42,6 +46,8 @@ import {
 } from './documentPayloadUtils';
 
 export interface VisaFormData {
+  /** Who in the family can see this document. */
+  visibility?: Visibility;
   country: string;
   visaType: string;
   visaNumber: string;
@@ -733,6 +739,14 @@ const AddVisaScreen: React.FC<AddVisaScreenProps> = ({
                 thumbColor="#FFFFFF"
               />
             </View>
+          </View>
+
+          {/* Who in the family can see this document */}
+          <View style={{ marginTop: 20 }}>
+            <VisibilityDropdown
+              value={formData.visibility ?? DEFAULT_DOCUMENT_VISIBILITY}
+              onChange={(v) => setFormData((prev) => ({ ...prev, visibility: v }))}
+            />
           </View>
         </ScrollView>
 

@@ -3,7 +3,6 @@ import {
   View,
   Text,
   TouchableOpacity,
-  Alert,
   StyleSheet,
   StatusBar,
   ScrollView,
@@ -17,8 +16,8 @@ import Colors from '../../units/Colors';
 import {
   useAppDispatch,
   useAppSelector,
-  fetchLifeProfileFullThunk,
   fetchLifeProfileSummaryThunk,
+  fetchLifeProfileSectionThunk,
   loadCachedLifeProfileThunk,
   giveConsentThunk,
   setLifeProfileConsent,
@@ -38,6 +37,7 @@ import {
   LifeProfilePrivacyCard,
   SectionBadgeType,
 } from './components';
+import { appAlert } from '../../components/AppAlert';
 
 export interface LifeProfileSectionConfig {
   id: string;
@@ -196,17 +196,14 @@ const MyLifeProfileScreen: React.FC<MyLifeProfileScreenProps> = ({
         console.log('[MyLifeProfile] Resolved Member ID for API:', targetMemberId);
 
         if (targetMemberId) {
-          console.log(`[MyLifeProfile] Requesting GET api/v1/family/members/${targetMemberId}/life-profile?view=full`);
-          const resultAction = await dispatch(
-            fetchLifeProfileFullThunk({ memberId: targetMemberId })
-          ).unwrap();
-
-          if (isMounted) {
-            console.log('====================================');
-            console.log(`[MyLifeProfile] API SUCCESS: api/v1/family/members/${targetMemberId}/life-profile?view=full`);
-            console.log('[MyLifeProfile] Response Data:', JSON.stringify(resultAction, null, 2));
-            console.log('====================================');
-          }
+          // This screen shows progress per section (summary) and the role / age / occupation
+          // tagline (personal). Both are small; the full profile is never needed here.
+          await Promise.all([
+            dispatch(fetchLifeProfileSummaryThunk({ memberId: targetMemberId })).unwrap(),
+            dispatch(
+              fetchLifeProfileSectionThunk({ memberId: targetMemberId, section: 'personal' })
+            ),
+          ]);
         } else {
           console.warn('[MyLifeProfile] No memberId available to fetch life profile.');
         }
@@ -478,7 +475,7 @@ const MyLifeProfileScreen: React.FC<MyLifeProfileScreenProps> = ({
       isDocsAndHealthLocked && (sectionId === 'documents' || sectionId === 'health');
 
     if (isLockedSection) {
-      Alert.alert(
+      appAlert(
         'Section Locked',
         'Important documents and Health profile are locked because permission was denied. Would you like to allow permission to unlock them?',
         [
@@ -508,7 +505,7 @@ const MyLifeProfileScreen: React.FC<MyLifeProfileScreenProps> = ({
                 dispatch(setConsentDenied(false));
                 navigateToSection(sectionId);
               } catch (err: any) {
-                Alert.alert(
+                appAlert(
                   'Permission Error',
                   err?.message || 'Could not record permission. Please try again.'
                 );

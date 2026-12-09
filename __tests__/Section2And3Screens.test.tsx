@@ -61,7 +61,7 @@ describe('Section 2 & Section 3 Complete Profile Screens', () => {
     expect(
       root.findByProps({
         children:
-          "Add Aarav's passport, birth certificate or school ID. HosynQ reminds you before anything expires.",
+          'Add your passport, birth certificate or school ID. HosynQ reminds you before anything expires.',
       }),
     ).toBeTruthy();
     expect(root.findByProps({ children: '+ Add document' })).toBeTruthy();
@@ -233,7 +233,7 @@ describe('Section 2 & Section 3 Complete Profile Screens', () => {
     );
 
     // Step 2: Combined Details Screen (Image 2 + Image 3)
-    expect(root.findByProps({ children: 'Only you and Rohan can see this.' })).toBeTruthy();
+    expect(root.findAllByProps({ children: 'Only you and Rohan can see this.' })).toHaveLength(0);
     expect(root.findByProps({ children: 'Dr. Anjali Rao · General physician' })).toBeTruthy();
     expect(root.findByProps({ children: 'Penicillin' })).toBeTruthy();
     expect(root.findByProps({ children: 'Dust' })).toBeTruthy();
@@ -246,7 +246,7 @@ describe('Section 2 & Section 3 Complete Profile Screens', () => {
     expect(root.findByProps({ children: 'MORNING · 8:00 AM' })).toBeTruthy();
     expect(root.findByProps({ children: 'AFTERNOON · 2:00 PM' })).toBeTruthy();
     expect(root.findByProps({ children: 'NIGHT · 9:00 PM' })).toBeTruthy();
-    expect(root.findByProps({ children: 'If a dose is missed' })).toBeTruthy();
+    expect(root.findAllByProps({ children: 'If a dose is missed' })).toHaveLength(0);
     expect(root.findByProps({ children: '+ Add medicine' })).toBeTruthy();
   });
 
@@ -269,7 +269,7 @@ describe('Section 2 & Section 3 Complete Profile Screens', () => {
     expect(root.findByProps({ children: 'MORNING · 8:00 AM' })).toBeTruthy();
     expect(root.findByProps({ children: 'AFTERNOON · 2:00 PM' })).toBeTruthy();
     expect(root.findByProps({ children: 'NIGHT · 9:00 PM' })).toBeTruthy();
-    expect(root.findByProps({ children: 'If a dose is missed' })).toBeTruthy();
+    expect(root.findAllByProps({ children: 'If a dose is missed' })).toHaveLength(0);
     expect(root.findByProps({ children: '+ Add medicine' })).toBeTruthy();
   });
 
@@ -285,10 +285,8 @@ describe('Section 2 & Section 3 Complete Profile Screens', () => {
 
     const root = renderer!.root;
     expect(root.findByProps({ children: 'Add medicine' })).toBeTruthy();
-    expect(root.findByProps({ children: 'Step 1 of 2 · For Dadi' })).toBeTruthy();
-    expect(
-      root.findByProps({ children: 'Scan the prescription instead' }),
-    ).toBeTruthy();
+    expect(root.findAllByProps({ children: 'Step 1 of 2 · For Dadi' })).toHaveLength(0);
+    expect(root.findAllByProps({ children: 'Scan the prescription instead' })).toHaveLength(0);
     expect(root.findByProps({ children: 'TYPE' })).toBeTruthy();
     expect(root.findByProps({ children: 'Tablet' })).toBeTruthy();
     expect(root.findByProps({ children: 'TAKE IT' })).toBeTruthy();
@@ -465,18 +463,23 @@ describe('Section 2 & Section 3 Complete Profile Screens', () => {
     ReactTestRenderer.act(() => {
       aadhaarRenderer = ReactTestRenderer.create(
         <SafeAreaProvider initialMetrics={safeAreaMetrics}>
-          <AadhaarDetailScreen />
+          <AadhaarDetailScreen aadhaarNumber="123456782290" fullName="Riya Sharma" />
         </SafeAreaProvider>,
       );
     });
     expect(aadhaarRenderer!.root.findByProps({ children: 'Aadhaar' })).toBeTruthy();
     expect(aadhaarRenderer!.root.findByProps({ children: 'Saved in Family Vault' })).toBeTruthy();
+    // Last four come from the real number, and no photo means none is claimed.
+    expect(aadhaarRenderer!.root.findByProps({ children: '•••• •••• 2290' })).toBeTruthy();
+    expect(aadhaarRenderer!.root.findByProps({ children: 'No Aadhaar card uploaded' })).toBeTruthy();
+    expect(aadhaarRenderer!.root.findByProps({ children: 'Not uploaded' })).toBeTruthy();
+    expect(aadhaarRenderer!.root.findByProps({ title: 'Edit' })).toBeTruthy();
 
     let panRenderer: ReactTestRenderer.ReactTestRenderer;
     ReactTestRenderer.act(() => {
       panRenderer = ReactTestRenderer.create(
         <SafeAreaProvider initialMetrics={safeAreaMetrics}>
-          <PanDetailScreen />
+          <PanDetailScreen panNumber="ABCDE 1234 F" />
         </SafeAreaProvider>,
       );
     });

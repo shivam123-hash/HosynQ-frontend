@@ -1,4 +1,4 @@
-import { createSlice, createAsyncThunk, PayloadAction } from '@reduxjs/toolkit';
+import { createSlice, createAsyncThunk, current, PayloadAction } from '@reduxjs/toolkit';
 import lifeProfileServices, {
   LifeProfileSection,
   LifeProfileQueryParams,
@@ -301,6 +301,44 @@ export const deleteVaccineThunk = createAsyncThunk<
   }
 });
 
+const responseMemberId = (response: any): string | undefined =>
+  response?.member?.memberId || response?.data?.member?.memberId;
+
+/**
+ * `full` is the app's one picture of the profile being viewed. It is no longer filled by
+ * GET ?view=full (that sends every section at once and is heavy, mostly on Android):
+ * - ?view=summary fills its top part (progress, privacy, consent, member);
+ * - each ?section=… read fills its own slot in `full.data`.
+ * A response for a different member starts it afresh, so two members never mix.
+ */
+const mergeIntoFull = (state: LifeProfileState, response: any, sectionData?: Record<string, any>) => {
+  if (!response) return;
+  const incomingId = responseMemberId(response);
+  const currentId = responseMemberId(state.full);
+  const sameMember = Boolean(state.full) && (!incomingId || !currentId || incomingId === currentId);
+  const { data: _ignored, success: _success, ...top } = response;
+  const prevData = sameMember ? state.full?.data || {} : {};
+  state.full = {
+    ...(sameMember ? state.full : {}),
+    ...top,
+    data: { ...prevData, ...(sectionData || {}) },
+  };
+};
+
+const applyConsentFromResponse = (state: LifeProfileState, response: any) => {
+  const consentData = response?.consent || response?.data?.consent;
+  if (consentData) {
+    state.consent = {
+      healthAndId: Boolean(consentData.healthAndId),
+      canGive: consentData.canGive !== undefined ? Boolean(consentData.canGive) : true,
+    };
+  }
+};
+
+const cacheFull = (state: LifeProfileState) => {
+  if (state.full) saveCachedLifeProfile(current(state).full);
+};
+
 const lifeProfileSlice = createSlice({
   name: 'lifeProfile',
   initialState,
@@ -381,6 +419,9 @@ const lifeProfileSlice = createSlice({
       state.loading = false;
       state.sectionLoading.summary = false;
       state.summary = action.payload;
+      mergeIntoFull(state, action.payload);
+      applyConsentFromResponse(state, action.payload);
+      cacheFull(state);
     });
     builder.addCase(fetchLifeProfileSummaryThunk.rejected, (state, action) => {
       state.loading = false;
@@ -423,6 +464,21 @@ const lifeProfileSlice = createSlice({
         };
       } else {
         state[section] = data;
+      }
+
+      // Keep `full.data[section]` current too. A single vaccine or document is a detail
+      // view, not the section, so it is left out; vaccination tabs add to each other.
+      const incoming = (data as any)?.data?.[section];
+      if (incoming !== undefined && !action.meta.arg.vaccineId) {
+        const prev = responseMemberId(state.full) === responseMemberId(data)
+          ? state.full?.data?.[section]
+          : undefined;
+        const merged =
+          section === 'vaccination' && prev && typeof prev === 'object' && !Array.isArray(prev)
+            ? { ...prev, ...incoming }
+            : incoming;
+        mergeIntoFull(state, data, { [section]: merged });
+        cacheFull(state);
       }
     });
     builder.addCase(fetchLifeProfileSectionThunk.rejected, (state, action) => {
@@ -479,6 +535,20 @@ const lifeProfileSlice = createSlice({
         };
         state.full = updatedFull;
         saveCachedLifeProfile(updatedFull);
+      }
+      // "Who can see" is sent inside each section but read back from privacy.visibility.
+      const visibilityChanges: Record<string, string> = {};
+      (['personal', 'health', 'vaccination', 'interests'] as const).forEach((section) => {
+        const level = (payloadArg as any)?.[section]?.visibility;
+        if (typeof level === 'string') visibilityChanges[section] = level;
+      });
+      if (Object.keys(visibilityChanges).length > 0 && state.full) {
+        const privacy = (state.full as any).privacy || {};
+        (state.full as any).privacy = {
+          ...privacy,
+          visibility: { ...(privacy.visibility || {}), ...visibilityChanges },
+        };
+        saveCachedLifeProfile(state.full);
       }
     });
     builder.addCase(updateLifeProfileSectionThunk.rejected, (state, action) => {

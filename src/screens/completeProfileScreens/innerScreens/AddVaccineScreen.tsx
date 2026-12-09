@@ -10,12 +10,12 @@ import {
   Switch,
   KeyboardAvoidingView,
   Platform,
-  Alert,
   Modal,
   Keyboard,
   findNodeHandle,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useMemberName } from '../../../hooks/useMemberName';
 import Feather from '@react-native-vector-icons/feather';
 import { RFValue } from 'react-native-responsive-fontsize';
 import Colors from '../../../units/Colors';
@@ -32,10 +32,15 @@ import { getMyFamilyThunk } from '../../../redux/features/family/familySlice';
 import {
   updateLifeProfileSectionThunk,
   fetchLifeProfileSectionThunk,
-  fetchLifeProfileFullThunk,
+  fetchLifeProfileSummaryThunk,
 } from '../../../redux/features/lifeProfile/lifeProfileSlice';
 import { getMyMemberId } from '../../../units/AsyncStorageManager';
 import { buildVaccineItemPayload } from './vaccinationPayloadUtils';
+import VisibilityDropdown, {
+  getSectionVisibility,
+  type Visibility,
+} from '../../../components/VisibilityDropdown';
+import { appAlert } from '../../../components/AppAlert';
 
 export interface AddVaccineFormData {
   id?: string;
@@ -79,12 +84,14 @@ export interface AddVaccineScreenProps {
 const AddVaccineScreen: React.FC<AddVaccineScreenProps> = ({
   memberId,
   initialData,
-  childName = 'Aarav',
+  childName: childNameProp,
   onClose,
   onSave,
   onUploadCertificate,
 }) => {
   const insets = useSafeAreaInsets();
+  const { firstName: memberFirstName } = useMemberName(memberId);
+  const childName = childNameProp || memberFirstName;
   const dispatch = useAppDispatch();
   const familyState = useAppSelector((state: any) => state.family);
   const rawMembers: any[] =
@@ -93,6 +100,15 @@ const AddVaccineScreen: React.FC<AddVaccineScreenProps> = ({
     familyState?.familyData?.family?.members ||
     [];
   const familyMembers = rawMembers;
+  // Vaccination visibility covers the whole section (all vaccines and growth), not one dose.
+  const lifeProfileFull = useAppSelector((state: any) => state.lifeProfile?.full);
+  const lifeProfileVaccination = useAppSelector((state: any) => state.lifeProfile?.vaccination);
+  const [visibility, setVisibility] = useState<Visibility>(() =>
+    getSectionVisibility(
+      lifeProfileVaccination?.privacy ? lifeProfileVaccination : lifeProfileFull,
+      'vaccination',
+    ),
+  );
 
   const [formData, setFormData] = useState<AddVaccineFormData>({
     ...DEFAULT_VACCINE_FORM_DATA,
@@ -199,7 +215,7 @@ const AddVaccineScreen: React.FC<AddVaccineScreenProps> = ({
 
   const handleSave = async () => {
     if (!formData.vaccineName?.trim()) {
-      Alert.alert('Required', 'Please enter a vaccine name.');
+      appAlert('Required', 'Please enter a vaccine name.');
       return;
     }
 
@@ -232,7 +248,7 @@ const AddVaccineScreen: React.FC<AddVaccineScreenProps> = ({
     console.log('[AddVaccine] Submitting PATCH /life-profile with vaccine:');
     console.log(`[AddVaccine] Target MemberId: ${targetMemberId}`);
     console.log(
-      JSON.stringify({ vaccination: { vaccines: [vaccinePayload] } }, null, 2),
+      JSON.stringify({ vaccination: { visibility, vaccines: [vaccinePayload] } }, null, 2),
     );
     console.log('====================================');
 
@@ -243,6 +259,7 @@ const AddVaccineScreen: React.FC<AddVaccineScreenProps> = ({
             memberId: targetMemberId,
             payload: {
               vaccination: {
+                visibility,
                 vaccines: [vaccinePayload],
               },
             },
@@ -258,7 +275,7 @@ const AddVaccineScreen: React.FC<AddVaccineScreenProps> = ({
                 section: 'vaccination',
               }),
             ),
-            dispatch(fetchLifeProfileFullThunk({ memberId: targetMemberId })),
+            dispatch(fetchLifeProfileSummaryThunk({ memberId: targetMemberId })),
           ]);
         } catch (err) {
           console.log('[AddVaccine] Error refreshing profile:', err);
@@ -273,14 +290,14 @@ const AddVaccineScreen: React.FC<AddVaccineScreenProps> = ({
     } catch (err: any) {
       console.warn('[AddVaccine] Failed to save vaccine:', err);
       const msg = err?.message || err?.error || 'Failed to save vaccine record';
-      Alert.alert('Error', msg);
+      appAlert('Error', msg);
     } finally {
       setIsSaving(false);
     }
   };
 
   const handleSelectDose = () => {
-    Alert.alert('Select Dose', 'Choose dose type', [
+    appAlert('Select Dose', 'Choose dose type', [
       { text: 'Dose 1', onPress: () => setFormData((p) => ({ ...p, dose: 'Dose 1' })) },
       { text: 'Dose 2', onPress: () => setFormData((p) => ({ ...p, dose: 'Dose 2' })) },
       { text: 'Dose 3', onPress: () => setFormData((p) => ({ ...p, dose: 'Dose 3' })) },
@@ -292,7 +309,7 @@ const AddVaccineScreen: React.FC<AddVaccineScreenProps> = ({
   };
 
   const handleSelectRemindTiming = () => {
-    Alert.alert('Remind me', 'Select reminder time', [
+    appAlert('Remind me', 'Select reminder time', [
       { text: '1 day before', onPress: () => setFormData((p) => ({ ...p, remindTiming: '1 day before' })) },
       { text: '1 week before', onPress: () => setFormData((p) => ({ ...p, remindTiming: '1 week before' })) },
       { text: '2 weeks before', onPress: () => setFormData((p) => ({ ...p, remindTiming: '2 weeks before' })) },
@@ -356,17 +373,16 @@ const AddVaccineScreen: React.FC<AddVaccineScreenProps> = ({
                 <TextInput
                   style={styles.searchPickerInput}
                   value={formData.vaccineName}
-                  placeholder="Type to search, or pick from the list"
+                  placeholder="Enter vaccine name"
                   placeholderTextColor="#60728B"
                   onChangeText={(text) =>
                     setFormData((prev) => ({ ...prev, vaccineName: text }))
                   }
                 />
               </View>
-              <Feather name="chevron-down" size={18} color="#8E9BAE" />
             </View>
             <Text style={styles.helperText}>
-              Type to search, or pick from the list
+              e.g. MMR, Hepatitis B, Polio
             </Text>
           </View>
 
@@ -600,6 +616,16 @@ const AddVaccineScreen: React.FC<AddVaccineScreenProps> = ({
               </Text>
               <Feather name="chevron-down" size={18} color="#8E9BAE" />
             </TouchableOpacity>
+          </View>
+
+          {/* Who in the family can see the vaccination section */}
+          <View style={styles.fieldGroup}>
+            <VisibilityDropdown
+              value={visibility}
+              onChange={setVisibility}
+              boxStyle={styles.pickerField}
+              labelStyle={styles.fieldLabel}
+            />
           </View>
         </ScrollView>
 

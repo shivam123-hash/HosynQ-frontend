@@ -86,6 +86,57 @@ export const validatePhone = (
 };
 
 // ---------------------------------------------------------------------------
+// Indian mobile number (login / sign-up)
+// ---------------------------------------------------------------------------
+
+export const INDIA_COUNTRY_CODE = '+91';
+
+/** Indian mobile numbers are 10 digits and start with 6, 7, 8 or 9. */
+const INDIAN_MOBILE_REGEX = /^[6-9]\d{9}$/;
+
+/** Digits typed after the country code: "+91 98765 43210" -> "9876543210". */
+export const stripIndiaCountryCode = (value?: string | null): string => {
+  const text = (value ?? '').trim();
+  const withoutPrefix = text.startsWith('+91')
+    ? text.slice(3)
+    : text.replace(/^\+?91(?=\D|\d{10}$)/, '');
+  return withoutPrefix.replace(/\D/g, '');
+};
+
+/** "9876543210" -> "+919876543210", the format the backend expects. */
+export const toIndianE164 = (digits: string): string =>
+  `${INDIA_COUNTRY_CODE}${digits}`;
+
+export const isValidIndianMobile = (digits?: string | null): boolean =>
+  INDIAN_MOBILE_REGEX.test((digits ?? '').replace(/\D/g, ''));
+
+/**
+ * Validates a 10-digit Indian mobile number (digits only, no +91).
+ * `partial: true` is for live validation while typing: a correct but
+ * unfinished number gives no error yet, a wrong first digit does.
+ */
+export const validateIndianMobile = (
+  digits?: string | null,
+  {
+    required = true,
+    partial = false,
+    label = 'Mobile number',
+  }: { required?: boolean; partial?: boolean; label?: string } = {},
+): ValidationError => {
+  const clean = (digits ?? '').replace(/\D/g, '');
+  if (!clean) {
+    return required && !partial ? `${label} is required` : null;
+  }
+  if (!/^[6-9]/.test(clean)) {
+    return `${label} must start with 6, 7, 8 or 9`;
+  }
+  if (partial && clean.length < PHONE_MAX_DIGITS) {
+    return null;
+  }
+  return validatePhone(clean, { required, label });
+};
+
+// ---------------------------------------------------------------------------
 // Date of birth / age
 // ---------------------------------------------------------------------------
 

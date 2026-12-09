@@ -22,7 +22,7 @@ import {
 
 const ORANGE = '#F0963C';
 const BG = Colors.background || '#0E1A2E';
-const DISABLED = '#3A4A60';
+// const DISABLED = '#3A4A60';
 
 export const ONBOARDING_DATA: SlideItem[] = [
   {
@@ -61,7 +61,10 @@ interface AnimatedSegmentProps {
   onPress?: () => void;
 }
 
-const AnimatedSegment: React.FC<AnimatedSegmentProps> = ({ isActive, onPress }) => {
+const AnimatedSegment: React.FC<AnimatedSegmentProps> = ({
+  isActive,
+  onPress,
+}) => {
   const anim = useRef(new Animated.Value(isActive ? 1 : 0)).current;
 
   useEffect(() => {
@@ -89,7 +92,10 @@ const AnimatedSegment: React.FC<AnimatedSegmentProps> = ({ isActive, onPress }) 
   });
 
   return (
-    <Pressable onPress={onPress} hitSlop={{ top: 12, bottom: 12, left: 4, right: 4 }}>
+    <Pressable
+      onPress={onPress}
+      hitSlop={{ top: 12, bottom: 12, left: 4, right: 4 }}
+    >
       <Animated.View
         style={[
           styles.segment,
@@ -132,12 +138,12 @@ const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
     if (isLast) {
       onFinish?.();
     } else {
-      setActivePage((prev) => Math.min(ONBOARDING_DATA.length - 1, prev + 1));
+      setActivePage(prev => Math.min(ONBOARDING_DATA.length - 1, prev + 1));
     }
   }, [isLast, onFinish]);
 
   const goPrev = useCallback(() => {
-    setActivePage((prev) => Math.max(0, prev - 1));
+    setActivePage(prev => Math.max(0, prev - 1));
   }, []);
 
   const handleSkip = useCallback(() => {
@@ -152,9 +158,7 @@ const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
   const panResponder = useRef(
     PanResponder.create({
       onMoveShouldSetPanResponder: (_, gestureState) => {
-        return (
-          Math.abs(gestureState.dx) > 25 && Math.abs(gestureState.dy) < 40
-        );
+        return Math.abs(gestureState.dx) > 25 && Math.abs(gestureState.dy) < 40;
       },
       onPanResponderRelease: (_, gestureState) => {
         if (gestureState.dx < -50) {
@@ -222,7 +226,9 @@ const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
             {/* Next Button */}
             <NavButton
               direction="next"
-              accessibilityLabel={isLast ? 'Get started' : 'Next onboarding page'}
+              accessibilityLabel={
+                isLast ? 'Get started' : 'Next onboarding page'
+              }
               variant={isReversedNavigation || isLast ? 'outline' : 'filled'}
               onPress={goNext}
             />
@@ -248,9 +254,7 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: 'row',
     justifyContent: 'flex-end',
-    alignItems: 'center',
-    paddingTop: 8,
-    paddingBottom: 4,
+    paddingTop: 20,
     minHeight: 40,
   },
   skipButton: {

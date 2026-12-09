@@ -6,7 +6,6 @@ import {
   StatusBar,
   ScrollView,
   TouchableOpacity,
-  Switch,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Feather from '@react-native-vector-icons/feather';
@@ -93,7 +92,6 @@ const SeniorMedicineScheduleScreen: React.FC<
 > = ({ onBack, onReorderPress, onAddMedicine, onItemPress }) => {
   const insets = useSafeAreaInsets();
   const [schedule, setSchedule] = useState<MedicineTimeSlot[]>(DEFAULT_SCHEDULE);
-  const [missedDoseAlert, setMissedDoseAlert] = useState<boolean>(true);
 
   return (
     <View
@@ -225,21 +223,6 @@ const SeniorMedicineScheduleScreen: React.FC<
           </View>
         ))}
 
-        {/* If a Dose is Missed Switch Card */}
-        <View style={styles.missedDoseCard}>
-          <View style={styles.missedDoseTextContainer}>
-            <Text style={styles.missedDoseTitle}>If a dose is missed</Text>
-            <Text style={styles.missedDoseSubtitle}>
-              Remind Dadi, then tell Priya after 30 min
-            </Text>
-          </View>
-          <Switch
-            value={missedDoseAlert}
-            onValueChange={setMissedDoseAlert}
-            trackColor={{ false: '#1E293B', true: '#F0913A' }}
-            thumbColor="#FFFFFF"
-          />
-        </View>
       </ScrollView>
 
       {/* Bottom Button */}
@@ -417,33 +400,6 @@ const styles = StyleSheet.create({
   },
   statusTextDue: {
     color: '#F0913A',
-  },
-  missedDoseCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: '#0B1E36',
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
-    marginHorizontal: 20,
-    marginTop: 20,
-    paddingVertical: 14,
-    paddingHorizontal: 16,
-  },
-  missedDoseTextContainer: {
-    flex: 1,
-    marginRight: 12,
-  },
-  missedDoseTitle: {
-    color: '#FFFFFF',
-    fontSize: RFValue(13),
-    fontFamily: 'Roboto-SemiBold',
-  },
-  missedDoseSubtitle: {
-    color: '#8E9BAE',
-    fontSize: RFValue(11.5),
-    marginTop: 2,
   },
   bottomBar: {
     paddingHorizontal: 20,

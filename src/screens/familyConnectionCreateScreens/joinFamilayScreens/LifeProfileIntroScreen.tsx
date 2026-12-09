@@ -119,7 +119,7 @@ const LifeProfileIntroScreen: React.FC<LifeProfileIntroScreenProps> = ({
 
           {/* 6 Sections List */}
           <View style={styles.sectionsList}>
-            {SECTIONS.map((sec) => (
+            {SECTIONS.map(sec => (
               <LifeProfileSectionCard
                 key={sec.id}
                 title={sec.title}
@@ -184,6 +184,7 @@ const styles = StyleSheet.create({
   },
   topSection: {
     alignItems: 'center',
+    marginTop: 8,
   },
   title: {
     fontSize: RFValue(22),
@@ -260,4 +261,3 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
 });
-

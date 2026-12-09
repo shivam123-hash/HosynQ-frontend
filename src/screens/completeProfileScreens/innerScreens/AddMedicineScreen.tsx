@@ -9,7 +9,6 @@ import {
   TextInput,
   KeyboardAvoidingView,
   Platform,
-  Alert,
   Keyboard,
   findNodeHandle,
 } from 'react-native';
@@ -19,8 +18,10 @@ import { RFValue } from 'react-native-responsive-fontsize';
 import Colors from '../../../units/Colors';
 import CommonBtn from '../../../components/CommonBtn';
 import { useAppDispatch } from '../../../redux';
+import { useMemberName } from '../../../hooks/useMemberName';
 import { createMedicineThunk } from '../../../redux/features/medicine/medicineSlice';
 import { getMyMemberId } from '../../../units/AsyncStorageManager';
+import { appAlert } from '../../../components/AppAlert';
 
 export interface AddMedicineFormData {
   name: string;
@@ -36,7 +37,6 @@ export interface AddMedicineScreenProps {
   memberId?: string;
   initialData?: Partial<AddMedicineFormData>;
   onClose?: () => void;
-  onScanPrescription?: () => void;
   onNext?: (data: AddMedicineFormData) => void;
 }
 
@@ -47,11 +47,11 @@ const AddMedicineScreen: React.FC<AddMedicineScreenProps> = ({
   memberId,
   initialData,
   onClose,
-  onScanPrescription,
   onNext,
 }) => {
   const dispatch = useAppDispatch();
   const insets = useSafeAreaInsets();
+  const { firstName: patientName } = useMemberName(memberId);
   const [name, setName] = useState<string>(initialData?.name || '');
   const [purpose, setPurpose] = useState<string>(initialData?.purpose || '');
   const [selectedType, setSelectedType] = useState<string>(
@@ -111,7 +111,7 @@ const AddMedicineScreen: React.FC<AddMedicineScreenProps> = ({
 
   const handleNext = async () => {
     if (!name.trim()) {
-      Alert.alert('Required', 'Please enter a medicine name.');
+      appAlert('Required', 'Please enter a medicine name.');
       return;
     }
 
@@ -175,7 +175,7 @@ const AddMedicineScreen: React.FC<AddMedicineScreenProps> = ({
         err?.message ||
         (Array.isArray(err?.message) ? err.message.join(', ') : null) ||
         'Failed to add medicine. Proceeding to set times.';
-      Alert.alert('Notice', errMsg, [
+      appAlert('Notice', errMsg, [
         {
           text: 'Continue',
           onPress: () => {
@@ -220,7 +220,7 @@ const AddMedicineScreen: React.FC<AddMedicineScreenProps> = ({
         <View style={styles.headerTitleContainer}>
           <Text style={styles.headerTitleText}>Add medicine</Text>
           <Text style={styles.headerSubtitleText}>
-            Step 1 of 2 · For Dadi
+            {`Step 1 of 2 · For ${patientName}`}
           </Text>
         </View>
 
@@ -244,24 +244,6 @@ const AddMedicineScreen: React.FC<AddMedicineScreenProps> = ({
           keyboardShouldPersistTaps="handled"
           onFocus={handleInputFocus}
         >
-          {/* Scan Prescription Banner */}
-          <TouchableOpacity
-            activeOpacity={0.7}
-            onPress={onScanPrescription}
-            style={styles.scanBanner}
-            accessibilityRole="button"
-            accessibilityLabel="Scan the prescription instead"
-          >
-            <Feather
-              name="camera"
-              size={18}
-              color="#F0913A"
-              style={styles.scanIcon}
-            />
-            <Text style={styles.scanText}>Scan the prescription instead</Text>
-            <Feather name="chevron-right" size={18} color="#F0913A" />
-          </TouchableOpacity>
-
           {/* Medicine Name Field (Orange highlighted active state) */}
           <View style={styles.fieldGroup}>
             <Text style={styles.fieldLabel}>Medicine name</Text>
@@ -473,29 +455,6 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     paddingBottom: 24,
-  },
-  scanBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginHorizontal: 20,
-    marginTop: 10,
-    marginBottom: 16,
-    paddingVertical: 14,
-    paddingHorizontal: 16,
-    borderRadius: 14,
-    borderWidth: 1.5,
-    borderColor: '#F0913A',
-    borderStyle: 'dashed',
-    backgroundColor: 'rgba(240, 145, 58, 0.04)',
-  },
-  scanIcon: {
-    marginRight: 10,
-  },
-  scanText: {
-    flex: 1,
-    color: '#FFFFFF',
-    fontSize: RFValue(13),
-    fontFamily: 'Roboto-Medium',
   },
   fieldGroup: {
     marginHorizontal: 20,

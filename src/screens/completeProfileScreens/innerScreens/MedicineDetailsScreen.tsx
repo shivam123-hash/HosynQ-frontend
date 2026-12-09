@@ -7,7 +7,6 @@ import {
   ScrollView,
   TouchableOpacity,
   ActivityIndicator,
-  Alert,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Feather from '@react-native-vector-icons/feather';
@@ -20,7 +19,10 @@ import {
   deleteMedicineThunk,
   fetchMedicinesThunk,
 } from '../../../redux/features/medicine/medicineSlice';
-import { fetchLifeProfileFullThunk } from '../../../redux/features/lifeProfile/lifeProfileSlice';
+import {
+  fetchLifeProfileSectionThunk,
+  fetchLifeProfileSummaryThunk,
+} from '../../../redux/features/lifeProfile/lifeProfileSlice';
 import { getMyMemberId } from '../../../units/AsyncStorageManager';
 
 export interface MedicineDetailsScreenProps {
@@ -134,7 +136,9 @@ const MedicineDetailsScreen: React.FC<MedicineDetailsScreenProps> = ({
       const resolvedMemberId = propMemberId || (await getMyMemberId());
       if (resolvedMemberId) {
         dispatch(fetchMedicinesThunk({ memberId: resolvedMemberId }));
-        dispatch(fetchLifeProfileFullThunk({ memberId: resolvedMemberId }));
+        // Medicines show inside the health section; progress comes from the summary.
+        dispatch(fetchLifeProfileSectionThunk({ memberId: resolvedMemberId, section: 'health' }));
+        dispatch(fetchLifeProfileSummaryThunk({ memberId: resolvedMemberId }));
       }
 
       setIsDeleteModalVisible(false);

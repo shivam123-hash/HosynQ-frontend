@@ -7,10 +7,7 @@ import {
   ScrollView,
   TouchableOpacity,
   Switch,
-  Alert,
   ActivityIndicator,
-  Image,
-  Modal,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Feather from '@react-native-vector-icons/feather';
@@ -18,7 +15,9 @@ import { RFValue } from 'react-native-responsive-fontsize';
 import Colors from '../../../units/Colors';
 import CommonBtn from '../../../components/CommonBtn';
 import { AppConfirmationModal, ThreeDotsLoader } from '../../../components';
+import DocumentPagesViewer, { DocumentPage } from '../components/DocumentPagesViewer';
 import ReminderPillsSelector from '../components/ReminderPillsSelector';
+import { appAlert } from '../../../components/AppAlert';
 
 export interface DocumentDetailRemindersScreenProps {
   documentTitle?: string;
@@ -26,6 +25,8 @@ export interface DocumentDetailRemindersScreenProps {
   fileName?: string;
   fileDetails?: string;
   fileUri?: string;
+  /** Every uploaded page (front, back). Takes precedence over fileUri. */
+  pages?: DocumentPage[];
   documentNumber?: string;
   issuedDate?: string;
   expiryDate?: string;
@@ -51,6 +52,7 @@ const DocumentDetailRemindersScreen: React.FC<
   fileName = 'Passport.pdf',
   fileDetails = '1 page · Added',
   fileUri,
+  pages: pagesProp,
   documentNumber = '•••• •••• ----',
   issuedDate = '—',
   expiryDate = '—',
@@ -69,6 +71,8 @@ const DocumentDetailRemindersScreen: React.FC<
 }) => {
   const insets = useSafeAreaInsets();
   const [isImageViewerVisible, setIsImageViewerVisible] = useState(false);
+  const viewerPages: DocumentPage[] =
+    pagesProp ?? (fileUri ? [{ label: 'Front', uri: fileUri }] : []);
   const [isDeleteModalVisible, setIsDeleteModalVisible] = useState(false);
   const [selectedReminders, setSelectedReminders] = useState<string[]>(
     initialReminders && initialReminders.length > 0
@@ -187,10 +191,10 @@ const DocumentDetailRemindersScreen: React.FC<
               if (onViewFile) {
                 onViewFile();
               }
-              if (fileUri) {
+              if (viewerPages.length > 0) {
                 setIsImageViewerVisible(true);
               } else {
-                Alert.alert('Notice', 'No photo/file attached to this document.');
+                appAlert('Notice', 'No photo/file attached to this document.');
               }
             }}
             style={styles.eyeButton}
@@ -325,45 +329,13 @@ const DocumentDetailRemindersScreen: React.FC<
         />
       </View>
 
-      {/* Full Document Photo Viewer Modal */}
-      <Modal
+      {/* Full Document Photo Viewer: every uploaded page */}
+      <DocumentPagesViewer
         visible={isImageViewerVisible}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setIsImageViewerVisible(false)}
-      >
-        <View style={styles.viewerBackdrop}>
-          <View style={styles.viewerHeader}>
-            <Text style={styles.viewerTitle} numberOfLines={1}>
-              {fileName || documentTitle}
-            </Text>
-            <TouchableOpacity
-              activeOpacity={0.7}
-              onPress={() => setIsImageViewerVisible(false)}
-              style={styles.viewerCloseBtn}
-            >
-              <Feather name="x" size={22} color="#FFFFFF" />
-            </TouchableOpacity>
-          </View>
-
-          <View style={styles.viewerImageContainer}>
-            {fileUri ? (
-              <Image
-                source={{
-                  uri:
-                    fileUri.startsWith('file://') || fileUri.startsWith('http')
-                      ? fileUri
-                      : `file://${fileUri}`,
-                }}
-                style={styles.viewerImage}
-                resizeMode="contain"
-              />
-            ) : (
-              <Text style={styles.viewerEmptyText}>No preview image available</Text>
-            )}
-          </View>
-        </View>
-      </Modal>
+        title={fileName || documentTitle}
+        pages={viewerPages}
+        onClose={() => setIsImageViewerVisible(false)}
+      />
 
       {/* Delete Confirmation Modal */}
       <AppConfirmationModal
@@ -592,50 +564,6 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.background,
     borderTopWidth: 1,
     borderTopColor: 'rgba(255, 255, 255, 0.06)',
-  },
-  viewerBackdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.94)',
-    justifyContent: 'space-between',
-  },
-  viewerHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 20,
-    paddingTop: 54,
-    paddingBottom: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255, 255, 255, 0.1)',
-  },
-  viewerTitle: {
-    color: '#FFFFFF',
-    fontSize: RFValue(15),
-    fontFamily: 'Roboto-Bold',
-    flex: 1,
-    marginRight: 12,
-  },
-  viewerCloseBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: 'rgba(255, 255, 255, 0.12)',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  viewerImageContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 16,
-  },
-  viewerImage: {
-    width: '100%',
-    height: '100%',
-  },
-  viewerEmptyText: {
-    color: '#8E9BAE',
-    fontSize: RFValue(14),
   },
 });
 

@@ -1,4 +1,5 @@
 import {
+  Linking,
   NativeModules,
   PermissionsAndroid,
   Platform,
@@ -251,42 +252,106 @@ export async function checkPushSystemPermission(): Promise<boolean> {
   return granted;
 }
 
-export async function requestPushSystemPermission(): Promise<boolean> {
-  if (Platform.OS === 'android') {
-    if (Number(Platform.Version) >= 33 && PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS) {
-      try {
-        const already = await PermissionsAndroid.check(
-          PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS
-        );
-        if (already) {
-          console.log('[Push · Permission] Android POST_NOTIFICATIONS already granted');
-          return true;
-        }
-        const result = await PermissionsAndroid.request(
-          PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS
-        );
-        const granted = result === PermissionsAndroid.RESULTS.GRANTED;
-        console.log('[Push · Permission] Android POST_NOTIFICATIONS request result:', result);
-        return granted;
-      } catch (err) {
-        console.warn('[Push] Android POST_NOTIFICATIONS error:', err);
-        return false;
+/**
+ * granted  – notifications are allowed.
+ * denied   – the user just tapped "Don't allow" on the popup.
+ * blocked  – the phone won't show the popup any more (denied earlier, or Android
+ *            12 and older with notifications switched off); only Settings can fix it.
+ */
+export type PushPermissionResult = 'granted' | 'denied' | 'blocked';
+
+// Notifee authorizationStatus: -1 not decided, 0 denied, 1 authorized, 2 provisional.
+async function getNotifeeAuthorizationStatus(): Promise<number | null> {
+  const nf = getNotifeeModule();
+  if (!nf?.notifee?.getNotificationSettings) return null;
+  try {
+    const settings = await nf.notifee.getNotificationSettings();
+    return typeof settings?.authorizationStatus === 'number'
+      ? settings.authorizationStatus
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+async function requestPushPermissionAndroid(): Promise<PushPermissionResult> {
+  if (Number(Platform.Version) >= 33 && PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS) {
+    try {
+      const already = await PermissionsAndroid.check(
+        PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS
+      );
+      if (already) return 'granted';
+      const result = await PermissionsAndroid.request(
+        PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS
+      );
+      console.log('[Push · Permission] Android POST_NOTIFICATIONS request result:', result);
+      if (result === PermissionsAndroid.RESULTS.GRANTED) return 'granted';
+      // NEVER_ASK_AGAIN comes back straight away, with no popup shown.
+      return result === PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN ? 'blocked' : 'denied';
+    } catch (err) {
+      console.warn('[Push] Android POST_NOTIFICATIONS error:', err);
+      return 'denied';
+    }
+  }
+  // Android 12 and older have no popup: notifications are on unless switched off in Settings.
+  const status = await getNotifeeAuthorizationStatus();
+  return status === 0 ? 'blocked' : 'granted';
+}
+
+async function requestPushPermissionIOS(): Promise<PushPermissionResult> {
+  const binding = getMessagingBinding();
+  // Status before asking: iOS shows the popup only while it is still undecided.
+  let before: number | null = binding ? await callHasPermission(binding) : null;
+  if (before === null) before = await getNotifeeAuthorizationStatus();
+  if (before === 1 || before === 2 || before === 3) return 'granted';
+  if (before === 0) return 'blocked';
+
+  try {
+    let after: number | null = null;
+    if (binding) {
+      after = await callRequestPermission(binding);
+    } else {
+      // Firebase Messaging missing from the build: Notifee can still show the popup.
+      const nf = getNotifeeModule();
+      if (nf?.notifee?.requestPermission) {
+        const settings = await nf.notifee.requestPermission();
+        after = settings?.authorizationStatus ?? null;
       }
     }
-    return true;
-  }
-
-  const binding = getMessagingBinding();
-  if (!binding) return false;
-  try {
-    const authStatus = await callRequestPermission(binding);
-    const granted = authStatus === 1 || authStatus === 2 || authStatus === 3;
-    console.log('[Push · Permission] iOS requestPermission status:', authStatus, 'granted:', granted);
-    return granted;
+    console.log('[Push · Permission] iOS requestPermission status:', after);
+    return after === 1 || after === 2 || after === 3 ? 'granted' : 'denied';
   } catch (err) {
     console.warn('[Push] iOS requestPermission error:', err);
-    return false;
+    return 'denied';
   }
+}
+
+/** Asks for notification permission and says exactly what happened. */
+export async function requestPushPermission(): Promise<PushPermissionResult> {
+  if (isJestEnv()) return 'denied';
+  return Platform.OS === 'android'
+    ? requestPushPermissionAndroid()
+    : requestPushPermissionIOS();
+}
+
+export async function requestPushSystemPermission(): Promise<boolean> {
+  return (await requestPushPermission()) === 'granted';
+}
+
+/** Opens HosynQ's notification settings (Android) or its page in the Settings app (iOS). */
+export async function openPushSettings(): Promise<void> {
+  if (Platform.OS === 'android') {
+    const nf = getNotifeeModule();
+    if (nf?.notifee?.openNotificationSettings) {
+      try {
+        await nf.notifee.openNotificationSettings();
+        return;
+      } catch {
+        // fall through
+      }
+    }
+  }
+  await Linking.openSettings();
 }
 
 export async function displayForegroundNotification(remoteMessage: any): Promise<void> {

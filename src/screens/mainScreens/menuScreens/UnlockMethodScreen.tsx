@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -6,11 +6,20 @@ import {
   TouchableOpacity,
   ScrollView,
   StatusBar,
+  Alert,
+  ActivityIndicator,
 } from 'react-native';
+import PatternSetupModal from '../../../components/PatternSetupModal';
+import appLockService, { AppLockMethod } from '../../../units/AppLockService';
+import useLockMethodSetup from '../../../hooks/useLockMethodSetup';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Feather from '@react-native-vector-icons/feather';
 
-export type UnlockMethodType = 'fingerprint' | 'face' | 'passkey' | 'pattern';
+export type UnlockMethodType = 'fingerprint' | 'face' | 'pattern';
+
+/** 'device' (phone screen lock) has no option here, so nothing is pre-selected for it. */
+const toUnlockMethodType = (method: AppLockMethod): UnlockMethodType | null =>
+  method === 'facelock' ? 'face' : method === 'device' ? null : method;
 
 export interface UnlockMethodScreenProps {
   onBack?: () => void;
@@ -25,6 +34,40 @@ export const UnlockMethodScreen: React.FC<UnlockMethodScreenProps> = ({
 }) => {
   const insets = useSafeAreaInsets();
   const [selectedMethod, setSelectedMethod] = useState<UnlockMethodType>(initialMethod);
+  const [patternSetupVisible, setPatternSetupVisible] = useState(false);
+  const lockSetup = useLockMethodSetup({
+    // 'device' comes only from the "Use phone passcode" fallback alert.
+    onConfigured: (method) => onSave?.(toUnlockMethodType(method) ?? 'fingerprint'),
+  });
+  const saving = lockSetup.busy;
+
+  // Show the method that is actually in use on this phone.
+  useEffect(() => {
+    appLockService.getMethod().then((method) => {
+      const type = method ? toUnlockMethodType(method) : null;
+      if (type) {
+        setSelectedMethod(type);
+      }
+    });
+  }, []);
+
+  // Tell the user if their phone can't do the method they picked (e.g. no face saved).
+  useEffect(() => {
+    if (lockSetup.error) {
+      Alert.alert("Couldn't set up unlock", lockSetup.error);
+      lockSetup.clearError();
+    }
+  }, [lockSetup]);
+
+  const handleSave = async () => {
+    if (saving) return;
+    if (selectedMethod === 'pattern') {
+      // Always draw a (new) pattern; it is saved when confirmed.
+      setPatternSetupVisible(true);
+      return;
+    }
+    await lockSetup.setUpBiometric(selectedMethod === 'face' ? 'facelock' : 'fingerprint');
+  };
 
   return (
     <View style={[styles.container, { paddingTop: Math.max(insets.top, 20) + 8 }]}>
@@ -125,39 +168,6 @@ export const UnlockMethodScreen: React.FC<UnlockMethodScreenProps> = ({
 
           <View style={styles.divider} />
 
-          {/* Passkey */}
-          <TouchableOpacity
-            style={styles.optionRow}
-            onPress={() => setSelectedMethod('passkey')}
-            activeOpacity={0.7}
-            accessibilityRole="radio"
-            accessibilityState={{ selected: selectedMethod === 'passkey' }}
-          >
-            <View
-              style={[
-                styles.iconBox,
-                selectedMethod === 'passkey'
-                  ? styles.iconBoxActive
-                  : styles.iconBoxInactive,
-              ]}
-            >
-              <Feather
-                name="key"
-                size={20}
-                color={selectedMethod === 'passkey' ? '#F0923A' : '#8A97AB'}
-              />
-            </View>
-            <View style={styles.optionInfo}>
-              <Text style={styles.optionTitle}>Passkey</Text>
-              <Text style={styles.optionSubtitle}>
-                Sign in without an OTP on this phone
-              </Text>
-            </View>
-            <RadioButton selected={selectedMethod === 'passkey'} />
-          </TouchableOpacity>
-
-          <View style={styles.divider} />
-
           {/* Pattern or PIN */}
           <TouchableOpacity
             style={styles.optionRow}
@@ -181,7 +191,7 @@ export const UnlockMethodScreen: React.FC<UnlockMethodScreenProps> = ({
               />
             </View>
             <View style={styles.optionInfo}>
-              <Text style={styles.optionTitle}>Pattern or PIN</Text>
+              <Text style={styles.optionTitle}>Pattern</Text>
               <Text style={styles.optionSubtitle}>A pattern just for HosynQ</Text>
             </View>
             <RadioButton selected={selectedMethod === 'pattern'} />
@@ -201,14 +211,28 @@ export const UnlockMethodScreen: React.FC<UnlockMethodScreenProps> = ({
       <View style={[styles.bottomBar, { paddingBottom: Math.max(insets.bottom, 16) + 6 }]}>
         <TouchableOpacity
           style={styles.saveBtn}
-          onPress={() => onSave?.(selectedMethod)}
+          onPress={handleSave}
+          disabled={saving}
           activeOpacity={0.8}
           accessibilityRole="button"
           accessibilityLabel="Save unlock method"
         >
-          <Text style={styles.saveBtnText}>Save</Text>
+          {saving ? (
+            <ActivityIndicator color="#FFFFFF" />
+          ) : (
+            <Text style={styles.saveBtnText}>Save</Text>
+          )}
         </TouchableOpacity>
       </View>
+
+      <PatternSetupModal
+        visible={patternSetupVisible}
+        onClose={() => setPatternSetupVisible(false)}
+        onDone={() => {
+          setPatternSetupVisible(false);
+          onSave?.('pattern');
+        }}
+      />
     </View>
   );
 };

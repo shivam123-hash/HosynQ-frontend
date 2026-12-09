@@ -7,7 +7,6 @@ import {
   Modal,
   Image,
   ActivityIndicator,
-  Alert,
   Linking,
 } from 'react-native';
 import Feather from '@react-native-vector-icons/feather';
@@ -23,6 +22,7 @@ import {
 } from '../../../components';
 import { useAppDispatch, useAppSelector, scanDocumentThunk } from '../../../redux';
 import { getMyMemberId } from '../../../units/AsyncStorageManager';
+import { appAlert } from '../../../components/AppAlert';
 
 const MONTH_NAMES = [
   'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
@@ -139,6 +139,28 @@ const DocumentPhotoUploadField: React.FC<DocumentPhotoUploadFieldProps> = ({
   const [frontImage, setFrontImage] = useState<SelectedImage | null>(null);
   const [backImage, setBackImage] = useState<SelectedImage | null>(null);
   const [isScanning, setIsScanning] = useState(false);
+  // A page picked after the last scan has not reached the server yet.
+  const [hasUnscannedPage, setHasUnscannedPage] = useState(false);
+
+  const closeUploadModal = () => {
+    if (isScanning) return;
+    if (hasUnscannedPage && (frontImage || hasFrontImage)) {
+      appAlert(
+        'Scan the new page?',
+        'A photo you added has not been saved yet. Scan it so both pages are kept with this document.',
+        [
+          {
+            text: 'Skip',
+            style: 'cancel',
+            onPress: () => setIsModalVisible(false),
+          },
+          { text: 'Scan now', onPress: () => handleScanAndSave() },
+        ],
+      );
+      return;
+    }
+    setIsModalVisible(false);
+  };
 
   // Picker modal state
   const [pickerTarget, setPickerTarget] = useState<'front' | 'back' | null>(
@@ -162,6 +184,7 @@ const DocumentPhotoUploadField: React.FC<DocumentPhotoUploadFieldProps> = ({
 
   const handleSelectImage = (img: SelectedImage, target?: 'front' | 'back') => {
     const effectiveTarget = target || pickerTarget;
+    if (effectiveTarget) setHasUnscannedPage(true);
     if (effectiveTarget === 'front') {
       setFrontImage(img);
       if (onPhotosChange) onPhotosChange(img, backImage);
@@ -212,7 +235,7 @@ const DocumentPhotoUploadField: React.FC<DocumentPhotoUploadFieldProps> = ({
               'HosynQ needs access to your Camera to capture document photos. Please enable camera access in Settings.',
           });
         } else {
-          Alert.alert(
+          appAlert(
             'Camera Notice',
             error?.message || 'Could not open camera. Please check permissions.',
           );
@@ -261,7 +284,7 @@ const DocumentPhotoUploadField: React.FC<DocumentPhotoUploadFieldProps> = ({
               'HosynQ needs access to your Photos to select and upload document photos. Please enable photo access in Settings.',
           });
         } else {
-          Alert.alert(
+          appAlert(
             'Gallery Notice',
             error?.message || 'Could not open photo gallery. Please check permissions.',
           );
@@ -272,7 +295,7 @@ const DocumentPhotoUploadField: React.FC<DocumentPhotoUploadFieldProps> = ({
 
   const handleScanAndSave = async () => {
     if (!frontImage && !hasFrontImage) {
-      Alert.alert(
+      appAlert(
         'Front Photo Required',
         'Please upload or take a photo of the front page of your document to scan and extract details.'
       );
@@ -295,7 +318,7 @@ const DocumentPhotoUploadField: React.FC<DocumentPhotoUploadFieldProps> = ({
         authUser?.id;
 
       if (!resolvedMemberId) {
-        Alert.alert('Error', 'Member ID not found to scan document.');
+        appAlert('Error', 'Member ID not found to scan document.');
         setIsScanning(false);
         return;
       }
@@ -356,20 +379,21 @@ const DocumentPhotoUploadField: React.FC<DocumentPhotoUploadFieldProps> = ({
         '';
 
       setIsScanning(false);
+      setHasUnscannedPage(false);
       setIsModalVisible(false);
 
       if (onScanSuccess) {
         onScanSuccess(docData, newScanId || '');
       }
 
-      Alert.alert(
+      appAlert(
         'Scan Completed',
         'Document details extracted and pre-filled successfully!'
       );
     } catch (err: any) {
       console.log('[DocumentUpload] Scan Error:', err);
       setIsScanning(false);
-      Alert.alert(
+      appAlert(
         'Upload / Scan Error',
         err?.message ||
           'Failed to scan document photo. You can fill fields manually or try another clearer photo.'
@@ -459,15 +483,13 @@ const DocumentPhotoUploadField: React.FC<DocumentPhotoUploadFieldProps> = ({
         visible={isModalVisible}
         transparent
         animationType="slide"
-        onRequestClose={() => {
-          if (!isScanning) setIsModalVisible(false);
-        }}
+        onRequestClose={closeUploadModal}
       >
         <TouchableOpacity
           style={styles.modalBackdrop}
           activeOpacity={1}
           onPress={() => {
-            if (!isScanning) setIsModalVisible(false);
+            closeUploadModal();
           }}
         >
           <TouchableOpacity
@@ -633,8 +655,8 @@ const DocumentPhotoUploadField: React.FC<DocumentPhotoUploadFieldProps> = ({
                 {isScanning ? (
                   <View style={styles.scanningContainer}>
                     <ThreeDotsLoader color="#F0913A" size={6} spacing={4} />
-                    <Text style={styles.scanningText}>
-                      Scanning and extracting document details...
+                    <Text style={styles.scanningText} numberOfLines={1}>
+                      Scanning document details…
                     </Text>
                   </View>
                 ) : (
@@ -652,7 +674,7 @@ const DocumentPhotoUploadField: React.FC<DocumentPhotoUploadFieldProps> = ({
                 <TouchableOpacity
                   activeOpacity={0.7}
                   disabled={isScanning}
-                  onPress={() => setIsModalVisible(false)}
+                  onPress={closeUploadModal}
                   style={styles.skipButton}
                 >
                   <Text style={styles.skipText}>Close / Fill Manually</Text>
@@ -822,12 +844,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: 16,
+    paddingHorizontal: 20,
     marginTop: 10,
     backgroundColor: 'rgba(240, 145, 58, 0.1)',
     borderRadius: 25,
     gap: 10,
+    overflow: 'hidden',
   },
   scanningText: {
+    flexShrink: 1,
     color: '#F0913A',
     fontSize: RFValue(13),
     fontFamily: 'Roboto-SemiBold',

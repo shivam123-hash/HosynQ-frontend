@@ -18,7 +18,7 @@ import {
   useAppDispatch,
   useAppSelector,
   fetchLifeProfileSectionThunk,
-  fetchLifeProfileFullThunk,
+  fetchLifeProfileSummaryThunk,
 } from '../../../redux';
 import { getMyMemberId } from '../../../units/AsyncStorageManager';
 import { CATEGORIES, InterestCategoryData } from './InterestsAndActivitiesScreen';
@@ -184,7 +184,7 @@ const InterestsDetailsScreen: React.FC<InterestsDetailsScreenProps> = ({
       );
       setIsLoading(true);
       try {
-        const [resSectionFull, resFull] = await Promise.allSettled([
+        const [resSectionFull] = await Promise.allSettled([
           dispatch(
             fetchLifeProfileSectionThunk({
               memberId: targetMemberId,
@@ -192,19 +192,11 @@ const InterestsDetailsScreen: React.FC<InterestsDetailsScreenProps> = ({
               view: 'full',
             })
           ).unwrap(),
-          dispatch(
-            fetchLifeProfileFullThunk({
-              memberId: targetMemberId,
-            })
-          ).unwrap(),
         ]);
 
         let extracted: string[] = [];
         if (resSectionFull.status === 'fulfilled') {
           extracted = extractInterestsList(resSectionFull.value);
-        }
-        if (extracted.length === 0 && resFull.status === 'fulfilled') {
-          extracted = extractInterestsList(resFull.value);
         }
 
         // Fallback to section=interests without view=full if still empty

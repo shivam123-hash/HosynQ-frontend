@@ -9,7 +9,6 @@ import {
   TextInput,
   KeyboardAvoidingView,
   Platform,
-  Alert,
   Keyboard,
   findNodeHandle,
 } from 'react-native';
@@ -24,7 +23,7 @@ import {
   useAppSelector,
   fetchLifeProfileSectionThunk,
   updateLifeProfileSectionThunk,
-  fetchLifeProfileFullThunk,
+  fetchLifeProfileSummaryThunk,
 } from '../../../redux';
 import { getMyMemberId } from '../../../units/AsyncStorageManager';
 import { extractInterestsList } from './InterestsDetailsScreen';
@@ -271,7 +270,7 @@ const InterestsAndActivitiesScreen: React.FC<
                 section: 'interests',
               }),
             ),
-            dispatch(fetchLifeProfileFullThunk({ memberId: targetMemberId })),
+            dispatch(fetchLifeProfileSummaryThunk({ memberId: targetMemberId })),
           ]);
         } catch (refetchErr) {
           console.warn('[Interests] Refetch warning:', refetchErr);

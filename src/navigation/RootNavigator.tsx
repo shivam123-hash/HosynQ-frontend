@@ -387,7 +387,7 @@ const RootNavigator: React.FC<RootNavigatorProps> = ({
       <Stack.Screen name="MemberProfile">
         {(props) => {
           const memberId = props.route.params?.memberId;
-          const memberName = props.route.params?.memberName || 'Aarav';
+          const memberName = props.route.params?.memberName || 'Member';
           const isHealthConsentGranted = props.route.params?.isHealthConsentGranted || false;
           return (
             <MemberProfileScreen
@@ -435,7 +435,7 @@ const RootNavigator: React.FC<RootNavigatorProps> = ({
       <Stack.Screen name="SensitiveDataConsent">
         {(props) => {
           const memberId = props.route.params?.memberId;
-          const memberName = props.route.params?.memberName || 'Aarav';
+          const memberName = props.route.params?.memberName || 'Member';
           return (
             <SensitiveDataConsentScreen
               {...props}
@@ -465,7 +465,7 @@ const RootNavigator: React.FC<RootNavigatorProps> = ({
       </Stack.Screen>
       <Stack.Screen name="MemberPersonalInfo">
         {(props) => {
-          const memberName = props.route.params?.memberName || 'Aarav';
+          const memberName = props.route.params?.memberName || 'Member';
           return (
             <PersonalInfoSectionScreen
               memberName={memberName}
@@ -483,7 +483,7 @@ const RootNavigator: React.FC<RootNavigatorProps> = ({
       </Stack.Screen>
       <Stack.Screen name="MemberEducation">
         {(props) => {
-          const memberName = props.route.params?.memberName || 'Aarav';
+          const memberName = props.route.params?.memberName || 'Member';
           const isAdult = props.route.params?.isAdult || false;
           return (
             <EducationSectionScreen
@@ -503,7 +503,7 @@ const RootNavigator: React.FC<RootNavigatorProps> = ({
       </Stack.Screen>
       <Stack.Screen name="MemberImportantDocuments">
         {(props) => {
-          const memberName = props.route.params?.memberName || 'Aarav';
+          const memberName = props.route.params?.memberName || 'Member';
           return (
             <ImportantDocumentsSectionScreen
               memberName={memberName}
@@ -520,7 +520,7 @@ const RootNavigator: React.FC<RootNavigatorProps> = ({
       </Stack.Screen>
       <Stack.Screen name="MemberHealthProfile">
         {(props) => {
-          const memberName = props.route.params?.memberName || 'Aarav';
+          const memberName = props.route.params?.memberName || 'Member';
           return (
             <HealthProfileSectionScreen
               memberName={memberName}
@@ -538,7 +538,7 @@ const RootNavigator: React.FC<RootNavigatorProps> = ({
       </Stack.Screen>
       <Stack.Screen name="MemberVaccination">
         {(props) => {
-          const memberName = props.route.params?.memberName || 'Aarav';
+          const memberName = props.route.params?.memberName || 'Member';
           return (
             <VaccinationSectionScreen
               memberName={memberName}
@@ -555,7 +555,7 @@ const RootNavigator: React.FC<RootNavigatorProps> = ({
       </Stack.Screen>
       <Stack.Screen name="MemberInterestsActivities">
         {(props) => {
-          const memberName = props.route.params?.memberName || 'Aarav';
+          const memberName = props.route.params?.memberName || 'Member';
           return (
             <InterestsActivitiesSectionScreen
               memberName={memberName}
@@ -575,7 +575,7 @@ const RootNavigator: React.FC<RootNavigatorProps> = ({
       </Stack.Screen>
       <Stack.Screen name="MemberProfileComplete">
         {(props) => {
-          const memberName = props.route.params?.memberName || 'Aarav';
+          const memberName = props.route.params?.memberName || 'Member';
           return (
             <ProfileCompleteScreen
               memberName={memberName}

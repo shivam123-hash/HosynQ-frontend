@@ -10,10 +10,10 @@ import {
   Modal,
   Platform,
   KeyboardAvoidingView,
-  Alert,
   BackHandler,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useMemberName } from '../../../hooks/useMemberName';
 import Feather from '@react-native-vector-icons/feather';
 import Ionicons from '@react-native-vector-icons/ionicons';
 import { RFValue } from 'react-native-responsive-fontsize';
@@ -30,7 +30,7 @@ import { useAppDispatch, useAppSelector } from '../../../redux/store';
 import {
   updateLifeProfileSectionThunk,
   fetchLifeProfileSectionThunk,
-  fetchLifeProfileFullThunk,
+  fetchLifeProfileSummaryThunk,
   deleteVaccineThunk,
 } from '../../../redux/features/lifeProfile/lifeProfileSlice';
 import { getMyMemberId } from '../../../units/AsyncStorageManager';
@@ -42,6 +42,7 @@ import {
   isValidUuid,
 } from './vaccinationPayloadUtils';
 import lifeProfileServices from '../../../services/lifeProfileServices';
+import { appAlert } from '../../../components/AppAlert';
 
 export interface VaccineDoseItem {
   id: string;
@@ -120,13 +121,15 @@ const VaccineDetailScreen: React.FC<VaccineDetailScreenProps> = ({
   memberId,
   vaccineId: propVaccineId,
   vaccine,
-  childName = 'Aarav',
+  childName: childNameProp,
   onBack,
   onEditVaccine,
   onBookAppointment,
   onSaveDose,
 }) => {
   const insets = useSafeAreaInsets();
+  const { firstName: memberFirstName } = useMemberName(memberId);
+  const childName = childNameProp || memberFirstName;
   const dispatch = useAppDispatch();
 
   const familyState = useAppSelector((state: any) => state.family);
@@ -362,7 +365,7 @@ const VaccineDetailScreen: React.FC<VaccineDetailScreenProps> = ({
   }, [isMarkModalVisible]);
 
   const handleOpenCertificate = (dose: VaccineDoseItem) => {
-    Alert.alert(
+    appAlert(
       'Vaccine Certificate',
       `Certificate for ${dose.yearTitle} (${vaccineName}) at ${dose.clinicOrPlace}.${
         dose.scanId ? `\nScan ID: ${dose.scanId}` : ''
@@ -375,7 +378,7 @@ const VaccineDetailScreen: React.FC<VaccineDetailScreenProps> = ({
     if (onBookAppointment) {
       onBookAppointment();
     } else {
-      Alert.alert(
+      appAlert(
         'Book Appointment',
         `Book appointment for ${vaccineName} with Little Steps Clinic.`,
         [{ text: 'OK' }]
@@ -571,7 +574,7 @@ const VaccineDetailScreen: React.FC<VaccineDetailScreenProps> = ({
             section: 'vaccination',
           })
         );
-        dispatch(fetchLifeProfileFullThunk({ memberId: targetMemberId }));
+        dispatch(fetchLifeProfileSummaryThunk({ memberId: targetMemberId }));
 
         // Refresh vaccine details from GET API
         await loadVaccineData();
@@ -579,10 +582,10 @@ const VaccineDetailScreen: React.FC<VaccineDetailScreenProps> = ({
 
       setIsDue(false);
       setPendingDoseData(null);
-      Alert.alert('Success', 'Vaccine dose marked as given successfully.');
+      appAlert('Success', 'Vaccine dose marked as given successfully.');
     } catch (err: any) {
       console.log('[VaccineDetail] Error saving dose via PATCH:', err);
-      Alert.alert('Error', err?.message || 'Failed to update vaccine dose.');
+      appAlert('Error', err?.message || 'Failed to update vaccine dose.');
     } finally {
       setIsSaving(false);
     }
@@ -617,7 +620,7 @@ const VaccineDetailScreen: React.FC<VaccineDetailScreenProps> = ({
             section: 'vaccination',
           })
         );
-        dispatch(fetchLifeProfileFullThunk({ memberId: targetMemberId }));
+        dispatch(fetchLifeProfileSummaryThunk({ memberId: targetMemberId }));
       }
 
       setIsDeleteModalVisible(false);
@@ -732,7 +735,7 @@ const VaccineDetailScreen: React.FC<VaccineDetailScreenProps> = ({
             activeOpacity={0.7}
             style={styles.groupCardRow}
             onPress={() => {
-              Alert.alert('Reminder Settings', reminderText);
+              appAlert('Reminder Settings', reminderText);
             }}
           >
             <View style={styles.groupCardIconCol}>

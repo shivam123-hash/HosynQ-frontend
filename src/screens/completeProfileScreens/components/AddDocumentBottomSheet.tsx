@@ -107,7 +107,6 @@ const AddDocumentBottomSheet: React.FC<AddDocumentBottomSheetProps> = ({
             style={styles.scanCard}
             onPress={onScanPress || (() => onSelectOption('scan'))}
           >
-            <Feather name="camera" size={18} color="#F0913A" />
             <Text style={styles.scanText}>
               Upload a clear image for correct details
             </Text>
@@ -200,7 +199,6 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: RFValue(13),
     fontFamily: 'Roboto-SemiBold',
-    marginLeft: 10,
     marginRight: 6,
   },
   grid: {

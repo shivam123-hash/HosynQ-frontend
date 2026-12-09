@@ -6,7 +6,6 @@ import {
   StatusBar,
   ScrollView,
   TouchableOpacity,
-  Alert,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
@@ -15,11 +14,12 @@ import Ionicons from '@react-native-vector-icons/ionicons';
 import { RFValue } from 'react-native-responsive-fontsize';
 import Colors from '../../../units/Colors';
 import CommonBtn from '../../../components/CommonBtn';
+import { useMemberName } from '../../../hooks/useMemberName';
 import {
   useAppDispatch,
   useAppSelector,
   fetchLifeProfileSectionThunk,
-  fetchLifeProfileFullThunk,
+  fetchLifeProfileSummaryThunk,
   updateLifeProfileSectionThunk,
   deleteDocumentThunk,
   getMyFamilyThunk,
@@ -69,7 +69,21 @@ import {
   mapDocToPanFormData,
   mapDocToInsuranceFormData,
   formatDisplayDateFromIso,
+  getLastFourDigits,
+  resolveDocumentFiles,
 } from './documentPayloadUtils';
+import {
+  getDocumentVisibility,
+  isVisibility,
+} from '../../../components/VisibilityDropdown';
+import { appAlert } from '../../../components/AppAlert';
+
+/** Editing a saved document: start its form on the document's own "who can see" setting. */
+const withDocumentVisibility = <T extends Record<string, any>>(
+  formData: T | undefined | null,
+  doc: any,
+): T | undefined =>
+  formData ? { ...formData, visibility: formData.visibility ?? getDocumentVisibility(doc) } : undefined;
 
 export type ImportantDocsStep =
   | 'landing'
@@ -114,7 +128,7 @@ export interface ImportantDocumentsScreenProps {
 
 const ImportantDocumentsScreen: React.FC<ImportantDocumentsScreenProps> = ({
   memberId,
-  userName = 'Aarav',
+  userName: userNameProp,
   initialStep = 'landing',
   onBack,
   onAddDocument,
@@ -145,6 +159,11 @@ const ImportantDocumentsScreen: React.FC<ImportantDocumentsScreenProps> = ({
     authUser?.id ||
     authUser?._id ||
     'me';
+
+  // Whose documents these are: the member opened, else the signed-in user.
+  const memberName = useMemberName(resolvedMemberId);
+  const ownerFullName: string = userNameProp || memberName.fullName;
+  const userName = ownerFullName.trim().split(/\s+/)[0] || 'You';
 
   // API Call Structure: GET {{BaseURL}}/api/v1/family/members/{{memberId}}/life-profile?section=documents
   useEffect(() => {
@@ -206,7 +225,7 @@ const ImportantDocumentsScreen: React.FC<ImportantDocumentsScreenProps> = ({
       setShowConsentModal(false);
     } catch (error: any) {
       console.log('[ImportantDocuments Consent] Error giving consent:', error);
-      Alert.alert(
+      appAlert(
         'Permission Notice',
         error?.message || 'Could not record permission right now. Please try again.'
       );
@@ -341,6 +360,10 @@ const ImportantDocumentsScreen: React.FC<ImportantDocumentsScreenProps> = ({
         break;
     }
 
+    if (isVisibility(data?.visibility)) {
+      payload.visibility = data.visibility;
+    }
+
     // Ensure remindMemberIds and coveredMemberIds only contain valid memberIds from /api/v1/family/my-family
     const validFamilyMembers: any[] =
       familyState?.myFamilyData?.family?.members ||
@@ -411,7 +434,7 @@ const ImportantDocumentsScreen: React.FC<ImportantDocumentsScreenProps> = ({
       try {
         console.log(`[ImportantDocuments] Refreshing Life Profile: GET api/v1/family/members/${targetMemberId}/life-profile?view=full`);
         await Promise.all([
-          dispatch(fetchLifeProfileFullThunk({ memberId: targetMemberId })),
+          dispatch(fetchLifeProfileSummaryThunk({ memberId: targetMemberId })),
           dispatch(fetchLifeProfileSectionThunk({ memberId: targetMemberId, section: 'documents' })),
         ]);
       } catch (fetchErr) {
@@ -457,7 +480,7 @@ const ImportantDocumentsScreen: React.FC<ImportantDocumentsScreenProps> = ({
       }
       console.log('Payload that was rejected:\n', JSON.stringify({ documents: [payload] }, null, 2));
       console.log('====================================');
-      Alert.alert(
+      appAlert(
         'Save Failed',
         Array.isArray(error) ? error.join('\n') : (error?.message || error || 'Failed to save document. Please check your inputs.')
       );
@@ -492,7 +515,7 @@ const ImportantDocumentsScreen: React.FC<ImportantDocumentsScreenProps> = ({
               section: 'documents',
             })
           ),
-          dispatch(fetchLifeProfileFullThunk({ memberId: targetMemberId })),
+          dispatch(fetchLifeProfileSummaryThunk({ memberId: targetMemberId })),
         ]);
       }
 
@@ -505,13 +528,13 @@ const ImportantDocumentsScreen: React.FC<ImportantDocumentsScreenProps> = ({
       setEditingDocId(undefined);
       setCurrentStep('landing');
 
-      Alert.alert(
+      appAlert(
         'Document Deleted',
         'The document has been removed successfully.'
       );
     } catch (err: any) {
       console.log('[ImportantDocuments] Delete Document Error:', err);
-      Alert.alert(
+      appAlert(
         'Delete Failed',
         err?.message || err || 'Failed to delete document. Please try again.'
       );
@@ -748,7 +771,7 @@ const ImportantDocumentsScreen: React.FC<ImportantDocumentsScreenProps> = ({
   // 1. Add Passport Screen
   if (currentStep === 'add-passport') {
     const currentDoc = editingDocId ? rawDocs.find((d: any) => d.id === editingDocId) : null;
-    const initialFormData = savedPassport || (currentDoc ? mapDocToPassportFormData(currentDoc) : undefined);
+    const initialFormData = withDocumentVisibility(savedPassport || (currentDoc ? mapDocToPassportFormData(currentDoc) : undefined), currentDoc);
 
     return (
       <AddPassportScreen
@@ -773,7 +796,7 @@ const ImportantDocumentsScreen: React.FC<ImportantDocumentsScreenProps> = ({
   // 2. Add Visa Screen
   if (currentStep === 'add-visa') {
     const currentDoc = editingDocId ? rawDocs.find((d: any) => d.id === editingDocId) : null;
-    const initialFormData = savedVisa || (currentDoc ? mapDocToVisaFormData(currentDoc, rawDocs) : undefined);
+    const initialFormData = withDocumentVisibility(savedVisa || (currentDoc ? mapDocToVisaFormData(currentDoc, rawDocs) : undefined), currentDoc);
 
     return (
       <AddVisaScreen
@@ -798,7 +821,7 @@ const ImportantDocumentsScreen: React.FC<ImportantDocumentsScreenProps> = ({
   // 3. Add Driving Licence Screen
   if (currentStep === 'add-driving-licence') {
     const currentDoc = editingDocId ? rawDocs.find((d: any) => d.id === editingDocId) : null;
-    const initialFormData = savedDL || (currentDoc ? mapDocToDLFormData(currentDoc) : undefined);
+    const initialFormData = withDocumentVisibility(savedDL || (currentDoc ? mapDocToDLFormData(currentDoc) : undefined), currentDoc);
 
     return (
       <AddDrivingLicenceScreen
@@ -823,7 +846,7 @@ const ImportantDocumentsScreen: React.FC<ImportantDocumentsScreenProps> = ({
   // 4. Add Aadhaar Screen
   if (currentStep === 'add-aadhaar') {
     const currentDoc = editingDocId ? rawDocs.find((d: any) => d.id === editingDocId) : null;
-    const initialFormData = savedAadhaar || (currentDoc ? mapDocToAadhaarFormData(currentDoc) : undefined);
+    const initialFormData = withDocumentVisibility(savedAadhaar || (currentDoc ? mapDocToAadhaarFormData(currentDoc) : undefined), currentDoc);
 
     return (
       <AddAadhaarScreen
@@ -848,7 +871,7 @@ const ImportantDocumentsScreen: React.FC<ImportantDocumentsScreenProps> = ({
   // 5. Add PAN Screen
   if (currentStep === 'add-pan') {
     const currentDoc = editingDocId ? rawDocs.find((d: any) => d.id === editingDocId) : null;
-    const initialFormData = savedPan || (currentDoc ? mapDocToPanFormData(currentDoc) : undefined);
+    const initialFormData = withDocumentVisibility(savedPan || (currentDoc ? mapDocToPanFormData(currentDoc) : undefined), currentDoc);
 
     return (
       <AddPanScreen
@@ -873,7 +896,7 @@ const ImportantDocumentsScreen: React.FC<ImportantDocumentsScreenProps> = ({
   // 6. Add Insurance Screen
   if (currentStep === 'add-insurance') {
     const currentDoc = editingDocId ? rawDocs.find((d: any) => d.id === editingDocId) : null;
-    const initialFormData = savedInsurance || (currentDoc ? mapDocToInsuranceFormData(currentDoc) : undefined);
+    const initialFormData = withDocumentVisibility(savedInsurance || (currentDoc ? mapDocToInsuranceFormData(currentDoc) : undefined), currentDoc);
 
     return (
       <AddInsuranceScreen
@@ -999,11 +1022,7 @@ const ImportantDocumentsScreen: React.FC<ImportantDocumentsScreenProps> = ({
       ? `Passport_${displayOwnerName.replace(/\s+/g, '_')}.pdf`
       : `Passport_${userName}.pdf`;
 
-    const displayFileUri =
-      displayDocData?.frontImageUri ||
-      displayDocData?.fileUrl ||
-      currentDoc?.fileUrl ||
-      (displayDocData as any)?.fileUri;
+    const passportFiles = resolveDocumentFiles(displayDocData, currentDoc);
 
     const resolvedAssignees = (() => {
       const ids =
@@ -1037,13 +1056,9 @@ const ImportantDocumentsScreen: React.FC<ImportantDocumentsScreenProps> = ({
       <DocumentDetailRemindersScreen
         documentTitle="Passport"
         userName={docOwnerFirstName}
-        fileName={displayFileName}
-        fileUri={displayFileUri}
-        fileDetails={
-          displayDocData?.scanId || currentDoc?.scanId
-            ? '1 page · Added'
-            : 'Added'
-        }
+        fileName={passportFiles.hasFront || passportFiles.hasBack ? displayFileName : 'No passport photo uploaded'}
+        pages={passportFiles.pages}
+        fileDetails={passportFiles.detailsLabel}
         documentNumber={maskedNumber}
         issuedDate={displayIssued}
         expiryDate={displayExpiry}
@@ -1176,13 +1191,24 @@ const ImportantDocumentsScreen: React.FC<ImportantDocumentsScreenProps> = ({
       (editingDocId ? rawDocs.find((d: any) => d.id === editingDocId) : null) ||
       rawDocs.find((d: any) => d.type === 'AADHAAR');
     const displayAadhaarData = savedAadhaar || (currentDoc ? mapDocToAadhaarFormData(currentDoc) : null);
+    const aadhaarFiles = resolveDocumentFiles(displayAadhaarData, currentDoc);
+    const aadhaarOwner = (displayAadhaarData?.fullName || userName).trim();
 
     return (
       <AadhaarDetailScreen
         userName={userName}
-        aadhaarNumber={displayAadhaarData?.aadhaarNumber || '•••• •••• ----'}
+        aadhaarNumber={
+          getLastFourDigits(displayAadhaarData?.aadhaarNumber)
+            ? displayAadhaarData?.aadhaarNumber
+            : currentDoc?.last4 || ''
+        }
         fullName={displayAadhaarData?.fullName || userName}
         isMasked={displayAadhaarData?.keepLastFourOnly ?? true}
+        hasFile={aadhaarFiles.hasFront || aadhaarFiles.hasBack}
+        fileName={`Aadhaar_${aadhaarOwner.replace(/\s+/g, '_')}`}
+        fileDetails={aadhaarFiles.detailsLabel}
+        photosLabel={aadhaarFiles.photosLabel}
+        pages={aadhaarFiles.pages}
         isDeleting={isDeleting}
         onDeletePress={() =>
           handleDeleteDocument(currentDoc?.id || editingDocId)
@@ -1194,7 +1220,6 @@ const ImportantDocumentsScreen: React.FC<ImportantDocumentsScreenProps> = ({
           setReturnStep('details-aadhaar');
           setCurrentStep('add-aadhaar');
         }}
-        onSave={() => setCurrentStep('landing')}
       />
     );
   }
@@ -1205,10 +1230,16 @@ const ImportantDocumentsScreen: React.FC<ImportantDocumentsScreenProps> = ({
       (editingDocId ? rawDocs.find((d: any) => d.id === editingDocId) : null) ||
       rawDocs.find((d: any) => d.type === 'PAN');
     const displayPanData = savedPan || (currentDoc ? mapDocToPanFormData(currentDoc) : null);
+    const panFiles = resolveDocumentFiles(displayPanData, currentDoc);
+    const panOwner = (displayPanData?.fullName || userName).trim();
 
     return (
       <PanDetailScreen
         userName={userName}
+        hasFile={panFiles.hasFront || panFiles.hasBack}
+        fileName={`PAN_${panOwner.replace(/\s+/g, '_')}`}
+        fileDetails={panFiles.detailsLabel}
+        pages={panFiles.pages}
         panNumber={displayPanData?.panNumber || '—'}
         fullName={displayPanData?.fullName || userName}
         dob={displayPanData?.dob || '—'}
@@ -1392,7 +1423,7 @@ const ImportantDocumentsScreen: React.FC<ImportantDocumentsScreenProps> = ({
           {/* Title & Description */}
           <Text style={styles.emptyTitle}>No documents yet</Text>
           <Text style={styles.emptySubtitle}>
-            {`Add ${userName}'s passport, birth certificate or school ID. HosynQ reminds you before anything expires.`}
+            {`Add ${ownerFullName.trim() ? `${userName}'s` : 'your'} passport, birth certificate or school ID. HosynQ reminds you before anything expires.`}
           </Text>
         </View>
       )}

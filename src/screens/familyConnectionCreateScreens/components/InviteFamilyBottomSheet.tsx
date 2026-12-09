@@ -9,6 +9,7 @@ import {
   Share,
   Linking,
   ActivityIndicator,
+  Clipboard,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Feather from '@react-native-vector-icons/feather';
@@ -61,9 +62,12 @@ const InviteFamilyBottomSheet: React.FC<InviteFamilyBottomSheetProps> = ({
 
   const inviteUrl = invitation?.url || '';
 
-  const previewMessage = inviteUrl
-    ? `${inviterName} invited you to join ${familyName} on HosynQ. Open the app and enter Family ID ${familyId}, or tap ${inviteUrl}`
-    : `${inviterName} invited you to join ${familyName} on HosynQ. Open the app and enter Family ID ${familyId}, or tap [invite link].`;
+  // The message text, with the link on its own line so it's clearly a link
+  // (and stays tappable in SMS / WhatsApp, which brackets can break).
+  const inviteIntro = `${inviterName} invited you to join ${familyName} on HosynQ. Open the app and enter Family ID ${familyId}.`;
+  const LINK_LABEL = 'Or tap this link to join:';
+  const buildInviteMessage = (url: string) =>
+    url ? `${inviteIntro}\n\n${LINK_LABEL}\n${url}` : inviteIntro;
 
   // 1. Share invite link via native system share dialog
   const handleShareInviteLink = async () => {
@@ -78,9 +82,7 @@ const InviteFamilyBottomSheet: React.FC<InviteFamilyBottomSheetProps> = ({
     }
 
     const finalUrl = currentUrl || '';
-    const shareMessage = finalUrl
-      ? `${inviterName} invited you to join ${familyName} on HosynQ. Open the app and enter Family ID ${familyId}, or tap ${finalUrl}`
-      : `${inviterName} invited you to join ${familyName} on HosynQ. Open the app and enter Family ID ${familyId}`;
+    const shareMessage = buildInviteMessage(finalUrl);
 
     try {
       await Share.share({
@@ -95,10 +97,7 @@ const InviteFamilyBottomSheet: React.FC<InviteFamilyBottomSheetProps> = ({
 
   // 2. Send via SMS
   const handleSendSms = () => {
-    const finalUrl = invitation?.url || '';
-    const shareMessage = finalUrl
-      ? `${inviterName} invited you to join ${familyName} on HosynQ. Open the app and enter Family ID ${familyId}, or tap ${finalUrl}`
-      : `${inviterName} invited you to join ${familyName} on HosynQ. Open the app and enter Family ID ${familyId}`;
+    const shareMessage = buildInviteMessage(invitation?.url || '');
 
     Linking.openURL(`sms:?body=${encodeURIComponent(shareMessage)}`).catch(
       (err) => {
@@ -110,6 +109,7 @@ const InviteFamilyBottomSheet: React.FC<InviteFamilyBottomSheetProps> = ({
 
   // 3. Copy message to clipboard
   const handleCopyMessage = () => {
+    Clipboard.setString(buildInviteMessage(inviteUrl));
     setCopiedFeedback(true);
     onCopyMessage?.();
     setTimeout(() => {
@@ -156,7 +156,14 @@ const InviteFamilyBottomSheet: React.FC<InviteFamilyBottomSheetProps> = ({
                   <CircleThreeDotsLoader size={16} dotSize={3} color={Colors.primary} />
                 )}
               </View>
-              <Text style={styles.previewBody}>{previewMessage}</Text>
+              <Text style={styles.previewBody}>{inviteIntro}</Text>
+              <Text style={styles.previewLinkLabel}>{LINK_LABEL}</Text>
+              <Text
+                style={[styles.previewLink, !inviteUrl && styles.previewLinkPending]}
+                selectable
+              >
+                {inviteUrl || 'Creating your invite link…'}
+              </Text>
             </View>
 
             {/* Options Group Container */}
@@ -386,6 +393,24 @@ const styles = StyleSheet.create({
     letterSpacing: 1.5,
     fontFamily: 'Roboto-SemiBold',
     textTransform: 'uppercase',
+  },
+  previewLinkLabel: {
+    marginTop: 10,
+    color: Colors.textSecondary,
+    fontSize: RFValue(12),
+    fontFamily: 'Roboto-Medium',
+  },
+  previewLink: {
+    marginTop: 4,
+    color: Colors.primary,
+    fontSize: RFValue(12.5),
+    fontFamily: 'Roboto-Medium',
+    textDecorationLine: 'underline',
+  },
+  previewLinkPending: {
+    color: Colors.textSecondary,
+    textDecorationLine: 'none',
+    fontStyle: 'italic',
   },
   previewBody: {
     color: '#E2E8F0',

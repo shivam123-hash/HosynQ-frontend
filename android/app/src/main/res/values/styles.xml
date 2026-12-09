@@ -4,6 +4,8 @@
     <style name="AppTheme" parent="Theme.AppCompat.DayNight.NoActionBar">
         <!-- Customize your theme here. -->
         <item name="android:editTextBackground">@drawable/rn_edit_text_material</item>
+        <!-- Same navy as the video splash, so app launch has no white flash. -->
+        <item name="android:windowBackground">@color/splash_background</item>
     </style>
 
 </resources>

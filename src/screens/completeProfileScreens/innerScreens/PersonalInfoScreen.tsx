@@ -3,13 +3,15 @@ import {
   useAppDispatch,
   useAppSelector,
   updateLifeProfileSectionThunk,
-  fetchLifeProfileFullThunk,
+  fetchLifeProfileSummaryThunk,
+  fetchLifeProfileSectionThunk,
 } from '../../../redux';
 import { getMyMemberId, saveMyMemberId } from '../../../units/AsyncStorageManager';
 import PersonalInfoInputScreen from './PersonalInfoInputScreen';
 import PersonalInfoDetailsScreen from './PersonalInfoDetailsScreen';
 import { PersonalInfoData, WorkDetails } from '../components';
 import { AppErrorModal } from '../../../components';
+import { getSectionVisibility } from '../../../components/VisibilityDropdown';
 import {
   PersonalInfoInputFormData,
   DEFAULT_PERSONAL_INPUT_DATA,
@@ -60,6 +62,25 @@ const PersonalInfoScreen: React.FC<PersonalInfoScreenProps> = ({
   const backendPersonal =
     lifeProfileState?.full?.data?.personal || lifeProfileState?.personal;
 
+  // Opened without the personal section loaded yet (it no longer comes with a full-profile
+  // read at startup): load just this section.
+  const hasPersonal = Boolean(lifeProfileState?.full?.data?.personal);
+  useEffect(() => {
+    if (hasPersonal) return;
+    let cancelled = false;
+    (async () => {
+      const targetId = memberId || (await getMyMemberId());
+      if (targetId && !cancelled) {
+        dispatch(fetchLifeProfileSectionThunk({ memberId: targetId, section: 'personal' }));
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // Only on open; a save refreshes the section itself.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // Base information entered by user in earlier steps (BasicProfile / Auth)
   const baseFullName =
     baseProfile?.fullName ||
@@ -79,7 +100,7 @@ const PersonalInfoScreen: React.FC<PersonalInfoScreenProps> = ({
     '';
 
   // Normalize initial data: if backendPersonal has saved values, map ALL of them; otherwise start blank with base info
-  const normalizedData: PersonalInfoInputFormData = React.useMemo(() => {
+  const baseNormalizedData: PersonalInfoInputFormData = React.useMemo(() => {
     if (backendPersonal && Object.keys(backendPersonal).length > 0) {
       return mapBackendToPersonalForm(backendPersonal, {
         fullName: baseFullName,
@@ -121,6 +142,16 @@ const PersonalInfoScreen: React.FC<PersonalInfoScreenProps> = ({
       email: baseEmail,
     };
   }, [backendPersonal, initialData, baseFullName, baseEmail, baseFamilyRole]);
+
+  // "Who can see" comes from the profile's privacy block, not from the personal section.
+  const savedVisibility = getSectionVisibility(lifeProfileState?.full, 'personal');
+  const normalizedData: PersonalInfoInputFormData = React.useMemo(
+    () => ({
+      ...baseNormalizedData,
+      visibility: baseNormalizedData.visibility ?? savedVisibility,
+    }),
+    [baseNormalizedData, savedVisibility],
+  );
 
   const [currentMode, setCurrentMode] = useState<'input' | 'details'>(
     initialMode,
@@ -223,8 +254,10 @@ const PersonalInfoScreen: React.FC<PersonalInfoScreenProps> = ({
 
         // Immediately refetch the full life profile so Redux store has the updated progress & section data
         try {
-          console.log(`[PersonalInfo] Refreshing Life Profile: GET api/v1/family/members/${targetMemberId}/life-profile?view=full`);
-          await dispatch(fetchLifeProfileFullThunk({ memberId: targetMemberId }));
+          await Promise.all([
+            dispatch(fetchLifeProfileSectionThunk({ memberId: targetMemberId, section: 'personal' })),
+            dispatch(fetchLifeProfileSummaryThunk({ memberId: targetMemberId })),
+          ]);
         } catch (fetchErr) {
           console.log('[PersonalInfo] Error refreshing full profile after patch:', fetchErr);
         }

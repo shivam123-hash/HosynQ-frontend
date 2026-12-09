@@ -42,7 +42,12 @@ const REPEAT_FREQUENCY_OPTIONS = [
   '1 year',
   '2 years',
   'Once',
+  'Custom',
 ];
+
+const CUSTOM_REPEAT = 'Custom';
+
+import VisibilityDropdown, { type Visibility } from '../../../components/VisibilityDropdown';
 
 export interface HealthDoctorData {
   doctorName: string;
@@ -66,6 +71,8 @@ export interface HealthCheckupData {
   lastCheckup: string;
   nextCheckup: string;
   repeatEvery: string;
+  /** Days between checkups, only used when repeatEvery is 'Custom'. */
+  customDays?: string;
 }
 
 export interface HealthEyesightData {
@@ -77,6 +84,8 @@ export interface HealthEyesightData {
 }
 
 export interface HealthProfileFormValues {
+  /** Who in the family can see the health section. Left out, the saved setting stays. */
+  visibility?: Visibility;
   doctor: HealthDoctorData;
   hospital: HealthHospitalData;
   allergies: HealthItemChip[];
@@ -105,6 +114,7 @@ export const DEFAULT_HEALTH_FORM_VALUES: HealthProfileFormValues = {
     lastCheckup: '',
     nextCheckup: '',
     repeatEvery: '1 year',
+    customDays: '',
   },
   eyesight: {
     wears: 'Neither',
@@ -238,10 +248,13 @@ const HealthProfileInputScreen: React.FC<HealthProfileInputScreenProps> = ({
 
   // Keyboard and focus tracking
   const scrollViewRef = useRef<any>(null);
+  const customDaysInputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const [customDaysError, setCustomDaysError] = useState(false);
+  const isCustomRepeat = form.checkups.repeatEvery === CUSTOM_REPEAT;
+  const customDaysNumber = Number(form.checkups.customDays || '');
+  const hasValidCustomDays =
+    Number.isInteger(customDaysNumber) && customDaysNumber > 0;
   const [keyboardHeight, setKeyboardHeight] = useState(0);
-  const [allergiesY, setAllergiesY] = useState(0);
-  const [conditionsY, setConditionsY] = useState(0);
-  const [medicationsY, setMedicationsY] = useState(0);
 
   useEffect(() => {
     const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
@@ -274,39 +287,18 @@ const HealthProfileInputScreen: React.FC<HealthProfileInputScreenProps> = ({
   };
 
   const handleOpenAddAllergy = () => {
+    // Only opens the field; its autoFocus scrolls it above the keyboard once.
     setIsAddingAllergy(true);
-    setTimeout(() => {
-      if (scrollViewRef.current && allergiesY > 0) {
-        scrollViewRef.current.scrollTo({
-          y: Math.max(0, allergiesY - 60),
-          animated: true,
-        });
-      }
-    }, 120);
   };
 
   const handleOpenAddCondition = () => {
+    // Only opens the field; its autoFocus scrolls it above the keyboard once.
     setIsAddingCondition(true);
-    setTimeout(() => {
-      if (scrollViewRef.current && conditionsY > 0) {
-        scrollViewRef.current.scrollTo({
-          y: Math.max(0, conditionsY - 60),
-          animated: true,
-        });
-      }
-    }, 120);
   };
 
   const handleOpenAddMedication = () => {
+    // Only opens the field; its autoFocus scrolls it above the keyboard once.
     setIsAddingMedication(true);
-    setTimeout(() => {
-      if (scrollViewRef.current && medicationsY > 0) {
-        scrollViewRef.current.scrollTo({
-          y: Math.max(0, medicationsY - 60),
-          animated: true,
-        });
-      }
-    }, 120);
   };
 
   const handleRemoveAllergy = (id: string) => {
@@ -329,7 +321,13 @@ const HealthProfileInputScreen: React.FC<HealthProfileInputScreenProps> = ({
       ...prev,
       allergies: [...prev.allergies, newChip],
     }));
+    // The field stays open and focused, so the keyboard does not drop and
+    // the screen does not jump; tap outside (or leave it empty) to close.
     setNewAllergyText('');
+  };
+
+  const handleAllergyBlur = () => {
+    if (newAllergyText.trim()) handleAddAllergy();
     setIsAddingAllergy(false);
   };
 
@@ -353,7 +351,13 @@ const HealthProfileInputScreen: React.FC<HealthProfileInputScreenProps> = ({
       ...prev,
       conditions: [...prev.conditions, newChip],
     }));
+    // The field stays open and focused, so the keyboard does not drop and
+    // the screen does not jump; tap outside (or leave it empty) to close.
     setNewConditionText('');
+  };
+
+  const handleConditionBlur = () => {
+    if (newConditionText.trim()) handleAddCondition();
     setIsAddingCondition(false);
   };
 
@@ -377,12 +381,32 @@ const HealthProfileInputScreen: React.FC<HealthProfileInputScreenProps> = ({
       ...prev,
       medications: [...prev.medications, newChip],
     }));
+    // The field stays open and focused, so the keyboard does not drop and
+    // the screen does not jump; tap outside (or leave it empty) to close.
     setNewMedicationText('');
+  };
+
+  const handleMedicationBlur = () => {
+    if (newMedicationText.trim()) handleAddMedication();
     setIsAddingMedication(false);
   };
 
   const handleSave = () => {
-    onSave?.(form);
+    if (isCustomRepeat && !hasValidCustomDays) {
+      setCustomDaysError(true);
+      customDaysInputRef.current?.focus();
+      return;
+    }
+    const pending = (text: string, list: HealthItemChip[]) =>
+      text.trim()
+        ? [...list, { id: Date.now().toString(), label: text.trim() }]
+        : list;
+    onSave?.({
+      ...form,
+      allergies: pending(newAllergyText, form.allergies),
+      conditions: pending(newConditionText, form.conditions),
+      medications: pending(newMedicationText, form.medications),
+    });
   };
 
   return (
@@ -411,7 +435,9 @@ const HealthProfileInputScreen: React.FC<HealthProfileInputScreenProps> = ({
           style={styles.scrollContainer}
           contentContainerStyle={[
             styles.scrollContent,
-            keyboardHeight > 0
+            // iOS already lifts the content with KeyboardAvoidingView; adding the
+            // keyboard height again made the list jump (flicker) on every focus.
+            Platform.OS === 'android' && keyboardHeight > 0
               ? { paddingBottom: keyboardHeight + 100 }
               : null,
           ]}
@@ -574,10 +600,7 @@ const HealthProfileInputScreen: React.FC<HealthProfileInputScreenProps> = ({
           </Text>
 
           {/* Allergies */}
-          <View
-            style={styles.fieldGroup}
-            onLayout={(e) => setAllergiesY(e.nativeEvent.layout.y)}
-          >
+          <View style={styles.fieldGroup}>
             <Text style={styles.fieldLabel}>Allergies</Text>
             <View style={styles.chipsContainer}>
               <View style={styles.chipsRow}>
@@ -603,9 +626,12 @@ const HealthProfileInputScreen: React.FC<HealthProfileInputScreenProps> = ({
                     placeholder="e.g. Peanuts · Severe"
                     placeholderTextColor="#60728B"
                     autoFocus
-                    onFocus={handleInputFocus}
                     onChangeText={setNewAllergyText}
+                    onFocus={handleInputFocus}
                     onSubmitEditing={handleAddAllergy}
+                    onBlur={handleAllergyBlur}
+                    blurOnSubmit={false}
+                    returnKeyType="done"
                   />
                   <TouchableOpacity
                     onPress={handleAddAllergy}
@@ -627,10 +653,7 @@ const HealthProfileInputScreen: React.FC<HealthProfileInputScreenProps> = ({
           </View>
 
           {/* Conditions */}
-          <View
-            style={styles.fieldGroup}
-            onLayout={(e) => setConditionsY(e.nativeEvent.layout.y)}
-          >
+          <View style={styles.fieldGroup}>
             <Text style={styles.fieldLabel}>Conditions</Text>
             <View style={styles.chipsContainer}>
               <View style={styles.chipsRow}>
@@ -656,9 +679,12 @@ const HealthProfileInputScreen: React.FC<HealthProfileInputScreenProps> = ({
                     placeholder="e.g. Asthma · since 2018"
                     placeholderTextColor="#60728B"
                     autoFocus
-                    onFocus={handleInputFocus}
                     onChangeText={setNewConditionText}
+                    onFocus={handleInputFocus}
                     onSubmitEditing={handleAddCondition}
+                    onBlur={handleConditionBlur}
+                    blurOnSubmit={false}
+                    returnKeyType="done"
                   />
                   <TouchableOpacity
                     onPress={handleAddCondition}
@@ -685,10 +711,7 @@ const HealthProfileInputScreen: React.FC<HealthProfileInputScreenProps> = ({
           </Text>
 
           {/* Regular medicines */}
-          <View
-            style={styles.fieldGroup}
-            onLayout={(e) => setMedicationsY(e.nativeEvent.layout.y)}
-          >
+          <View style={styles.fieldGroup}>
             <Text style={styles.fieldLabel}>Regular medicines</Text>
             <View style={styles.chipsContainer}>
               <View style={styles.chipsRow}>
@@ -714,9 +737,12 @@ const HealthProfileInputScreen: React.FC<HealthProfileInputScreenProps> = ({
                     placeholder="e.g. Omega 3 · daily"
                     placeholderTextColor="#60728B"
                     autoFocus
-                    onFocus={handleInputFocus}
                     onChangeText={setNewMedicationText}
+                    onFocus={handleInputFocus}
                     onSubmitEditing={handleAddMedication}
+                    onBlur={handleMedicationBlur}
+                    blurOnSubmit={false}
+                    returnKeyType="done"
                   />
                   <TouchableOpacity
                     onPress={handleAddMedication}
@@ -815,6 +841,57 @@ const HealthProfileInputScreen: React.FC<HealthProfileInputScreenProps> = ({
               <Feather name="chevron-down" size={18} color="#8E9BAE" />
             </TouchableOpacity>
           </View>
+
+          {/* Custom repeat: number of days, only while "Custom" is selected */}
+          {isCustomRepeat ? (
+            <View style={styles.fieldGroup}>
+              <Text style={styles.fieldLabel}>Repeat after</Text>
+              <View
+                style={[
+                  styles.iconInputContainer,
+                  customDaysError && styles.inputErrorBorder,
+                ]}
+              >
+                <TextInput
+                  ref={customDaysInputRef}
+                  testID="custom-repeat-days-input"
+                  style={styles.iconTextInput}
+                  value={form.checkups.customDays || ''}
+                  placeholder="Enter number of days"
+                  placeholderTextColor="#60728B"
+                  keyboardType="number-pad"
+                  maxLength={4}
+                  returnKeyType="done"
+                  onFocus={handleInputFocus}
+                  onChangeText={(text) => {
+                    const digits = text.replace(/[^0-9]/g, '');
+                    if (customDaysError) setCustomDaysError(false);
+                    updateForm((prev) => ({
+                      ...prev,
+                      checkups: { ...prev.checkups, customDays: digits },
+                    }));
+                  }}
+                />
+                <Text style={styles.inputSuffixText}>
+                  {customDaysNumber === 1 ? 'day' : 'days'}
+                </Text>
+              </View>
+              <Text
+                style={[
+                  styles.helperText,
+                  customDaysError && styles.inputErrorText,
+                ]}
+              >
+                {customDaysError
+                  ? 'Enter how many days between checkups'
+                  : hasValidCustomDays
+                  ? `Checkup repeats every ${customDaysNumber} ${
+                      customDaysNumber === 1 ? 'day' : 'days'
+                    }`
+                  : 'How many days after a checkup should the next one be?'}
+              </Text>
+            </View>
+          ) : null}
 
           {/* SECTION 6: EYESIGHT */}
           <Text style={[styles.sectionHeader, styles.sectionHeaderSpaced]}>
@@ -930,6 +1007,16 @@ const HealthProfileInputScreen: React.FC<HealthProfileInputScreenProps> = ({
                 : 'Attach prescription or reports'}
             </Text>
           </TouchableOpacity>
+
+          {/* Who in the family can see this section */}
+          <View style={{ marginTop: 24 }}>
+            <VisibilityDropdown
+              value={form.visibility ?? 'ONLY_ME'}
+              onChange={(v) => setForm((prev) => ({ ...prev, visibility: v }))}
+              boxStyle={styles.pickerField}
+              labelStyle={styles.fieldLabel}
+            />
+          </View>
         </ScrollView>
 
         {/* Bottom Save Button */}
@@ -1060,6 +1147,11 @@ const HealthProfileInputScreen: React.FC<HealthProfileInputScreenProps> = ({
                           ...prev,
                           checkups: { ...prev.checkups, repeatEvery: opt },
                         }));
+                        setCustomDaysError(false);
+                        if (opt === CUSTOM_REPEAT && !hasValidCustomDays) {
+                          // Let the picker close, then put the cursor in the days box.
+                          setTimeout(() => customDaysInputRef.current?.focus(), 350);
+                        }
                       }
                       setDropdownConfig((prev) => ({ ...prev, visible: false }));
                     }}
@@ -1341,6 +1433,18 @@ const styles = StyleSheet.create({
   searchPickerText: {
     color: '#FFFFFF',
     fontSize: RFValue(13.5),
+  },
+  inputSuffixText: {
+    color: '#8E9BAE',
+    fontSize: RFValue(13),
+    fontFamily: 'Roboto-Medium',
+    marginLeft: 8,
+  },
+  inputErrorBorder: {
+    borderColor: '#E5484D',
+  },
+  inputErrorText: {
+    color: '#E5484D',
   },
   helperText: {
     color: '#60728B',

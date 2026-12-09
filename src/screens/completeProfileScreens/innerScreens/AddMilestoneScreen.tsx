@@ -9,13 +9,13 @@ import {
   TextInput,
   Switch,
   Image,
-  Alert,
   Platform,
   KeyboardAvoidingView,
   Keyboard,
   findNodeHandle,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useMemberName } from '../../../hooks/useMemberName';
 import Feather from '@react-native-vector-icons/feather';
 import ImagePicker from 'react-native-image-crop-picker';
 import { RFValue } from 'react-native-responsive-fontsize';
@@ -27,10 +27,11 @@ import { useAppDispatch } from '../../../redux/store';
 import {
   updateLifeProfileSectionThunk,
   fetchLifeProfileSectionThunk,
-  fetchLifeProfileFullThunk,
+  fetchLifeProfileSummaryThunk,
 } from '../../../redux/features/lifeProfile/lifeProfileSlice';
 import { getMyMemberId } from '../../../units/AsyncStorageManager';
 import { buildMilestoneItemPayload } from './vaccinationPayloadUtils';
+import { appAlert } from '../../../components/AppAlert';
 
 export type MilestoneType =
   | 'Physical'
@@ -79,12 +80,14 @@ const formatMilestoneDate = (date: Date): string => {
 
 const AddMilestoneScreen: React.FC<AddMilestoneScreenProps> = ({
   memberId,
-  childName = 'Aarav',
+  childName: childNameProp,
   initialData,
   onClose,
   onSave,
 }) => {
   const insets = useSafeAreaInsets();
+  const { firstName: memberFirstName } = useMemberName(memberId);
+  const childName = childNameProp || memberFirstName;
   const dispatch = useAppDispatch();
 
   const [title, setTitle] = useState<string>(initialData?.title || '');
@@ -134,7 +137,7 @@ const AddMilestoneScreen: React.FC<AddMilestoneScreenProps> = ({
   };
 
   const handlePickPhoto = () => {
-    Alert.alert('Add Photo', 'Choose an option', [
+    appAlert('Add Photo', 'Choose an option', [
       {
         text: 'Take Photo',
         onPress: async () => {
@@ -179,7 +182,7 @@ const AddMilestoneScreen: React.FC<AddMilestoneScreenProps> = ({
 
   const handleSave = async () => {
     if (!title.trim()) {
-      Alert.alert('Required', 'Please describe what milestone happened.');
+      appAlert('Required', 'Please describe what milestone happened.');
       return;
     }
 
@@ -236,7 +239,7 @@ const AddMilestoneScreen: React.FC<AddMilestoneScreenProps> = ({
                 section: 'vaccination',
               }),
             ),
-            dispatch(fetchLifeProfileFullThunk({ memberId: targetMemberId })),
+            dispatch(fetchLifeProfileSummaryThunk({ memberId: targetMemberId })),
           ]);
         } catch (refetchErr) {
           console.warn('[AddMilestone] Refetch warning:', refetchErr);
@@ -247,7 +250,7 @@ const AddMilestoneScreen: React.FC<AddMilestoneScreenProps> = ({
       onClose?.();
     } catch (err: any) {
       console.error('[AddMilestone] Save failed:', err);
-      Alert.alert(
+      appAlert(
         'Save Failed',
         err?.message || 'Could not save milestone record. Please try again.',
       );

@@ -3,7 +3,9 @@ import {
   View,
   Text,
   TextInput,
-  TouchableOpacity,
+  TouchableOpacity as RNTouchableOpacity,
+  TouchableOpacityProps,
+  GestureResponderEvent,
   ScrollView,
   StyleSheet,
   StatusBar,
@@ -27,6 +29,7 @@ import {
   parseDateTimeString,
 } from '../../../components';
 import { PersonalInfoHeader } from '../components';
+import VisibilityDropdown from '../../../components/VisibilityDropdown';
 import {
   PersonalInfoInputFormData,
   DEFAULT_PERSONAL_INPUT_DATA,
@@ -95,6 +98,22 @@ const COMMUTE_OPTIONS = [
 const COLLEGE_YEARS = ['1st year', '2nd year', '3rd year', '4th year', '5th year'];
 const COLLEGE_SEMESTERS = ['Sem 1', 'Sem 2', 'Sem 3', 'Sem 4', 'Sem 5', 'Sem 6', 'Sem 7', 'Sem 8'];
 
+/**
+ * Every tap on this screen that is not a text field (chips, selectors,
+ * switches' neighbours, Save) closes the keyboard first. Moving from one
+ * input to another keeps it open, because focus goes straight to the next
+ * TextInput without passing through here.
+ */
+const TouchableOpacity = ({ onPress, ...rest }: TouchableOpacityProps) => (
+  <RNTouchableOpacity
+    {...rest}
+    onPress={(e: GestureResponderEvent) => {
+      Keyboard.dismiss();
+      onPress?.(e);
+    }}
+  />
+);
+
 const BUSINESS_TYPES = [
   'Services',
   'Shop / Retail',
@@ -108,8 +127,6 @@ const RETIRED_WORKED_IN = [
   'Government',
   'Private company',
   'Own business',
-  'Armed forces',
-  'Teaching',
   'Other',
 ];
 
@@ -395,7 +412,7 @@ const PersonalInfoInputScreen: React.FC<PersonalInfoInputScreenProps> = ({
 
           {/* Full name * */}
           <View style={styles.fieldGroup}>
-            <Text style={styles.fieldLabel}>Full name *</Text>
+            <Text style={styles.fieldLabel}>Full name</Text>
             <TextInput
               style={styles.inputBox}
               value={formData.fullName}
@@ -407,7 +424,7 @@ const PersonalInfoInputScreen: React.FC<PersonalInfoInputScreenProps> = ({
 
           {/* Nickname (optional) */}
           <View style={styles.fieldGroup}>
-            <Text style={styles.fieldLabel}>Nickname (optional)</Text>
+            <Text style={styles.fieldLabel}>Nickname</Text>
             <TextInput
               style={styles.inputBox}
               value={formData.nickname}
@@ -421,7 +438,7 @@ const PersonalInfoInputScreen: React.FC<PersonalInfoInputScreenProps> = ({
 
           {/* Email * */}
           <View style={styles.fieldGroup} onLayout={trackFieldPosition('email')}>
-            <Text style={styles.fieldLabel}>Email *</Text>
+            <Text style={styles.fieldLabel}>Email</Text>
             <View style={styles.inputWithIcon}>
               <TextInput
                 style={[styles.inputBox, styles.inputFlex, errors.email && styles.inputError]}
@@ -449,7 +466,7 @@ const PersonalInfoInputScreen: React.FC<PersonalInfoInputScreenProps> = ({
 
           {/* Family role * */}
           <View style={styles.fieldGroup}>
-            <Text style={styles.fieldLabel}>Family role *</Text>
+            <Text style={styles.fieldLabel}>Family role</Text>
             <TouchableOpacity
               activeOpacity={0.7}
               style={styles.selectorBox}
@@ -462,7 +479,7 @@ const PersonalInfoInputScreen: React.FC<PersonalInfoInputScreenProps> = ({
 
           {/* Gender */}
           <View style={styles.fieldGroup}>
-            <Text style={styles.fieldLabel}>Gender (optional, pick one)</Text>
+            <Text style={styles.fieldLabel}>Gender (pick one)</Text>
             <View style={styles.pillsRow}>
               {GENDER_OPTIONS.map((g) => {
                 const isSelected = formData.gender === g;
@@ -492,7 +509,7 @@ const PersonalInfoInputScreen: React.FC<PersonalInfoInputScreenProps> = ({
 
           {/* Birth date * */}
           <View style={styles.fieldGroup} onLayout={trackFieldPosition('birthDate')}>
-            <Text style={styles.fieldLabel}>Birth date *</Text>
+            <Text style={styles.fieldLabel}>Birth date</Text>
             <TouchableOpacity
               activeOpacity={0.7}
               style={[styles.selectorBox, errors.birthDate && styles.inputError]}
@@ -701,7 +718,7 @@ const PersonalInfoInputScreen: React.FC<PersonalInfoInputScreenProps> = ({
 
               {/* School name * */}
               <View style={styles.fieldGroup}>
-                <Text style={styles.fieldLabel}>School name *</Text>
+                <Text style={styles.fieldLabel}>School name</Text>
                 <TextInput
                   style={styles.inputBox}
                   value={formData.schoolName}
@@ -730,7 +747,7 @@ const PersonalInfoInputScreen: React.FC<PersonalInfoInputScreenProps> = ({
               {/* Class and Section side by side */}
               <View style={styles.sideBySideRow}>
                 <View style={styles.sideColumn}>
-                  <Text style={styles.fieldLabel}>Class *</Text>
+                  <Text style={styles.fieldLabel}>Class</Text>
                   <TextInput
                     style={styles.inputBox}
                     value={formData.classGrade}
@@ -753,7 +770,7 @@ const PersonalInfoInputScreen: React.FC<PersonalInfoInputScreenProps> = ({
 
               {/* Roll number (optional) */}
               <View style={styles.fieldGroup}>
-                <Text style={styles.fieldLabel}>Roll number (optional)</Text>
+                <Text style={styles.fieldLabel}>Roll number</Text>
                 <TextInput
                   style={styles.inputBox}
                   value={formData.rollNumber}
@@ -765,7 +782,7 @@ const PersonalInfoInputScreen: React.FC<PersonalInfoInputScreenProps> = ({
 
               {/* School location * */}
               <View style={styles.fieldGroup}>
-                <Text style={styles.fieldLabel}>School location *</Text>
+                <Text style={styles.fieldLabel}>School location</Text>
                 <View style={styles.inputWithIcon}>
                   <TextInput
                     style={[styles.inputBox, styles.inputFlex]}
@@ -834,7 +851,7 @@ const PersonalInfoInputScreen: React.FC<PersonalInfoInputScreenProps> = ({
 
               {/* College name * */}
               <View style={styles.fieldGroup}>
-                <Text style={styles.fieldLabel}>College name *</Text>
+                <Text style={styles.fieldLabel}>College name</Text>
                 <TextInput
                   style={styles.inputBox}
                   value={formData.collegeName}
@@ -858,7 +875,7 @@ const PersonalInfoInputScreen: React.FC<PersonalInfoInputScreenProps> = ({
 
               {/* Course * */}
               <View style={styles.fieldGroup}>
-                <Text style={styles.fieldLabel}>Course *</Text>
+                <Text style={styles.fieldLabel}>Course</Text>
                 <TextInput
                   style={styles.inputBox}
                   value={formData.course}
@@ -870,7 +887,7 @@ const PersonalInfoInputScreen: React.FC<PersonalInfoInputScreenProps> = ({
 
               {/* Specialisation (optional) */}
               <View style={styles.fieldGroup}>
-                <Text style={styles.fieldLabel}>Specialisation (optional)</Text>
+                <Text style={styles.fieldLabel}>Specialisation</Text>
                 <TextInput
                   style={styles.inputBox}
                   value={formData.specialisation}
@@ -883,7 +900,7 @@ const PersonalInfoInputScreen: React.FC<PersonalInfoInputScreenProps> = ({
               {/* Year and Semester side by side */}
               <View style={styles.sideBySideRow}>
                 <View style={styles.sideColumn}>
-                  <Text style={styles.fieldLabel}>Year *</Text>
+                  <Text style={styles.fieldLabel}>Year</Text>
                   <TouchableOpacity
                     activeOpacity={0.7}
                     style={styles.selectorBox}
@@ -909,7 +926,7 @@ const PersonalInfoInputScreen: React.FC<PersonalInfoInputScreenProps> = ({
 
               {/* Enrolment number (optional) */}
               <View style={styles.fieldGroup}>
-                <Text style={styles.fieldLabel}>Enrolment number (optional)</Text>
+                <Text style={styles.fieldLabel}>Enrolment number</Text>
                 <TextInput
                   style={styles.inputBox}
                   value={formData.enrolmentNumber}
@@ -921,7 +938,7 @@ const PersonalInfoInputScreen: React.FC<PersonalInfoInputScreenProps> = ({
 
               {/* Campus location * */}
               <View style={styles.fieldGroup}>
-                <Text style={styles.fieldLabel}>Campus location *</Text>
+                <Text style={styles.fieldLabel}>Campus location</Text>
                 <View style={styles.inputWithIcon}>
                   <TextInput
                     style={[styles.inputBox, styles.inputFlex]}
@@ -957,7 +974,10 @@ const PersonalInfoInputScreen: React.FC<PersonalInfoInputScreenProps> = ({
                 </View>
                 <Switch
                   value={formData.staysInHostel}
-                  onValueChange={(v) => updateField('staysInHostel', v)}
+                  onValueChange={(v) => {
+                    Keyboard.dismiss();
+                    updateField('staysInHostel', v);
+                  }}
                   trackColor={{ false: '#334155', true: '#F0913A' }}
                   thumbColor="#FFFFFF"
                 />
@@ -1000,7 +1020,7 @@ const PersonalInfoInputScreen: React.FC<PersonalInfoInputScreenProps> = ({
 
               {/* Company name * */}
               <View style={styles.fieldGroup}>
-                <Text style={styles.fieldLabel}>Company name *</Text>
+                <Text style={styles.fieldLabel}>Company name</Text>
                 <TextInput
                   style={styles.inputBox}
                   value={formData.companyName}
@@ -1012,7 +1032,7 @@ const PersonalInfoInputScreen: React.FC<PersonalInfoInputScreenProps> = ({
 
               {/* Designation * */}
               <View style={styles.fieldGroup}>
-                <Text style={styles.fieldLabel}>Designation *</Text>
+                <Text style={styles.fieldLabel}>Designation</Text>
                 <TextInput
                   style={styles.inputBox}
                   value={formData.designation}
@@ -1024,7 +1044,7 @@ const PersonalInfoInputScreen: React.FC<PersonalInfoInputScreenProps> = ({
 
               {/* Department (optional) */}
               <View style={styles.fieldGroup}>
-                <Text style={styles.fieldLabel}>Department (optional)</Text>
+                <Text style={styles.fieldLabel}>Department</Text>
                 <TextInput
                   style={styles.inputBox}
                   value={formData.department}
@@ -1067,7 +1087,7 @@ const PersonalInfoInputScreen: React.FC<PersonalInfoInputScreenProps> = ({
               {/* Office location */}
               {formData.workMode !== 'Work from home' && (
                 <View style={styles.fieldGroup}>
-                  <Text style={styles.fieldLabel}>Office location *</Text>
+                  <Text style={styles.fieldLabel}>Office location</Text>
                   <View style={styles.inputWithIcon}>
                     <TextInput
                       style={[styles.inputBox, styles.inputFlex]}
@@ -1132,7 +1152,7 @@ const PersonalInfoInputScreen: React.FC<PersonalInfoInputScreenProps> = ({
 
               {/* CONTACT (OPTIONAL) */}
               <Text style={[styles.sectionHeader, { marginTop: 24 }]}>
-                CONTACT (OPTIONAL)
+                CONTACT
               </Text>
               <View style={styles.fieldGroup} onLayout={trackFieldPosition('workPhone')}>
                 <Text style={styles.fieldLabel}>Office phone</Text>
@@ -1174,7 +1194,7 @@ const PersonalInfoInputScreen: React.FC<PersonalInfoInputScreenProps> = ({
 
               {/* Business name * */}
               <View style={styles.fieldGroup}>
-                <Text style={styles.fieldLabel}>Business name *</Text>
+                <Text style={styles.fieldLabel}>Business name</Text>
                 <TextInput
                   style={styles.inputBox}
                   value={formData.businessName}
@@ -1186,23 +1206,27 @@ const PersonalInfoInputScreen: React.FC<PersonalInfoInputScreenProps> = ({
 
               {/* Type of business * */}
               <View style={styles.fieldGroup}>
-                <Text style={styles.fieldLabel}>Type of business *</Text>
+                <Text style={styles.fieldLabel}>Type of business</Text>
                 <TouchableOpacity
                   activeOpacity={0.7}
                   style={styles.selectorBox}
                   onPress={() => setModalType('businessType')}
                 >
-                  <Text style={styles.selectorText}>{formData.businessType}</Text>
+                  <Text
+                    style={[
+                      styles.selectorText,
+                      !formData.businessType && styles.selectorPlaceholder,
+                    ]}
+                  >
+                    {formData.businessType || 'Select the type of business'}
+                  </Text>
                   <Feather name="chevron-down" size={18} color="#94A3B8" />
                 </TouchableOpacity>
-                <Text style={styles.helperText}>
-                  Shop, Services, Manufacturing, Online, Professional practice, Other
-                </Text>
               </View>
 
               {/* What it does (optional) */}
               <View style={styles.fieldGroup}>
-                <Text style={styles.fieldLabel}>What it does (optional)</Text>
+                <Text style={styles.fieldLabel}>What it does</Text>
                 <TextInput
                   style={styles.inputBox}
                   value={formData.businessDescription}
@@ -1214,7 +1238,7 @@ const PersonalInfoInputScreen: React.FC<PersonalInfoInputScreenProps> = ({
 
               {/* Your role (optional) */}
               <View style={styles.fieldGroup}>
-                <Text style={styles.fieldLabel}>Your role (optional)</Text>
+                <Text style={styles.fieldLabel}>Your role</Text>
                 <TextInput
                   style={styles.inputBox}
                   value={formData.businessRole}
@@ -1226,7 +1250,7 @@ const PersonalInfoInputScreen: React.FC<PersonalInfoInputScreenProps> = ({
 
               {/* GSTIN (optional) */}
               <View style={styles.fieldGroup}>
-                <Text style={styles.fieldLabel}>GSTIN (optional)</Text>
+                <Text style={styles.fieldLabel}>GSTIN</Text>
                 <TextInput
                   style={styles.inputBox}
                   value={formData.gstin}
@@ -1241,7 +1265,7 @@ const PersonalInfoInputScreen: React.FC<PersonalInfoInputScreenProps> = ({
 
               {/* Business location * */}
               <View style={styles.fieldGroup}>
-                <Text style={styles.fieldLabel}>Business location *</Text>
+                <Text style={styles.fieldLabel}>Business location</Text>
                 <View style={styles.inputWithIcon}>
                   <TextInput
                     style={[styles.inputBox, styles.inputFlex]}
@@ -1268,7 +1292,7 @@ const PersonalInfoInputScreen: React.FC<PersonalInfoInputScreenProps> = ({
 
               {/* CONTACT (OPTIONAL) */}
               <Text style={[styles.sectionHeader, { marginTop: 24 }]}>
-                CONTACT (OPTIONAL)
+                CONTACT
               </Text>
               <View style={styles.fieldGroup} onLayout={trackFieldPosition('businessPhone')}>
                 <Text style={styles.fieldLabel}>Business phone</Text>
@@ -1304,7 +1328,7 @@ const PersonalInfoInputScreen: React.FC<PersonalInfoInputScreenProps> = ({
 
               {/* USUAL ROUTINE */}
               <Text style={[styles.sectionHeader, { marginTop: 24 }]}>
-                USUAL ROUTINE (OPTIONAL)
+                USUAL ROUTINE
               </Text>
               {renderTimePair(
                 'homemakerStartTime',
@@ -1336,7 +1360,10 @@ const PersonalInfoInputScreen: React.FC<PersonalInfoInputScreenProps> = ({
                 </View>
                 <Switch
                   value={formData.handlesSchoolRuns}
-                  onValueChange={(v) => updateField('handlesSchoolRuns', v)}
+                  onValueChange={(v) => {
+                    Keyboard.dismiss();
+                    updateField('handlesSchoolRuns', v);
+                  }}
                   trackColor={{ false: '#334155', true: '#F0913A' }}
                   thumbColor="#FFFFFF"
                 />
@@ -1359,7 +1386,7 @@ const PersonalInfoInputScreen: React.FC<PersonalInfoInputScreenProps> = ({
 
               {/* EARLIER WORK */}
               <Text style={[styles.sectionHeader, { marginTop: 24 }]}>
-                EARLIER WORK (OPTIONAL)
+                EARLIER WORK
               </Text>
 
               {/* Worked in (pick one) */}
@@ -1391,6 +1418,21 @@ const PersonalInfoInputScreen: React.FC<PersonalInfoInputScreenProps> = ({
                   })}
                 </View>
               </View>
+
+              {/* Earlier work: free text, only when "Other" is picked */}
+              {formData.workedIn === 'Other' && (
+                <View style={styles.fieldGroup}>
+                  <Text style={styles.fieldLabel}>Earlier work</Text>
+                  <TextInput
+                    style={styles.inputBox}
+                    value={formData.workedInOther}
+                    onChangeText={(t) => updateField('workedInOther', t)}
+                    placeholder="e.g. NGO, Armed forces, Farming"
+                    placeholderTextColor="#64748B"
+                    maxLength={100}
+                  />
+                </View>
+              )}
 
               {/* Last role */}
               <View style={styles.fieldGroup}>
@@ -1459,11 +1501,19 @@ const PersonalInfoInputScreen: React.FC<PersonalInfoInputScreenProps> = ({
 
               {/* DAILY ROUTINE (OPTIONAL) */}
               <Text style={[styles.sectionHeader, { marginTop: 24 }]}>
-                DAILY ROUTINE (OPTIONAL)
+                DAILY ROUTINE
               </Text>
               {renderTimePair('wakeUpTime', 'sleepTime', 'Wakes up', 'Sleeps')}
             </>
           )}
+
+          {/* Who in the family can see this section */}
+          <View style={{ marginTop: 24 }}>
+            <VisibilityDropdown
+              value={formData.visibility ?? 'EVERYONE'}
+              onChange={(v) => updateField('visibility', v)}
+            />
+          </View>
 
           <View style={{ height: 24 }} />
         </ScrollView>
@@ -1674,6 +1724,10 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: RFValue(13.5),
     fontFamily: 'Roboto-Medium',
+  },
+  selectorPlaceholder: {
+    color: '#64748B',
+    fontFamily: 'Roboto-Regular',
   },
   stepperBox: {
     height: 50,
