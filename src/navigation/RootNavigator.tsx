@@ -308,7 +308,7 @@ const RootNavigator: React.FC<RootNavigatorProps> = ({
         {(props) => (
           <JoinRequestsScreen
             {...props}
-            onBack={() => props.navigation.navigate('Members')}
+            onBack={() => props.navigation.popTo('Members')}
           />
         )}
       </Stack.Screen>
@@ -316,7 +316,7 @@ const RootNavigator: React.FC<RootNavigatorProps> = ({
         {(props) => (
           <InviteAdultScreen
             {...props}
-            onBack={() => props.navigation.navigate('Members')}
+            onBack={() => props.navigation.popTo('Members')}
           />
         )}
       </Stack.Screen>
@@ -324,7 +324,7 @@ const RootNavigator: React.FC<RootNavigatorProps> = ({
         {(props) => (
           <InvitationSentScreen
             {...props}
-            onBack={() => props.navigation.navigate('Members')}
+            onBack={() => props.navigation.popTo('Members')}
           />
         )}
       </Stack.Screen>
@@ -332,7 +332,7 @@ const RootNavigator: React.FC<RootNavigatorProps> = ({
         {(props) => (
           <AddChildScreen
             {...props}
-            onBack={() => props.navigation.navigate('Members')}
+            onBack={() => props.navigation.popTo('Members')}
           />
         )}
       </Stack.Screen>
@@ -340,7 +340,7 @@ const RootNavigator: React.FC<RootNavigatorProps> = ({
         {(props) => (
           <ChangeRoleScreen
             {...props}
-            onBack={() => props.navigation.navigate('Members')}
+            onBack={() => props.navigation.popTo('Members')}
           />
         )}
       </Stack.Screen>
@@ -348,7 +348,7 @@ const RootNavigator: React.FC<RootNavigatorProps> = ({
         {(props) => (
           <FamilyActionConfirmationScreen
             {...props}
-            onBack={() => props.navigation.navigate('Members')}
+            onBack={() => props.navigation.popTo('Members')}
           />
         )}
       </Stack.Screen>
@@ -356,7 +356,7 @@ const RootNavigator: React.FC<RootNavigatorProps> = ({
         {(props) => (
           <TransferOwnershipScreen
             {...props}
-            onBack={() => props.navigation.navigate('Members')}
+            onBack={() => props.navigation.popTo('Members')}
           />
         )}
       </Stack.Screen>
@@ -364,7 +364,7 @@ const RootNavigator: React.FC<RootNavigatorProps> = ({
         {(props) => (
           <DeleteFamilyScreen
             {...props}
-            onBack={() => props.navigation.navigate('Members')}
+            onBack={() => props.navigation.popTo('Members')}
           />
         )}
       </Stack.Screen>
@@ -372,7 +372,7 @@ const RootNavigator: React.FC<RootNavigatorProps> = ({
         {(props) => (
           <StaffScreen
             {...props}
-            onBack={() => props.navigation.navigate('Members')}
+            onBack={() => props.navigation.popTo('Members')}
           />
         )}
       </Stack.Screen>
@@ -580,7 +580,7 @@ const RootNavigator: React.FC<RootNavigatorProps> = ({
             <ProfileCompleteScreen
               memberName={memberName}
               nextMemberName="Anaya"
-              onDone={() => props.navigation.navigate('Members')}
+              onDone={() => props.navigation.popTo('Members')}
               onSetupNextMember={() =>
                 props.navigation.navigate('MemberProfile', { memberName: 'Anaya' })
               }

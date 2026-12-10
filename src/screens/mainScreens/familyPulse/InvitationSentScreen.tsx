@@ -11,8 +11,19 @@ export type InvitationSentScreenProps = Partial<
 
 export const InvitationSentScreen: React.FC<InvitationSentScreenProps> = ({
   navigation,
+  route,
   onBack,
 }) => {
+  const params = route?.params;
+  const contact = params?.contact?.trim() || '';
+  const displayContact =
+    params?.method === 'mobile' && contact && !contact.startsWith('+')
+      ? `+91 ${contact}`
+      : contact;
+  // Name is optional on the invite form; fall back to the email/phone.
+  const inviteeName = params?.name?.trim() || displayContact || 'your invitee';
+  const initial = (inviteeName.charAt(0) || '?').toUpperCase();
+
   const handleDone = () => {
     if (onBack) {
       onBack();
@@ -33,6 +44,11 @@ export const InvitationSentScreen: React.FC<InvitationSentScreenProps> = ({
       isScreen={true}
       onClose={handleDone}
       onInviteAnother={handleInviteAnother}
+      inviteeName={inviteeName}
+      inviteeContact={displayContact}
+      contactMethod={params?.method}
+      role={params?.role === 'Admin' ? 'Admin' : 'Adult'}
+      initial={initial}
     />
   );
 };

@@ -30,7 +30,9 @@ describe('MainTabScreen - Unified Navigation Bar', () => {
     const texts = textNodes.map((n) => n.props.children).flat();
 
     // Home content
-    expect(texts).toContain('HosynQ');
+    expect(
+      renderer.root.findAllByProps({ testID: 'app-top-bar-logo' }).length,
+    ).toBeGreaterThan(0);
     expect(texts).toContain('Good afternoon');
     expect(texts).toContain('Friday, 30 October');
   });
@@ -138,7 +140,9 @@ describe('MainTabScreen - Unified Navigation Bar', () => {
     const textNodes = renderer.root.findAllByType(Text);
     const texts = textNodes.map((n) => n.props.children).flat();
 
-    expect(texts).toContain('HosynQ');
+    expect(
+      renderer.root.findAllByProps({ testID: 'app-top-bar-logo' }).length,
+    ).toBeGreaterThan(0);
     expect(texts).toContain('Chats');
   });
 

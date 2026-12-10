@@ -61,7 +61,9 @@ describe('TasksScreen', () => {
     const texts = textNodes.map((n) => n.props.children).flat();
 
     // Brand & Title
-    expect(texts).toContain('HosynQ');
+    expect(
+      renderer.root.findAllByProps({ testID: 'app-top-bar-logo' }).length,
+    ).toBeGreaterThan(0);
     expect(texts).toContain('Tasks');
 
     // Segmented Tabs

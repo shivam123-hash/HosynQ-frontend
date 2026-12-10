@@ -27,6 +27,7 @@ import { AddStaffModal } from '../src/screens/mainScreens/familyPulse/AddStaffMo
 import { AddStaffScreen } from '../src/screens/mainScreens/familyPulse/AddStaffScreen';
 import { Provider } from 'react-redux';
 import { store } from '../src/redux/store';
+import familyServices from '../src/services/familyServices';
 import {
   setMyFamilyData,
   setPendingRequests,
@@ -136,7 +137,6 @@ describe('MEM-01 · Members Screen', () => {
     const onClose = jest.fn();
     const onInviteSomeone = jest.fn();
     const onAddChildProfile = jest.fn();
-    const onSelectMember = jest.fn();
     const onReviewJoinRequests = jest.fn();
 
     const renderer = await renderWithProvider(
@@ -145,7 +145,6 @@ describe('MEM-01 · Members Screen', () => {
         onClose={onClose}
         onInviteSomeone={onInviteSomeone}
         onAddChildProfile={onAddChildProfile}
-        onSelectMember={onSelectMember}
         onReviewJoinRequests={onReviewJoinRequests}
       />
     );
@@ -195,7 +194,6 @@ describe('MEM-01 · Members Screen', () => {
     const onClose = jest.fn();
     const onInviteSomeone = jest.fn();
     const onAddChildProfile = jest.fn();
-    const onSelectMember = jest.fn();
     const onReviewJoinRequests = jest.fn();
 
     const renderer = await renderWithProvider(
@@ -204,7 +202,6 @@ describe('MEM-01 · Members Screen', () => {
         onClose={onClose}
         onInviteSomeone={onInviteSomeone}
         onAddChildProfile={onAddChildProfile}
-        onSelectMember={onSelectMember}
         onReviewJoinRequests={onReviewJoinRequests}
       />
     );
@@ -242,7 +239,7 @@ describe('MEM-01 · Members Screen', () => {
     });
     expect(onReviewJoinRequests).toHaveBeenCalled();
 
-    // 5. Select a member row
+    // 5. Owner taps an admin row -> role change modal (no profile screen)
     const rohanRow = buttons.find((b) =>
       typeof b.props.accessibilityLabel === 'string' && b.props.accessibilityLabel.includes('Rohan')
     );
@@ -250,7 +247,10 @@ describe('MEM-01 · Members Screen', () => {
     await ReactTestRenderer.act(async () => {
       rohanRow?.props.onPress();
     });
-    expect(onSelectMember).toHaveBeenCalledWith(
+    const roleModalForRohan = renderer.root
+      .findAllByType(ChangeRoleModal)
+      .find((m) => m.props.visible === true);
+    expect(roleModalForRohan?.props.member).toEqual(
       expect.objectContaining({ id: 'rohan', name: 'Rohan', role: 'Admin' })
     );
 
@@ -355,12 +355,10 @@ describe('MEM-01 · Members Screen', () => {
   });
 
   it('owner tapping a child row opens ChildProfileActionModal; the Child badge opens role change', async () => {
-    const onSelectMember = jest.fn();
     const renderer = await renderWithProvider(
       <MembersModal
         visible={true}
         onClose={jest.fn()}
-        onSelectMember={onSelectMember}
       />
     );
 
@@ -380,8 +378,6 @@ describe('MEM-01 · Members Screen', () => {
     expect(childModal?.props.member).toEqual(
       expect.objectContaining({ id: 'mem-anaya', name: 'Anaya', role: 'Child' })
     );
-    expect(onSelectMember).not.toHaveBeenCalled();
-
     const anayaBadge = renderer.root.findAllByType(TouchableOpacity).find(
       (b) => b.props.accessibilityLabel === 'Change Anaya’s role, currently Child'
     );
@@ -395,6 +391,78 @@ describe('MEM-01 · Members Screen', () => {
     );
     expect(roleModal).toBeDefined();
     expect(roleModal?.props.member).toEqual(expect.objectContaining({ id: 'mem-anaya' }));
+  });
+
+  const seedViewerRole = (viewerRole: string) => {
+    const family = (store.getState() as any).family.myFamilyData.family;
+    store.dispatch(
+      setMyFamilyData({
+        inFamily: true,
+        pendingRequest: null,
+        family: {
+          ...family,
+          myRole: viewerRole,
+          members: family.members.map((m: any) => ({
+            ...m,
+            isYou: m.id === 'rohan',
+          })),
+        },
+      } as any)
+    );
+  };
+
+  const roleChangeButtons = (renderer: ReactTestRenderer.ReactTestRenderer) =>
+    renderer.root
+      .findAllByType(TouchableOpacity)
+      .filter(
+        (b) =>
+          typeof b.props.accessibilityLabel === 'string' &&
+          b.props.accessibilityLabel.startsWith('Change ')
+      );
+
+  it('admin can open a child profile action but cannot change roles', async () => {
+    seedViewerRole('FAMILY_ADMIN');
+    const renderer = await renderWithProvider(
+      <MembersModal visible={true} onClose={jest.fn()} />
+    );
+    const buttons = renderer.root.findAllByType(TouchableOpacity);
+
+    expect(roleChangeButtons(renderer)).toHaveLength(0);
+
+    const dadiRow = buttons.find(
+      (b) => b.props.accessibilityLabel === 'Dadi, Grandmother, Adult'
+    );
+    expect(dadiRow?.props.disabled).toBe(true);
+
+    const anayaRow = buttons.find(
+      (b) => b.props.accessibilityLabel === 'Anaya, Daughter · 15, Child'
+    );
+    expect(anayaRow?.props.disabled).toBe(false);
+    await ReactTestRenderer.act(async () => {
+      anayaRow?.props.onPress();
+    });
+    expect(
+      renderer.root
+        .findAllByType(ChildProfileActionModal)
+        .find((m) => m.props.visible === true)
+    ).toBeDefined();
+  });
+
+  it('adult member cannot press any member row or role badge', async () => {
+    seedViewerRole('ADULT_MEMBER');
+    const renderer = await renderWithProvider(
+      <MembersModal visible={true} onClose={jest.fn()} />
+    );
+    const memberRows = renderer.root
+      .findAllByType(TouchableOpacity)
+      .filter(
+        (b) =>
+          typeof b.props.accessibilityLabel === 'string' &&
+          /, (Owner|Admin|Adult|Child)$/.test(b.props.accessibilityLabel)
+      );
+    expect(memberRows.length).toBe(5);
+    memberRows.forEach((row) => expect(row.props.disabled).toBe(true));
+    expect(roleChangeButtons(renderer)).toHaveLength(0);
   });
 
   it('can be opened from FamilyHubModal when tapping Members card', async () => {
@@ -674,12 +742,36 @@ describe('MEM-03 · Invite an Adult Screen', () => {
     });
     expect(onShareInviteLink).toHaveBeenCalled();
 
-    // Send invite button
-    const sendBtn = buttons.find((b) => b.props.accessibilityLabel === 'Send invite');
+    // Fill in the phone number and name (no demo values are prefilled)
+    const inputs = renderer.root.findAllByType(TextInput);
+    const phoneInput = inputs.find((i) => i.props.accessibilityLabel === 'Mobile number');
+    const nameInput = inputs.find(
+      (i) => i.props.accessibilityLabel === 'Their name (optional)'
+    );
+    await ReactTestRenderer.act(async () => {
+      phoneInput?.props.onChangeText('98765 43210');
+      nameInput?.props.onChangeText('Meera');
+    });
+
+    // Send invite button: calls the invite API first, then onSendInvite
+    const inviteSpy = jest
+      .spyOn(familyServices, 'inviteMember')
+      .mockResolvedValue({ success: true } as any);
+    const sendBtn = renderer.root
+      .findAllByType(TouchableOpacity)
+      .find((b) => b.props.accessibilityLabel === 'Send invite');
     expect(sendBtn).toBeDefined();
     await ReactTestRenderer.act(async () => {
       sendBtn?.props.onPress();
     });
+    expect(inviteSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        phoneNumber: '+9198765 43210',
+        name: 'Meera',
+        role: 'FAMILY_ADMIN',
+      })
+    );
+    inviteSpy.mockRestore();
     expect(onSendInvite).toHaveBeenCalledWith(
       expect.objectContaining({
         method: 'mobile',
@@ -725,9 +817,8 @@ describe('MEM-03 · Invite an Adult Screen', () => {
 
 
 describe('MEM-04 · Invitation Sent Screen', () => {
-  it('renders Invite sent to Meera header, description, member card, and action buttons', async () => {
+  it('renders the invitee name, contact, member card, and action buttons (no share link)', async () => {
     const onClose = jest.fn();
-    const onShareLink = jest.fn();
     const onInviteAnother = jest.fn();
 
     const renderer = await renderWithProvider(
@@ -735,8 +826,8 @@ describe('MEM-04 · Invitation Sent Screen', () => {
         visible={true}
         onClose={onClose}
         inviteeName="Meera"
-        inviteePhone="+91 98765 43210"
-        onShareLink={onShareLink}
+        inviteeContact="+91 98765 43210"
+        contactMethod="mobile"
         onInviteAnother={onInviteAnother}
       />
     );
@@ -755,20 +846,18 @@ describe('MEM-04 · Invitation Sent Screen', () => {
     expect(texts).toContain('Adult · Invited just now');
     expect(texts).toContain('Waiting');
     expect(texts).toContain('Done');
-    expect(texts).toContain('Share invite link');
+    expect(texts).not.toContain('Share invite link');
     expect(texts).toContain('Invite someone else');
   });
 
-  it('triggers action callbacks for Done, Share invite link, and Invite someone else', async () => {
+  it('triggers action callbacks for Done and Invite someone else', async () => {
     const onClose = jest.fn();
-    const onShareLink = jest.fn();
     const onInviteAnother = jest.fn();
 
     const renderer = await renderWithProvider(
       <InvitationSentModal
         visible={true}
         onClose={onClose}
-        onShareLink={onShareLink}
         onInviteAnother={onInviteAnother}
       />
     );
@@ -783,15 +872,10 @@ describe('MEM-04 · Invitation Sent Screen', () => {
     });
     expect(onClose).toHaveBeenCalled();
 
-    // Share link button
-    const shareBtn = buttons.find(
-      (b) => b.props.accessibilityLabel === 'Share invite link'
-    );
-    expect(shareBtn).toBeDefined();
-    await ReactTestRenderer.act(async () => {
-      shareBtn?.props.onPress();
-    });
-    expect(onShareLink).toHaveBeenCalled();
+    // Share link button is gone
+    expect(
+      buttons.find((b) => b.props.accessibilityLabel === 'Share invite link')
+    ).toBeUndefined();
 
     // Invite someone else button
     const inviteAnotherBtn = buttons.find(
@@ -807,11 +891,23 @@ describe('MEM-04 · Invitation Sent Screen', () => {
   it('renders InvitationSentScreen directly and navigates back on done', async () => {
     const mockNavigate = jest.fn();
     const renderer = await renderWithProvider(
-      <InvitationSentScreen navigation={{ navigate: mockNavigate } as any} />
+      <InvitationSentScreen
+        navigation={{ navigate: mockNavigate } as any}
+        route={
+          {
+            params: { method: 'email', contact: 'shivam@example.com', name: 'Shivam' },
+          } as any
+        }
+      />
     );
 
     const texts = renderer.root.findAllByType(Text).map((t) => t.props.children);
-    expect(texts).toContain('Invite sent to Meera');
+    expect(texts).toContain('Invite sent to Shivam');
+    expect(
+      texts.some(
+        (t) => typeof t === 'string' && t.includes('We emailed shivam@example.com')
+      )
+    ).toBe(true);
 
     const buttons = renderer.root.findAllByType(TouchableOpacity);
     const doneBtn = buttons.find((b) => b.props.accessibilityLabel === 'Done');

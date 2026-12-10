@@ -8,4 +8,6 @@ export default {
   bottomNavCalendar: require('../assets/image/bottom_nav_calendar.png'),
   bottomNavChat: require('../assets/image/bottom_nav_chat.png'),
   bottomNavTasks: require('../assets/image/bottom_nav_tasks.png'),
+  // Header wordmark (HosynQNameIcon.png trimmed to the logo, 200x54)
+  hosynqNameLogo: require('../assets/image/HosynQNameLogo.png'),
 };

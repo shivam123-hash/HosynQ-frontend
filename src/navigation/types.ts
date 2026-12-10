@@ -184,7 +184,14 @@ export type RootStackParamList = {
   Members: undefined;
   JoinRequests: undefined;
   InviteAdult: undefined;
-  InvitationSent: undefined;
+  InvitationSent:
+    | {
+        method?: 'mobile' | 'email';
+        contact?: string;
+        name?: string;
+        role?: 'Adult' | 'Admin' | string;
+      }
+    | undefined;
   AddChild: undefined;
   ChangeRole: { member?: any } | undefined;
   FamilyActionConfirmation: { type?: any; memberName?: string } | undefined;

@@ -1,13 +1,31 @@
 import React, { memo, ReactNode } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Image } from 'react-native';
+import {
+  View,
+  Text,
+  StyleSheet,
+  TouchableOpacity,
+  Image,
+  useWindowDimensions,
+} from 'react-native';
 import Feather from '@react-native-vector-icons/feather';
 import Colors from '../units/Colors';
+import ImagePath from '../units/ImagePath';
 import {
   resolveAvatarBgColor,
   useOptionalRedux,
 } from '../screens/mainScreens/menuScreens/profileHelpers';
 
 const DEFAULT_AVATAR = require('../assets/image/default_avatar.png');
+
+// Wordmark is 200x54. Width follows the screen but stays inside the gap
+// between the avatar and the right icons on small phones.
+const LOGO_ASPECT = 200 / 54;
+const LOGO_MIN_WIDTH = 84;
+const LOGO_MAX_WIDTH = 116;
+export const getHeaderLogoWidth = (screenWidth: number) =>
+  Math.round(
+    Math.min(LOGO_MAX_WIDTH, Math.max(LOGO_MIN_WIDTH, screenWidth * 0.26)),
+  );
 
 export interface AppTopBarProps {
   userAvatarBg?: string;
@@ -39,6 +57,8 @@ const AppTopBar: React.FC<AppTopBarProps> = ({
   onCompassPress,
   leftComponent,
 }) => {
+  const { width: screenWidth } = useWindowDimensions();
+  const logoWidth = getHeaderLogoWidth(screenWidth);
   const { state: reduxState } = useOptionalRedux();
   const authUser = reduxState?.auth?.user;
 
@@ -98,7 +118,14 @@ const AppTopBar: React.FC<AppTopBarProps> = ({
 
       {/* Center Brand Title */}
       <View style={styles.brandContainer} pointerEvents="none">
-        <Text style={styles.brandTitle}>HosynQ</Text>
+        <Image
+          source={ImagePath.hosynqNameLogo}
+          style={{ width: logoWidth, height: logoWidth / LOGO_ASPECT }}
+          resizeMode="contain"
+          accessibilityRole="image"
+          accessibilityLabel="HosynQ"
+          testID="app-top-bar-logo"
+        />
       </View>
 
       {/* Right Actions: Compass & Notification Bell */}
@@ -177,12 +204,6 @@ const styles = StyleSheet.create({
     bottom: 0,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  brandTitle: {
-    fontSize: 20,
-    fontFamily: 'Roboto-Bold',
-    color: Colors.primary,
-    letterSpacing: -0.2,
   },
   rightActions: {
     flexDirection: 'row',

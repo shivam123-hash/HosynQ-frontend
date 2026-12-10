@@ -52,9 +52,9 @@ export const InviteAdultModal: React.FC<InviteAdultModalProps> = ({
   const { actionLoading } = useAppSelector((state) => state.family);
 
   const [method, setMethod] = useState<InviteMethod>('mobile');
-  const [phone, setPhone] = useState('98765 43210');
-  const [email, setEmail] = useState('meera@example.com');
-  const [name, setName] = useState('Meera');
+  const [phone, setPhone] = useState('');
+  const [email, setEmail] = useState('');
+  const [name, setName] = useState('');
   const [role, setRole] = useState<InviteRole>('Adult');
 
   const [isPhoneFocused, setIsPhoneFocused] = useState(false);
@@ -75,11 +75,6 @@ export const InviteAdultModal: React.FC<InviteAdultModalProps> = ({
       return;
     }
 
-    if (onSendInvite) {
-      onSendInvite({ method, contact, name: name.trim(), role });
-      return;
-    }
-
     setIsSubmitting(true);
     const assignedRole = role === 'Admin' ? 'FAMILY_ADMIN' : 'ADULT_MEMBER';
     const payload =
@@ -97,6 +92,12 @@ export const InviteAdultModal: React.FC<InviteAdultModalProps> = ({
 
     try {
       await dispatch(inviteAdultMemberThunk(payload)).unwrap();
+      setIsSubmitting(false);
+      // The invite now exists on the server; let the screen show "Invite sent".
+      if (onSendInvite) {
+        onSendInvite({ method, contact, name: name.trim(), role });
+        return;
+      }
       Alert.alert(
         'Invite Sent',
         `Invitation sent successfully to ${name.trim() || contact}.`

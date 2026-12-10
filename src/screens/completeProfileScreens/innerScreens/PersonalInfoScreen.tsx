@@ -5,6 +5,7 @@ import {
   updateLifeProfileSectionThunk,
   fetchLifeProfileSummaryThunk,
   fetchLifeProfileSectionThunk,
+  setFullName,
 } from '../../../redux';
 import { getMyMemberId, saveMyMemberId } from '../../../units/AsyncStorageManager';
 import PersonalInfoInputScreen from './PersonalInfoInputScreen';
@@ -82,17 +83,18 @@ const PersonalInfoScreen: React.FC<PersonalInfoScreenProps> = ({
   }, []);
 
   // Base information entered by user in earlier steps (BasicProfile / Auth)
+  // Saved life-profile values win; earlier onboarding values are only a fallback.
   const baseFullName =
-    baseProfile?.fullName ||
-    authUser?.name ||
-    authUser?.fullName ||
     backendPersonal?.fullName ||
+    authUser?.fullName ||
+    authUser?.name ||
+    baseProfile?.fullName ||
     '';
   const baseFamilyRole =
+    backendPersonal?.familyRole ||
     baseProfile?.familyRole ||
     authUser?.familyRole ||
     authUser?.role ||
-    backendPersonal?.familyRole ||
     '';
   const baseEmail =
     authUser?.email ||
@@ -251,6 +253,10 @@ const PersonalInfoScreen: React.FC<PersonalInfoScreenProps> = ({
         console.log(`[PersonalInfo] PATCH SUCCESS RESPONSE for memberId ${targetMemberId}:`);
         console.log(JSON.stringify(responseAction, null, 2));
         console.log('====================================');
+
+        if (savedData.fullName?.trim()) {
+          dispatch(setFullName(savedData.fullName.trim()));
+        }
 
         // Immediately refetch the full life profile so Redux store has the updated progress & section data
         try {

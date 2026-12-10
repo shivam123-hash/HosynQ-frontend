@@ -59,7 +59,6 @@ export interface MembersModalProps {
   onClose: () => void;
   onInviteSomeone?: () => void;
   onAddChildProfile?: () => void;
-  onSelectMember?: (member: FamilyMemberItem) => void;
   onReviewJoinRequests?: () => void;
   onOpenTransferOwnership?: () => void;
   onOpenDeleteFamily?: () => void;
@@ -79,7 +78,6 @@ export const MembersModal: React.FC<MembersModalProps> = ({
   onClose,
   onInviteSomeone,
   onAddChildProfile,
-  onSelectMember,
   onReviewJoinRequests,
   onOpenTransferOwnership,
   onOpenDeleteFamily,
@@ -179,7 +177,29 @@ export const MembersModal: React.FC<MembersModalProps> = ({
     };
   });
 
-  const isViewerOwner = currentFamily?.myRole === 'FAMILY_OWNER';
+  // Viewer's role decides what a member row can do:
+  //  - Owner: change other members' roles, complete a child's Life Profile.
+  //  - Admin: complete a child's Life Profile only.
+  //  - Adult / Child: rows are not pressable.
+  const viewerRole: string =
+    currentFamily?.myRole ||
+    rawMembers.find((m: any) => m.isYou)?.role ||
+    '';
+  const isViewerOwner = viewerRole === 'FAMILY_OWNER';
+  const isViewerAdmin = viewerRole === 'FAMILY_ADMIN';
+
+  const canChangeRoleOf = (member: FamilyMemberItem) =>
+    isViewerOwner && !member.isYou && member.role !== 'Owner';
+  const canCompleteProfileOf = (member: FamilyMemberItem) =>
+    (isViewerOwner || isViewerAdmin) && member.role === 'Child';
+
+  const handleMemberPress = (member: FamilyMemberItem) => {
+    if (canCompleteProfileOf(member)) {
+      setSelectedChildForProfile(member);
+    } else if (canChangeRoleOf(member)) {
+      setSelectedMemberForRole(member);
+    }
+  };
 
   // Called by ChildProfileActionModal only after its own native Modal has dismissed.
   const handleCompleteChildProfile = (member: FamilyMemberItem) => {
@@ -449,6 +469,9 @@ export const MembersModal: React.FC<MembersModalProps> = ({
                 const isLast = index === members.length - 1;
                 const badgeStyle = getRoleBadgeStyles(member.role);
                 const uniqueKey = `member-${member.id || 'idx'}-${index}`;
+                const canChangeRole = canChangeRoleOf(member);
+                const isRowPressable =
+                  canChangeRole || canCompleteProfileOf(member);
 
                 return (
                   <TouchableOpacity
@@ -457,19 +480,10 @@ export const MembersModal: React.FC<MembersModalProps> = ({
                       styles.memberRow,
                       !isLast && styles.memberRowBorder,
                     ]}
-                    onPress={() => {
-                      // Children have no app account: the owner completes
-                      // their Life Profile. Role change stays on the badge.
-                      if (isViewerOwner && member.role === 'Child') {
-                        setSelectedChildForProfile(member);
-                      } else if (onSelectMember) {
-                        onSelectMember(member);
-                      } else {
-                        setSelectedMemberForRole(member);
-                      }
-                    }}
+                    onPress={() => handleMemberPress(member)}
+                    disabled={!isRowPressable}
                     activeOpacity={0.75}
-                    accessibilityRole="button"
+                    accessibilityRole={isRowPressable ? 'button' : undefined}
                     accessibilityLabel={`${member.name}, ${member.relation}, ${member.role}`}
                   >
                     {/* Member Avatar */}
@@ -515,25 +529,37 @@ export const MembersModal: React.FC<MembersModalProps> = ({
                     )}
 
                     {/* Role Badge */}
-                    <TouchableOpacity
-                      style={[styles.roleBadgeBase, badgeStyle.container]}
-                      onPress={() => setSelectedMemberForRole(member)}
-                      activeOpacity={0.7}
-                      accessibilityRole="button"
-                      accessibilityLabel={`Change ${member.name}’s role, currently ${member.role}`}
-                    >
-                      <Text style={[styles.roleBadgeTextBase, badgeStyle.text]}>
-                        {member.role}
-                      </Text>
-                    </TouchableOpacity>
+                    {canChangeRole ? (
+                      <TouchableOpacity
+                        style={[styles.roleBadgeBase, badgeStyle.container]}
+                        onPress={() => setSelectedMemberForRole(member)}
+                        activeOpacity={0.7}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Change ${member.name}’s role, currently ${member.role}`}
+                      >
+                        <Text style={[styles.roleBadgeTextBase, badgeStyle.text]}>
+                          {member.role}
+                        </Text>
+                      </TouchableOpacity>
+                    ) : (
+                      <View style={[styles.roleBadgeBase, badgeStyle.container]}>
+                        <Text style={[styles.roleBadgeTextBase, badgeStyle.text]}>
+                          {member.role}
+                        </Text>
+                      </View>
+                    )}
 
-                    {/* Chevron Right */}
-                    <Feather
-                      name="chevron-right"
-                      size={18}
-                      color="#3F5068"
-                      style={styles.chevronIcon}
-                    />
+                    {/* Chevron only when the row does something */}
+                    {isRowPressable ? (
+                      <Feather
+                        name="chevron-right"
+                        size={18}
+                        color="#3F5068"
+                        style={styles.chevronIcon}
+                      />
+                    ) : (
+                      <View style={styles.chevronPlaceholder} />
+                    )}
                   </TouchableOpacity>
                 );
               })
@@ -955,6 +981,10 @@ const styles = StyleSheet.create({
   },
   progressBadgeTextDone: {
     color: '#4CC38A',
+  },
+  chevronPlaceholder: {
+    width: 18,
+    marginLeft: 16,
   },
   chevronIcon: {
     marginLeft: 16,

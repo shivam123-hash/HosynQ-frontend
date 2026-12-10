@@ -23,9 +23,19 @@ export const InviteAdultScreen: React.FC<InviteAdultScreenProps> = ({
     }
   };
 
-  const handleSendInvite = () => {
+  const handleSendInvite = (data: {
+    method: 'mobile' | 'email';
+    contact: string;
+    name?: string;
+    role: string;
+  }) => {
     if (navigation && typeof navigation.navigate === 'function') {
-      navigation.navigate('InvitationSent');
+      navigation.navigate('InvitationSent', {
+        method: data.method,
+        contact: data.contact,
+        name: data.name,
+        role: data.role,
+      });
     }
   };
 

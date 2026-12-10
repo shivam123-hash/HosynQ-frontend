@@ -8,7 +8,6 @@ import {
   ScrollView,
   StatusBar,
   Platform,
-  Alert,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Feather from '@react-native-vector-icons/feather';
@@ -17,12 +16,13 @@ export interface InvitationSentModalProps {
   visible: boolean;
   onClose: () => void;
   inviteeName?: string;
-  inviteePhone?: string;
+  /** Email or phone number the invite was sent to. */
+  inviteeContact?: string;
+  contactMethod?: 'mobile' | 'email';
   role?: string;
   timeText?: string;
   initial?: string;
   avatarBg?: string;
-  onShareLink?: () => void;
   onInviteAnother?: () => void;
   isScreen?: boolean;
 }
@@ -30,28 +30,25 @@ export interface InvitationSentModalProps {
 export const InvitationSentModal: React.FC<InvitationSentModalProps> = ({
   visible,
   onClose,
-  inviteeName = 'Meera',
-  inviteePhone = '+91 98765 43210',
+  inviteeName = 'your invitee',
+  inviteeContact = '',
+  contactMethod = 'email',
   role = 'Adult',
   timeText = 'Invited just now',
-  initial = 'M',
+  initial,
   avatarBg = '#3A2A4A',
-  onShareLink,
   onInviteAnother,
   isScreen = false,
 }) => {
   const insets = useSafeAreaInsets();
 
-  const handleShareLink = () => {
-    if (onShareLink) {
-      onShareLink();
-    } else {
-      Alert.alert(
-        'Invite Link',
-        'Invite link copied: https://hosynq.app/join/HSQ-4821'
-      );
-    }
-  };
+  const avatarInitial =
+    initial || (inviteeName.trim().charAt(0) || '?').toUpperCase();
+
+  const sentVia = contactMethod === 'mobile' ? 'We texted' : 'We emailed';
+  const subtitle = inviteeContact
+    ? `${sentVia} ${inviteeContact}. The invite works\nfor 7 days.`
+    : 'The invite works for 7 days.';
 
   const handleInviteAnother = () => {
     if (onInviteAnother) {
@@ -96,17 +93,19 @@ export const InvitationSentModal: React.FC<InvitationSentModalProps> = ({
 
         {/* Subtitle */}
         <Text style={styles.subtitleText}>
-          {`We texted ${inviteePhone}. The invite works\nfor [7] days.`}
+          {subtitle}
         </Text>
 
         {/* Invitee Card */}
         <View style={styles.inviteeCard}>
           <View style={[styles.avatarCircle, { backgroundColor: avatarBg }]}>
-            <Text style={styles.avatarText}>{initial}</Text>
+            <Text style={styles.avatarText}>{avatarInitial}</Text>
           </View>
 
           <View style={styles.inviteeInfo}>
-            <Text style={styles.inviteeName}>{inviteeName}</Text>
+            <Text style={styles.inviteeName} numberOfLines={1}>
+              {inviteeName}
+            </Text>
             <Text style={styles.inviteeSubtext}>{`${role} · ${timeText}`}</Text>
           </View>
 
@@ -132,23 +131,6 @@ export const InvitationSentModal: React.FC<InvitationSentModalProps> = ({
           accessibilityLabel="Done"
         >
           <Text style={styles.doneButtonText}>Done</Text>
-        </TouchableOpacity>
-
-        {/* Share Invite Link Button */}
-        <TouchableOpacity
-          style={styles.shareLinkButton}
-          onPress={handleShareLink}
-          activeOpacity={0.8}
-          accessibilityRole="button"
-          accessibilityLabel="Share invite link"
-        >
-          <Feather
-            name="link-2"
-            size={18}
-            color="#F0913A"
-            style={styles.buttonIcon}
-          />
-          <Text style={styles.shareLinkButtonText}>Share invite link</Text>
         </TouchableOpacity>
 
         {/* Invite someone else */}
@@ -308,24 +290,6 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   doneButtonText: {
-    fontSize: 16,
-    fontFamily: 'Roboto-Bold',
-    color: '#FFFFFF',
-  },
-  shareLinkButton: {
-    height: 54,
-    borderRadius: 27,
-    borderWidth: 1,
-    borderColor: '#3A4556',
-    backgroundColor: 'transparent',
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  buttonIcon: {
-    marginRight: 10,
-  },
-  shareLinkButtonText: {
     fontSize: 16,
     fontFamily: 'Roboto-Bold',
     color: '#FFFFFF',

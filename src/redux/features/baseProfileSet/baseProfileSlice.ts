@@ -21,9 +21,9 @@ export interface BaseProfileState {
 }
 
 const initialState: BaseProfileState = {
-  fullName: 'Rupesh Sharma',
-  gender: 'Male',
-  familyRole: 'Father',
+  fullName: '',
+  gender: '',
+  familyRole: '',
   avatarColor: 'amber',
   avatarUrl: null,
   avatarLoading: false,
