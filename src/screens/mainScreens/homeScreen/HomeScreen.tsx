@@ -428,8 +428,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
             params: { today: homeToday(), lat: coords.lat, lng: coords.lng },
           })
         );
-      } catch (err) {
-        console.warn('[HomeScreen] syncWeather error:', err);
+      } catch {
       }
     },
     [dispatch, isTestEnv]
@@ -862,7 +861,6 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
   };
 
   const handleEditEvent = async (updated: CalendarEvent) => {
-    console.log('[HomeScreen.handleEditEvent] Updating event in HomeScreen:', updated);
     setUpcomingEvents((prev) =>
       prev.map((e) =>
         e.id === updated.id
@@ -881,19 +879,12 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
     if (updated.id && isUUID(updated.id)) {
       try {
         const payload = buildUpdateEventPayload(updated);
-        console.log('[HomeScreen.handleEditEvent] Dispatching updateCalendarEvent id:', updated.id, 'payload:', payload);
         try {
-          console.log(
-            '[HomeScreen.handleEditEvent] Backend Update Payload (formatted):\n',
-            JSON.stringify(payload, null, 2)
-          );
         } catch {
           // ignore serialization error
         }
-        const res = await dispatch(updateCalendarEvent({ id: updated.id, payload })).unwrap();
-        console.log('[HomeScreen.handleEditEvent] Update success response:', res);
-      } catch (err) {
-        console.log('[HomeScreen.handleEditEvent] Update error:', err);
+        await dispatch(updateCalendarEvent({ id: updated.id, payload })).unwrap();
+      } catch {
       }
     }
   };
@@ -1343,17 +1334,11 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
         onSaveEvent={async (eventData: Partial<CalendarEvent>) => {
           try {
             const payload = buildCreateEventPayload(eventData);
-            console.log('[HomeScreen.onSaveEvent] Creating event payload:', payload);
             try {
-              console.log(
-                '[HomeScreen.onSaveEvent] Backend Create Payload (formatted):\n',
-                JSON.stringify(payload, null, 2)
-              );
             } catch {
               // ignore serialization error
             }
-            const created = await dispatch(createCalendarEvent(payload)).unwrap();
-            console.log('[HomeScreen.onSaveEvent] Create success, created event:', created);
+            await dispatch(createCalendarEvent(payload)).unwrap();
             dispatch(
               fetchCalendarFeed({
                 from: new Date().toISOString().slice(0, 10),
@@ -1364,7 +1349,6 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
             onOpenCalendar?.();
             showToast('Event added to your family');
           } catch (err: any) {
-            console.log('[HomeScreen.onSaveEvent] Create event error:', err);
             showToast(err?.message || 'Failed to create event', 'cancelled');
           }
         }}
@@ -1602,7 +1586,6 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
         instructionText="Align document or QR code inside the frame"
         onScanSuccess={(scannedText) => {
           setInternalQrScannerVisible(false);
-          console.log('[HomeScreen] Scanned Code:', scannedText);
           showToast(`Scanned: ${scannedText.slice(0, 32)}`);
         }}
       />

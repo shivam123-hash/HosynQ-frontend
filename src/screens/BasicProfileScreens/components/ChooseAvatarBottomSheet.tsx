@@ -98,7 +98,6 @@ const ChooseAvatarBottomSheet: React.FC<ChooseAvatarBottomSheetProps> = ({
       }
     } catch (error: any) {
       if (error?.code !== 'E_PICKER_CANCELLED') {
-        console.log('Camera error:', error);
       }
     }
   };
@@ -123,7 +122,6 @@ const ChooseAvatarBottomSheet: React.FC<ChooseAvatarBottomSheetProps> = ({
       }
     } catch (error: any) {
       if (error?.code !== 'E_PICKER_CANCELLED') {
-        console.log('Gallery picker error:', error);
       }
     }
   };

@@ -63,7 +63,6 @@ export const InviteListModal: React.FC<InviteListModalProps> = ({
   // Auto-fetch if visible and list is empty
   useEffect(() => {
     if (visible && displayMembers.length === 0 && !isTestEnv) {
-      console.log('[InviteListModal] displayMembers is empty on open, fetching family details...');
       dispatch(getMyFamilyBasicThunk());
       dispatch(getMyFamilyThunk());
     }

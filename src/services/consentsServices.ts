@@ -119,23 +119,13 @@ const consentsServices = {
     status: ConsentStatusFilter = 'ALL'
   ): Promise<ListConsentsResponse> => {
     try {
-      console.log('[Consent API · GET /consents] Fetching:', { status });
       const response = await apiClient.get<ListConsentsResponse>(
         API_ROUTES.CONSENTS,
         { params: { status } }
       );
       const data = response.data;
-      console.log('[Consent API · GET /consents] Success:', {
-        counts: data?.counts,
-        count: data?.consents?.length ?? 0,
-      });
       return data;
     } catch (error: any) {
-      console.log('[Consent API · GET /consents] Error:', {
-        status: error?.response?.status,
-        data: error?.response?.data,
-        message: error?.message,
-      });
       throw error;
     }
   },
@@ -146,19 +136,12 @@ const consentsServices = {
   ): Promise<GiveConsentResponse> => {
     const cleanPayload = validateGiveConsentPayload(payload);
     try {
-      console.log('[Consent API · POST /consents] Request:', cleanPayload);
       const response = await apiClient.post<GiveConsentResponse>(
         API_ROUTES.CONSENTS,
         cleanPayload
       );
-      console.log('[Consent API · POST /consents] Success:', response.data);
       return response.data;
     } catch (error: any) {
-      console.log('[Consent API · POST /consents] Error:', {
-        status: error?.response?.status,
-        data: error?.response?.data,
-        message: error?.message,
-      });
       throw error;
     }
   },
@@ -166,23 +149,11 @@ const consentsServices = {
   /** 3. Withdraw a consent (POST /api/v1/consents/:id/withdraw) */
   withdrawConsent: async (consentId: string): Promise<WithdrawConsentResponse> => {
     try {
-      console.log('[Consent API · POST /consents/:id/withdraw] Request:', {
-        consentId,
-      });
       const response = await apiClient.post<WithdrawConsentResponse>(
         API_ROUTES.CONSENT_WITHDRAW(consentId)
       );
-      console.log(
-        '[Consent API · POST /consents/:id/withdraw] Success:',
-        response.data
-      );
       return response.data;
     } catch (error: any) {
-      console.log('[Consent API · POST /consents/:id/withdraw] Error:', {
-        status: error?.response?.status,
-        data: error?.response?.data,
-        message: error?.message,
-      });
       throw error;
     }
   },
@@ -195,7 +166,6 @@ const consentsServices = {
   downloadLedgerPdf: async (): Promise<DownloadLedgerPdfResult> => {
     const fileName = 'hosynq-consent-ledger.pdf';
     try {
-      console.log('[Consent API · GET /consents/ledger.pdf] Downloading PDF...');
 
       // Try native blob downloader first if installed & linked in the binary
       let BlobUtil: any = null;
@@ -246,7 +216,6 @@ const consentsServices = {
           BlobUtil.android.actionViewIntent(savedPath, 'application/pdf');
         }
 
-        console.log('[Consent API · GET /consents/ledger.pdf] Native PDF saved:', savedPath);
         return {
           success: true,
           fileName,
@@ -281,15 +250,9 @@ const consentsServices = {
             title: fileName,
           });
           openedNatively = true;
-        } catch (shareErr) {
-          console.log('[Consent API · PDF] iOS Share error:', shareErr);
+        } catch {
         }
       }
-
-      console.log('[Consent API · GET /consents/ledger.pdf] Binary PDF fetched:', {
-        byteLength,
-        openedNatively,
-      });
 
       return {
         success: true,
@@ -300,10 +263,6 @@ const consentsServices = {
         requiresNativeFileModule: !openedNatively,
       };
     } catch (error: any) {
-      console.log('[Consent API · GET /consents/ledger.pdf] Error:', {
-        status: error?.response?.status,
-        message: error?.message,
-      });
       throw error;
     }
   },

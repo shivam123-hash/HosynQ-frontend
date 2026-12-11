@@ -113,27 +113,15 @@ function AppContent() {
 
     const bootstrapAuth = async () => {
       try {
-        console.log('[AppBootstrap] Initializing app authentication state...');
         // Hydrate cached life profile from AsyncStorage immediately
         await store.dispatch(loadCachedLifeProfileThunk());
 
         const stored = await getUserData();
         const storedMemberId = await getMyMemberId();
 
-        console.log('[AppBootstrap] Stored User Credentials:', {
-          hasAccessToken: !!stored?.accessToken,
-          hasRefreshToken: !!stored?.refreshToken,
-          storedMemberId,
-        });
-
         if (stored?.accessToken || stored?.refreshToken) {
           try {
-            console.log('[AppBootstrap] Validating session with GET api/v1/auth/me ...');
             const meData = await authServices.getProfile();
-            console.log(
-              '[AppBootstrap] GET api/v1/auth/me Success Response:\n',
-              JSON.stringify(meData, null, 2)
-            );
 
             // Also dispatch loadInitialState to hydrate redux store
             store.dispatch(loadInitialState());
@@ -159,9 +147,6 @@ function AppContent() {
               meData?.lifeProfile ||
               meData?.nextStep === 'HOME'
             ) {
-              console.log(
-                '[AppBootstrap] User in family. Navigating directly to Home/Dashboard!'
-              );
               // Pre-fetch family details immediately so all screens have members available
               store.dispatch(getMyFamilyThunk());
               store.dispatch(getMyFamilyBasicThunk());
@@ -174,9 +159,6 @@ function AppContent() {
               setIsCheckingAuth(false);
               return;
             } else if (meData?.nextStep === 'FAMILY_SETUP' || !meData?.inFamily) {
-              console.log(
-                '[AppBootstrap] User needs family setup. Navigating to SetUpFamily.'
-              );
               setInitialTarget({
                 root: 'Auth',
                 authScreen: 'SetUpFamily',
@@ -186,20 +168,11 @@ function AppContent() {
               return;
             }
           } catch (meError: any) {
-            console.log(
-              '[AppBootstrap] GET api/v1/auth/me error:',
-              meError?.response?.status,
-              meError?.message
-            );
             if (meError?.response?.status === 401) {
-              console.log('[AppBootstrap] Session expired. Clearing stored data.');
               await clearUserData();
               // Signed out now: no lock screen to show.
               setStartupLock(null);
             } else if (storedMemberId) {
-              console.log(
-                '[AppBootstrap] Network unavailable. Offline fallback to Home.'
-              );
               setInitialTarget({
                 root: 'Home',
                 memberId: storedMemberId,
@@ -209,8 +182,7 @@ function AppContent() {
             }
           }
         }
-      } catch (err) {
-        console.log('[AppBootstrap] Error bootstrapping auth:', err);
+      } catch {
       } finally {
         setIsCheckingAuth(false);
       }

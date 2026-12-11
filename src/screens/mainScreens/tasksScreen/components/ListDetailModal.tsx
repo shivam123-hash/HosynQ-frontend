@@ -130,7 +130,6 @@ const ListDetailModal: React.FC<ListDetailModalProps> = ({
         await dispatch(toggleItemDone({ listId: list.id, itemId, done: newDone })).unwrap();
         onUpdateList(updated);
       } catch (e) {
-        console.log('[ListDetailModal] Failed to toggle item via API:', e);
         showApiError('Could not update item', e, 'Failed to update item.');
       }
       return;
@@ -162,7 +161,6 @@ const ListDetailModal: React.FC<ListDetailModalProps> = ({
         ).unwrap();
         onUpdateList(updated);
       } catch (e) {
-        console.log('[ListDetailModal] Failed to add items via API:', e);
         showApiError('Could not add items', e, 'Failed to add items.');
       }
       return;
@@ -202,7 +200,6 @@ const ListDetailModal: React.FC<ListDetailModalProps> = ({
         ).unwrap();
         onUpdateList(updated);
       } catch (e) {
-        console.log('[ListDetailModal] Failed to assign item via API:', e);
         showApiError('Could not assign item', e, 'Failed to assign item.');
       }
       return;
@@ -236,7 +233,6 @@ const ListDetailModal: React.FC<ListDetailModalProps> = ({
         ).unwrap();
         onUpdateList(mapApiListDetailToUiList(res));
       } catch (e) {
-        console.log('[ListDetailModal] Failed to update share via API:', e);
         showApiError('Could not update sharing', e, 'Failed to update list sharing.');
       }
       return;
@@ -254,7 +250,6 @@ const ListDetailModal: React.FC<ListDetailModalProps> = ({
         const res = await dispatch(updateList({ listId, payload: { name: newTitle } })).unwrap();
         onUpdateList(mapApiListDetailToUiList(res));
       } catch (e) {
-        console.log('[ListDetailModal] Failed to rename list via API:', e);
         showApiError('Could not rename list', e, 'Failed to rename list.');
       }
       return;
@@ -284,7 +279,6 @@ const ListDetailModal: React.FC<ListDetailModalProps> = ({
         const res = await dispatch(updateList({ listId, payload })).unwrap();
         onUpdateList(mapApiListDetailToUiList(res));
       } catch (e) {
-        console.log('[ListDetailModal] Failed to update list via API:', e);
         showApiError('Could not update list', e, 'Failed to update list.');
       }
       return;
@@ -306,7 +300,6 @@ const ListDetailModal: React.FC<ListDetailModalProps> = ({
         onUpdateList(mapApiListDetailToUiList(res));
         return;
       } catch (e) {
-        console.log('[ListDetailModal] Failed to duplicate list via API:', e);
         showApiError('Could not duplicate list', e, 'Failed to duplicate list.');
         return;
       }
@@ -336,7 +329,6 @@ const ListDetailModal: React.FC<ListDetailModalProps> = ({
         await dispatch(clearDone(listId)).unwrap();
         onUpdateList(updated);
       } catch (e) {
-        console.log('[ListDetailModal] Failed to clear done items via API:', e);
         showApiError('Could not clear done items', e, 'Failed to clear done items.');
       }
       return;
@@ -355,7 +347,6 @@ const ListDetailModal: React.FC<ListDetailModalProps> = ({
         onUpdateList(mapApiListDetailToUiList(res));
         onClose();
       } catch (e) {
-        console.log('[ListDetailModal] Failed to update archive status via API:', e);
         showApiError('Could not update archive status', e, 'Failed to update archive status.');
       }
       return;
@@ -373,7 +364,6 @@ const ListDetailModal: React.FC<ListDetailModalProps> = ({
         onDeleteList(list.id);
         onClose();
       } catch (e) {
-        console.log('[ListDetailModal] Failed to delete list via API:', e);
         showApiError('Could not delete list', e, 'Failed to delete list.');
       }
       return;

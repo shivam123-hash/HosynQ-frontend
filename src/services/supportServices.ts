@@ -148,13 +148,6 @@ const supportServices = {
     });
 
     try {
-      console.log('[Support API · POST /support/requests] Submitting:', {
-        topic,
-        messageLength: message.length,
-        hasDeviceInfo: Boolean(deviceInfo),
-        hasAppVersion: Boolean(appVersion),
-        screenshotCount: screenshots.length,
-      });
 
       const response = await apiClient.post<CreateSupportRequestResponse>(
         API_ROUTES.SUPPORT_REQUESTS,
@@ -166,18 +159,8 @@ const supportServices = {
         }
       );
 
-      console.log('[Support API · POST /support/requests] Success:', {
-        id: response.data?.request?.id,
-        status: response.data?.request?.status,
-        screenshotCount: response.data?.request?.screenshotCount,
-      });
       return response.data;
     } catch (error: any) {
-      console.log('[Support API · POST /support/requests] Error:', {
-        status: error?.response?.status,
-        data: error?.response?.data,
-        message: error?.message,
-      });
       throw error;
     }
   },

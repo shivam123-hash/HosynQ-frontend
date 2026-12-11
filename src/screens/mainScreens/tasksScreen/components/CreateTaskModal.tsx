@@ -394,8 +394,6 @@ const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
       remindViewersToo: alsoRemindViewers,
     };
 
-    console.log('[CreateTaskModal] Submitting task payload:', payload);
-
     try {
       if (taskToEdit && isUUID(taskToEdit.id)) {
         const updatePayload: any = { ...payload };
@@ -410,9 +408,7 @@ const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
           // THIS_ONE may not touch the repeat rule, even with the same value.
           delete updatePayload.repeat;
         }
-        console.log('[CreateTaskModal] Submitting update payload:', updatePayload);
         await dispatch(updateTask({ taskId: taskToEdit.id, payload: updatePayload })).unwrap();
-        console.log('[CreateTaskModal] ✅ Task successfully updated:', taskToEdit.id);
         const updatedTask: TaskItem = {
           ...taskToEdit,
           title: title.trim(),
@@ -436,7 +432,6 @@ const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
       }
 
       const res = await dispatch(createTask(payload)).unwrap();
-      console.log('[CreateTaskModal] ✅ Task successfully created:', res);
       onCreateTask({
         id: res?.task?.id || `task-${Date.now()}`,
         title: title.trim(),
@@ -459,7 +454,6 @@ const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
       resetForm();
       onClose();
     } catch (err: any) {
-      console.log('[CreateTaskModal] ❌ Failed to create task:', err);
       const errorMessage = Array.isArray(err)
         ? err.join('\n')
         : typeof err === 'object' && err?.message

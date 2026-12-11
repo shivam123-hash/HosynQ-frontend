@@ -19,7 +19,6 @@ let isBridgeInitialized = false;
 export const initChatSocketBridge = (accessToken?: string) => {
   const store = getStore();
   if (!store) {
-    console.warn('[chatSocketBridge] Cannot init: Redux store not ready');
     return;
   }
 
@@ -37,7 +36,6 @@ export const initChatSocketBridge = (accessToken?: string) => {
 
   // 1. Incoming live message
   chatSocket.onMessage((message) => {
-    console.log('[chatSocketBridge] 📩 onMessage dispatching to Redux:', message?.id, message?.threadId);
     const currentStore = getStore();
     if (!currentStore) return;
 

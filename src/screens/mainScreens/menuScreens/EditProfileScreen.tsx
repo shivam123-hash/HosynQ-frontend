@@ -152,8 +152,7 @@ export const EditProfileScreen: React.FC<EditProfileScreenProps> = ({
           )
         );
       }
-    } catch (err) {
-      console.log('[EditProfileScreen] Refresh failed:', err);
+    } catch {
     } finally {
       setRefreshing(false);
     }

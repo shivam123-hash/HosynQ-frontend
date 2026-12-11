@@ -160,7 +160,6 @@ const Step1Wrapper: React.FC<ProfileScreenProps<'Step1'>> = ({
         navigation.navigate('MyLifeProfile', { memberId });
       }}
       onContinue={(data) => {
-        console.log('Step 1 data:', data);
         navigation.navigate('MyLifeProfile', { memberId });
       }}
     />
@@ -202,8 +201,7 @@ const Step2Wrapper: React.FC<ProfileScreenProps<'Step2'>> = ({
     memberId={route.params?.memberId}
     initialData={route.params?.initialData}
     onBack={() => navigation.goBack()}
-    onContinue={(data) => {
-      console.log('Step 2 data:', data);
+    onContinue={() => {
       navigation.navigate('MyLifeProfile', { memberId: route.params?.memberId });
     }}
   />
@@ -214,7 +212,7 @@ const AddPassportWrapper: React.FC<ProfileScreenProps<'AddPassport'>> = ({
 }) => (
   <AddPassportScreen
     onClose={() => navigation.goBack()}
-    onSaveSuccess={(data) => {
+    onSaveSuccess={() => {
       navigation.navigate('DocumentDetailReminders', { documentId: 'passport' });
     }}
   />
@@ -495,12 +493,10 @@ const Step3Wrapper: React.FC<ProfileScreenProps<'Step3'>> = ({
         memberId: route.params?.memberId,
       });
     }}
-    onContinue={(data) => {
-      console.log('Step 3 data:', data);
+    onContinue={() => {
       navigation.navigate('MyLifeProfile', { memberId: route.params?.memberId });
     }}
-    onCheckupItemPress={(id) => {
-      console.log('Checkup item pressed:', id);
+    onCheckupItemPress={() => {
     }}
   />
 );
@@ -536,11 +532,9 @@ const Step4Wrapper: React.FC<ProfileScreenProps<'Step4'>> = ({
         vaccineId: (vaccine as any)?.id || (vaccine as any)?._id || (vaccine as any)?.raw?.id,
       })
     }
-    onContinue={(data) => {
-      console.log('Step 4 data:', data);
+    onContinue={() => {
     }}
-    onCheckupItemPress={(id) => {
-      console.log('Checkup item pressed:', id);
+    onCheckupItemPress={() => {
     }}
   />
 );

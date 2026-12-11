@@ -148,12 +148,6 @@ const AddPanScreen: React.FC<AddPanScreenProps> = ({
 
   const handleSave = () => {
     const finalPan = cleanPan(formData.panNumber);
-    console.log('[AddPanScreen] handleSave pressed:', {
-      rawPan: formData.panNumber,
-      sanitizedPan: finalPan,
-      isPanValid,
-      documentId,
-    });
     if (isPanValid) {
       onSave?.(
         {
@@ -209,13 +203,6 @@ const AddPanScreen: React.FC<AddPanScreenProps> = ({
             onScanSuccess={(scanned, newScanId) => {
               const rawNumber = scanned.number || scanned.panNumber;
               const extractedPan = cleanPan(rawNumber);
-              console.log('[AddPanScreen] onScanSuccess received:', {
-                rawNumber,
-                extractedPan,
-                newScanId,
-                scannedName: scanned.nameOnDocument || scanned.fullName,
-                scannedDob: scanned.dateOfBirth,
-              });
               setFormData((prev) => ({
                 ...prev,
                 scanId: newScanId || scanned.scanId || prev.scanId,

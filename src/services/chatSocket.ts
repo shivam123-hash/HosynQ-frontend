@@ -42,7 +42,6 @@ class ChatSocketManager {
       'change',
       (nextAppState: AppStateStatus) => {
         if (nextAppState === 'active') {
-          console.log('[chatSocket] App resumed to foreground, verifying connection...');
           if (!this.socket || !this.socket.connected) {
             this.connect(this.currentToken || undefined);
           }
@@ -64,7 +63,6 @@ class ChatSocketManager {
 
     const authToken = token || (await tokenService.getAccessToken());
     if (!authToken) {
-      console.log('[chatSocket] Cannot connect: No access token found');
       return null;
     }
 
@@ -76,7 +74,6 @@ class ChatSocketManager {
     }
 
     this.isConnecting = true;
-    console.log('[chatSocket] Connecting to:', API_SOCKET_CHAT_URL);
 
     try {
       if (this.socket) {
@@ -96,8 +93,7 @@ class ChatSocketManager {
 
       this.bindSocketEvents();
       return this.socket;
-    } catch (err) {
-      console.error('[chatSocket] Connection setup error:', err);
+    } catch {
       return null;
     } finally {
       this.isConnecting = false;
@@ -111,62 +107,51 @@ class ChatSocketManager {
     if (!this.socket) return;
 
     this.socket.on('connect', () => {
-      console.log('[chatSocket] ✅ Connected successfully with socket id:', this.socket?.id);
       this.notifyReconnect();
     });
 
-    this.socket.on('disconnect', (reason) => {
-      console.log('[chatSocket] ⚠️ Disconnected:', reason);
+    this.socket.on('disconnect', () => {
     });
 
-    this.socket.on('connect_error', (error) => {
-      console.log('[chatSocket] ❌ Connection error:', error?.message);
+    this.socket.on('connect_error', () => {
     });
 
     // 1. New incoming message
     this.socket.on('chat:message', (message: ApiChatMessage) => {
-      console.log('[chatSocket] 📩 chat:message received:', message?.id, message?.kind);
       this.messageListeners.forEach((listener) => {
         try {
           listener(message);
-        } catch (e) {
-          console.error('[chatSocket] Error in message listener:', e);
+        } catch {
         }
       });
     });
 
     // 2. Reaction changed (added/updated/removed)
     this.socket.on('chat:reaction', (data: { threadId: string; messageId: string; reactions: ApiChatReactionGroup[] }) => {
-      console.log('[chatSocket] 👍 chat:reaction received for msg:', data?.messageId);
       this.reactionListeners.forEach((listener) => {
         try {
           listener(data);
-        } catch (e) {
-          console.error('[chatSocket] Error in reaction listener:', e);
+        } catch {
         }
       });
     });
 
     // 3. Thread read receipt (✓✓)
     this.socket.on('chat:read', (data: { threadId: string; memberId: string; lastReadAt: string }) => {
-      console.log('[chatSocket] 👀 chat:read received from member:', data?.memberId);
       this.readListeners.forEach((listener) => {
         try {
           listener(data);
-        } catch (e) {
-          console.error('[chatSocket] Error in read listener:', e);
+        } catch {
         }
       });
     });
 
     // 4. Token expired / auth error
     this.socket.on('chat:error', (error: { message?: string }) => {
-      console.log('[chatSocket] 🚨 chat:error received:', error?.message);
       this.errorListeners.forEach((listener) => {
         try {
           listener(error);
-        } catch (e) {
-          console.error('[chatSocket] Error in error listener:', e);
+        } catch {
         }
       });
     });
@@ -178,7 +163,6 @@ class ChatSocketManager {
    */
   public updateToken(newToken: string) {
     if (!newToken || !this.socket) return;
-    console.log('[chatSocket] Updating socket auth token...');
     this.currentToken = newToken;
     this.socket.disconnect();
     this.socket.auth = { token: newToken };
@@ -189,7 +173,6 @@ class ChatSocketManager {
    * Disconnect socket cleanly on user logout
    */
   public disconnect() {
-    console.log('[chatSocket] Disconnecting socket...');
     this.currentToken = null;
     if (this.socket) {
       this.socket.removeAllListeners();
@@ -209,8 +192,7 @@ class ChatSocketManager {
     this.reconnectListeners.forEach((cb) => {
       try {
         cb();
-      } catch (e) {
-        console.error('[chatSocket] Error in reconnect callback:', e);
+      } catch {
       }
     });
   }

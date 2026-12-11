@@ -138,20 +138,10 @@ const AddMedicineScreen: React.FC<AddMedicineScreenProps> = ({
 
     try {
       if (targetMemberId) {
-        console.log('====================================');
-        console.log('[AddMedicine] Submitting POST /medicines:');
-        console.log(`[AddMedicine] Target MemberId: ${targetMemberId}`);
-        console.log(JSON.stringify(payload, null, 2));
-        console.log('====================================');
 
         const response: any = await dispatch(
           createMedicineThunk({ memberId: targetMemberId, payload }),
         ).unwrap();
-
-        console.log('====================================');
-        console.log('[AddMedicine] Medicine Created Successfully:');
-        console.log(JSON.stringify(response, null, 2));
-        console.log('====================================');
 
         createdMedicineId =
           response?.medicine?.id ||
@@ -170,7 +160,6 @@ const AddMedicineScreen: React.FC<AddMedicineScreenProps> = ({
         medicineId: createdMedicineId,
       });
     } catch (err: any) {
-      console.warn('[AddMedicine] Error creating medicine:', err);
       const errMsg =
         err?.message ||
         (Array.isArray(err?.message) ? err.message.join(', ') : null) ||

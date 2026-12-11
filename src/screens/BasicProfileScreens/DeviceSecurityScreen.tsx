@@ -70,8 +70,7 @@ const DeviceSecurityScreen: React.FC<DeviceSecurityScreenProps> = ({
     // Fingerprint / face: checks it is set up on the phone, helps set it up if not.
     try {
       await lockSetup.setUpBiometric(selectedSecurity);
-    } catch (error: any) {
-      console.log('[DeviceSecurityScreen] Biometric setup error:', error);
+    } catch {
       setLocalError(
         "Couldn't set up this lock on your phone. Try again or choose Pattern.",
       );

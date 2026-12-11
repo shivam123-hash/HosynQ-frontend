@@ -121,14 +121,11 @@ const BasicProfileScreen: React.FC<BasicProfileScreenProps> = ({
         formData.append('avatarColor', newAvatar.colorKey || 'amber');
       }
 
-      console.log('[BasicProfileScreen] Saving avatar:', newAvatar);
-      const res = await dispatch(uploadAvatar(formData)).unwrap();
-      console.log('[BasicProfileScreen] Avatar uploaded successfully:', res);
+      await dispatch(uploadAvatar(formData)).unwrap();
 
       setAvatar(newAvatar);
       setIsAvatarSheetVisible(false);
-    } catch (err: any) {
-      console.log('[BasicProfileScreen] Error uploading avatar:', err);
+    } catch {
     }
   };
 
@@ -141,8 +138,7 @@ const BasicProfileScreen: React.FC<BasicProfileScreenProps> = ({
 
     setLocalError(null);
     try {
-      console.log('[BasicProfileScreen] Updating basic profile details...');
-      const res = await dispatch(
+      await dispatch(
         updateBasicProfile({
           fullName: fullName.trim(),
           gender: gender || 'Male',
@@ -150,16 +146,13 @@ const BasicProfileScreen: React.FC<BasicProfileScreenProps> = ({
         }),
       ).unwrap();
 
-      console.log('[BasicProfileScreen] Profile updated successfully:', res);
-
       onContinue?.({
         fullName: fullName.trim(),
         gender: gender || 'Male',
         familyRole: familyRole || 'Father',
         avatar,
       });
-    } catch (err: any) {
-      console.log('[BasicProfileScreen] Error updating profile:', err);
+    } catch {
     }
   };
 

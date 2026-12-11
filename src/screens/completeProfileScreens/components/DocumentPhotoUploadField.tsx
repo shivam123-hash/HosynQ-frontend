@@ -223,7 +223,6 @@ const DocumentPhotoUploadField: React.FC<DocumentPhotoUploadFieldProps> = ({
       }
     } catch (error: any) {
       if (error?.code !== 'E_PICKER_CANCELLED') {
-        console.log('[DocumentPhotoUpload] Camera error:', error);
         const isPermissionError =
           String(error?.message || '').toLowerCase().includes('permission') ||
           error?.code === 'E_NO_CAMERA_PERMISSION';
@@ -272,7 +271,6 @@ const DocumentPhotoUploadField: React.FC<DocumentPhotoUploadFieldProps> = ({
       }
     } catch (error: any) {
       if (error?.code !== 'E_PICKER_CANCELLED') {
-        console.log('[DocumentPhotoUpload] Gallery error:', error);
         const isPermissionError =
           String(error?.message || '').toLowerCase().includes('permission') ||
           error?.code === 'E_NO_LIBRARY_PERMISSION';
@@ -349,20 +347,12 @@ const DocumentPhotoUploadField: React.FC<DocumentPhotoUploadFieldProps> = ({
       // skipRead='false' instructs backend OCR engine to read and extract document field values
       formData.append('skipRead', 'false');
 
-      console.log('====================================');
-      console.log(`[DocumentUpload] Submitting POST /documents/scan for ${documentType}:`);
-      console.log(`[DocumentUpload] MemberId: ${resolvedMemberId}`);
-      console.log(`[DocumentUpload] HasFront: ${Boolean(frontImage)}, HasBack: ${Boolean(backImage)}`);
-      console.log('====================================');
-
       const result = await dispatch(
         scanDocumentThunk({
           memberId: resolvedMemberId,
           formData,
         })
       ).unwrap();
-
-      console.log('[DocumentUpload] Scan Response:', JSON.stringify(result, null, 2));
 
       const docData: DocumentScanResult =
         result?.document ||
@@ -391,7 +381,6 @@ const DocumentPhotoUploadField: React.FC<DocumentPhotoUploadFieldProps> = ({
         'Document details extracted and pre-filled successfully!'
       );
     } catch (err: any) {
-      console.log('[DocumentUpload] Scan Error:', err);
       setIsScanning(false);
       appAlert(
         'Upload / Scan Error',

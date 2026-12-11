@@ -41,9 +41,7 @@ export const uploadAvatar = createAsyncThunk<
   { rejectValue: string }
 >('baseProfile/uploadAvatar', async (formData, { dispatch, rejectWithValue }) => {
   try {
-    console.log('[uploadAvatar API] Uploading avatar formdata...');
     const response = await authServices.uploadAvatar(formData);
-    console.log('[uploadAvatar API] Success Response:', response);
     // Sync full GET /api/v1/auth/me payload into auth.user
     dispatch(getProfile());
     return response;
@@ -52,11 +50,6 @@ export const uploadAvatar = createAsyncThunk<
       error?.response?.data?.message ||
       error?.message ||
       'Failed to update avatar.';
-    console.log('[uploadAvatar API] Error Response:', {
-      status: error?.response?.status,
-      data: error?.response?.data,
-      message: errorMsg,
-    });
     return rejectWithValue(
       Array.isArray(errorMsg) ? errorMsg.join(', ') : errorMsg
     );
@@ -70,9 +63,7 @@ export const updateBasicProfile = createAsyncThunk<
   { rejectValue: string }
 >('baseProfile/updateBasicProfile', async (payload, { dispatch, rejectWithValue }) => {
   try {
-    console.log('[updateBasicProfile API] Submitting profile payload:', payload);
     const response = await authServices.updateProfile(payload);
-    console.log('[updateBasicProfile API] Success Response:', response);
     // Refresh GET /api/v1/auth/me so state.auth.user (including lifeProfile & family) stays synced
     await dispatch(getProfile());
     return response;
@@ -81,11 +72,6 @@ export const updateBasicProfile = createAsyncThunk<
       error?.response?.data?.message ||
       error?.message ||
       'Failed to update profile details.';
-    console.log('[updateBasicProfile API] Error Response:', {
-      status: error?.response?.status,
-      data: error?.response?.data,
-      message: errorMsg,
-    });
     return rejectWithValue(
       Array.isArray(errorMsg) ? errorMsg.join(', ') : errorMsg
     );

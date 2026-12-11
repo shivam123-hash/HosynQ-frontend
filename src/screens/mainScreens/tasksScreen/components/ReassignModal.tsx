@@ -82,8 +82,7 @@ const ReassignModal: React.FC<ReassignModalProps> = ({
             setWorkloadMembers(res.members);
           }
         })
-        .catch((err) => {
-          console.log('[ReassignModal] Could not fetch workload:', err?.message || err);
+        .catch(() => {
         });
     }
   }, [visible]);

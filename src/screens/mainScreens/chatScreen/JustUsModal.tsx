@@ -339,7 +339,6 @@ export const JustUsModal: React.FC<JustUsModalProps> = ({
     setInputText('');
 
     try {
-      console.log('[JustUsModal] Sending ciphertext-only payload for Just Us to thread:', activeThreadId);
       await dispatch(
         sendChatMessage({
           threadId: activeThreadId,
@@ -350,7 +349,6 @@ export const JustUsModal: React.FC<JustUsModalProps> = ({
         })
       ).unwrap();
     } catch (err: any) {
-      console.error('[JustUsModal] Failed to send encrypted message:', err);
       Alert.alert(
         'Notice',
         typeof err === 'string' ? err : err?.message || 'Failed to send message to server.'
@@ -362,7 +360,6 @@ export const JustUsModal: React.FC<JustUsModalProps> = ({
   const handleStartJustUs = useCallback(
     async (memberId: string) => {
       if (!memberId || startingMemberId) return;
-      console.log('[JustUsModal] handleStartJustUs called for memberId:', memberId);
 
       // Check if thread already exists in local Redux state for this member
       const existingThread = chatState.threads.justUs.find((t) => {
@@ -378,7 +375,6 @@ export const JustUsModal: React.FC<JustUsModalProps> = ({
       });
 
       if (existingThread?.id) {
-        console.log('[JustUsModal] Thread already exists in state, switching to it:', existingThread.id);
         setCreatedThreadId(existingThread.id);
         const foundAdult = eligibleAdults.find((a: any) => a.id === memberId);
         if (foundAdult) {
@@ -395,9 +391,7 @@ export const JustUsModal: React.FC<JustUsModalProps> = ({
 
       try {
         setStartingMemberId(memberId);
-        console.log('[JustUsModal] Calling startJustUsChat thunk with memberId:', memberId);
         const thread = await dispatch(startJustUsChat(memberId)).unwrap();
-        console.log('[JustUsModal] startJustUsChat returned thread:', thread);
         const tid = (thread as any)?.id || (thread as any)?.threadId || (thread as any)?._id;
         if (tid) {
           setCreatedThreadId(tid);
@@ -416,7 +410,6 @@ export const JustUsModal: React.FC<JustUsModalProps> = ({
           Alert.alert('Notice', 'Unable to start chat. Invalid thread response from server.');
         }
       } catch (err: any) {
-        console.error('[JustUsModal] Failed to start Just Us:', err);
         const displayErr = typeof err === 'string' ? err : err?.message || JSON.stringify(err);
         Alert.alert('Notice', displayErr);
       } finally {

@@ -120,9 +120,7 @@ const calendarServices = {
 
   // 3. Create Event
   createEvent: async (payload: CreateEventPayload) => {
-    console.log('[calendarServices.createEvent] POST', API_ROUTES.CALENDAR_EVENTS, 'payload:', payload);
     const response = await apiClient.post(API_ROUTES.CALENDAR_EVENTS, payload);
-    console.log('[calendarServices.createEvent] Response status:', response.status, 'data:', response.data);
     return response.data;
   },
 
@@ -134,9 +132,7 @@ const calendarServices = {
 
   // 5. Update Event
   updateEvent: async (id: string, payload: UpdateEventPayload) => {
-    console.log('[calendarServices.updateEvent] PATCH', API_ROUTES.CALENDAR_EVENT_BY_ID(id), 'payload:', payload);
     const response = await apiClient.patch(API_ROUTES.CALENDAR_EVENT_BY_ID(id), payload);
-    console.log('[calendarServices.updateEvent] Response status:', response.status, 'data:', response.data);
     return response.data;
   },
 

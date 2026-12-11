@@ -34,8 +34,7 @@ const QRCodeView: React.FC<QRCodeViewProps> = ({
         rows.push(row);
       }
       return { matrix: rows, moduleCount: count };
-    } catch (e) {
-      console.warn('Failed to generate QR matrix:', e);
+    } catch {
       return { matrix: [], moduleCount: 0 };
     }
   }, [value]);

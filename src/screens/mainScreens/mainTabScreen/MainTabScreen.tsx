@@ -375,17 +375,11 @@ const MainTabScreen: React.FC<MainTabScreenProps> = ({
         onSaveEvent={async (eventData: Partial<CalendarEvent>) => {
           try {
             const payload = buildCreateEventPayload(eventData);
-            console.log('[MainTabScreen.onSaveEvent] Creating event payload:', payload);
             try {
-              console.log(
-                '[MainTabScreen.onSaveEvent] Backend Create Payload (formatted):\n',
-                JSON.stringify(payload, null, 2)
-              );
             } catch {
               // ignore serialization error
             }
             const created = await dispatch(createCalendarEvent(payload)).unwrap();
-            console.log('[MainTabScreen.onSaveEvent] Create success, created event:', created);
             if (activeTab === 'calendar') {
               // Calendar is already open: reload the month the new event is in (same
               // range Calendar caches). Otherwise opening Calendar reloads it, as the
@@ -405,7 +399,6 @@ const MainTabScreen: React.FC<MainTabScreenProps> = ({
             setCreateEventModalVisible(false);
             showToast('Event added to your family');
           } catch (err: any) {
-            console.log('[MainTabScreen.onSaveEvent] Create event error:', err);
             showToast(err?.message || 'Failed to create event', 'cancelled');
           }
         }}
@@ -589,7 +582,6 @@ const MainTabScreen: React.FC<MainTabScreenProps> = ({
         instructionText="Align document or QR code inside the frame"
         onScanSuccess={(scannedText) => {
           setQrScannerVisible(false);
-          console.log('[MainTabScreen] Scanned Code:', scannedText);
           showToast(`Scanned: ${scannedText.slice(0, 32)}`);
         }}
       />

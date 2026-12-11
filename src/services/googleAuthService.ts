@@ -41,8 +41,7 @@ const getGoogleSignin = () => {
     GoogleSigninModule = pkg.GoogleSignin;
     statusCodesModule = pkg.statusCodes;
     return { GoogleSignin: GoogleSigninModule, statusCodes: statusCodesModule };
-  } catch (error) {
-    console.warn('[GoogleSignin] Failed to load native GoogleSignin module:', error);
+  } catch {
     return null;
   }
 };
@@ -50,9 +49,6 @@ const getGoogleSignin = () => {
 export const configureGoogleSignIn = (): void => {
   const g = getGoogleSignin();
   if (!g || !g.GoogleSignin) {
-    console.warn(
-      '[GoogleSignIn] RNGoogleSignin native module is not registered in this binary. Run "cd ios && pod install" and rebuild the native app to enable Google Sign-In.'
-    );
     return;
   }
 
@@ -63,8 +59,7 @@ export const configureGoogleSignIn = (): void => {
       offlineAccess: GOOGLE_AUTH_CONFIG.offlineAccess,
       scopes: GOOGLE_AUTH_CONFIG.scopes,
     });
-  } catch (error: any) {
-    console.error('Error configuring Google Sign-In:', error);
+  } catch {
   }
 };
 
@@ -97,8 +92,7 @@ export const signInWithGoogle = async (): Promise<GoogleAuthResult> => {
       try {
         const tokens = await g.GoogleSignin.getTokens();
         idToken = tokens?.idToken;
-      } catch (tokenErr) {
-        console.log('[GoogleSignin] getTokens fallback error:', tokenErr);
+      } catch {
       }
     }
 
@@ -139,8 +133,7 @@ export const signOutGoogle = async (): Promise<void> => {
   if (!g || !g.GoogleSignin) return;
   try {
     await g.GoogleSignin.signOut();
-  } catch (error) {
-    console.error('Error signing out of Google:', error);
+  } catch {
   }
 };
 
@@ -150,8 +143,7 @@ export const getCurrentGoogleUser = async (): Promise<User | null> => {
   try {
     const user = await g.GoogleSignin.getCurrentUser();
     return user;
-  } catch (error) {
-    console.error('Error getting current Google user:', error);
+  } catch {
     return null;
   }
 };

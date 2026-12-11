@@ -65,8 +65,6 @@ export const signInWithApple = async (): Promise<AppleAuthResult> => {
       requestedScopes: [appleAuth.Scope.FULL_NAME, appleAuth.Scope.EMAIL],
     });
 
-    console.log('[AppleAuthService] Raw Apple response received for user ID:', response.user);
-
     // Verify credential state to confirm valid authentication
     const credentialState = await appleAuth.getCredentialStateForUser(
       response.user,
@@ -96,7 +94,6 @@ export const signInWithApple = async (): Promise<AppleAuthResult> => {
       error: 'Apple authorization was not in an authorized state.',
     };
   } catch (error: any) {
-    console.log('[AppleAuthService] Error during Apple Sign-In:', error);
 
     // Handle user cancellation
     if (
@@ -127,8 +124,7 @@ export const checkAppleCredentialState = async (
 ): Promise<AppleCredentialState> => {
   try {
     return await appleAuth.getCredentialStateForUser(userId);
-  } catch (error) {
-    console.error('[AppleAuthService] Error checking credential state:', error);
+  } catch {
     return appleAuth.State.NOT_FOUND;
   }
 };

@@ -314,7 +314,6 @@ export const ScanDocumentModal: React.FC<ScanDocumentModalProps> = ({
       setItemsMissing(res.status === 'FOUND' && !hasItems);
       // The server found no text at all: that is a bad photo, not "nothing to add".
       if (res.status === 'UNREADABLE') {
-        console.log('[ScanDocumentModal] 🖥 SCREEN → couldNotRead (backend status UNREADABLE)');
         setEditableItems([]);
         setReadError(UNREADABLE_ERROR);
         setStage('couldNotRead');
@@ -330,31 +329,11 @@ export const ScanDocumentModal: React.FC<ScanDocumentModalProps> = ({
 
       if (!hasItems) {
         if (res.status === 'FOUND') {
-          console.warn(
-            '[ScanDocumentModal] ⚠️ Backend status FOUND but no suggestions/items in the response: showing "Couldn’t load the details".',
-          );
         }
-        console.log(
-          '[ScanDocumentModal] 🖥 SCREEN → noActionsFound ("Nothing to add")',
-          JSON.stringify({ backendStatus: (res as any).status ?? null, scanId: res.scanId || null, title: res.documentTitle || fallbackName, items: 0 }),
-        );
         setEditableItems([]);
         setStage('noActionsFound');
         return;
       }
-      console.log(
-        '[ScanDocumentModal] 🖥 SCREEN → readSummary',
-        JSON.stringify(
-          {
-            backendStatus: (res as any).status ?? null,
-            scanId: res.scanId || null,
-            title: res.documentTitle || fallbackName,
-            items: res.items.map((it) => ({ kind: it.kind, title: it.title, date: it.date, startTime: it.startTime, confidence: it.confidence })),
-          },
-          null,
-          2,
-        ),
-      );
 
       const mapped: EditableDocItem[] = res.items.map((item, idx) => {
         const conf = normalizeConfidence(item.confidence);
@@ -411,21 +390,11 @@ export const ScanDocumentModal: React.FC<ScanDocumentModalProps> = ({
         return;
       }
 
-      const startedAt = Date.now();
-      console.log(
-        '[ScanDocumentModal] 📄 Reading file:',
-        JSON.stringify({ name: file.name, type: file.type, sizeKB: file.size ? Math.round(file.size / 1024) : null, uri: file.uri }),
-      );
       try {
         const res = await documentsServices.readDocument(file);
-        console.log(`[ScanDocumentModal] Read finished in ${Date.now() - startedAt} ms`);
         applyReadResult(res, file.name);
       } catch (err: any) {
         const info = describeScanError(err, 'read');
-        console.log(
-          `[ScanDocumentModal] 🖥 SCREEN → couldNotRead after ${Date.now() - startedAt} ms`,
-          JSON.stringify({ kind: info.kind, title: info.title, message: info.message, rawError: err?.message ?? null }),
-        );
         setReadError(info);
         setStage('couldNotRead');
       }
@@ -530,8 +499,7 @@ export const ScanDocumentModal: React.FC<ScanDocumentModalProps> = ({
           });
           return;
         }
-      } catch (err: any) {
-        console.log('[ScanDocumentModal] Camera capture error:', err);
+      } catch {
       }
     }
 

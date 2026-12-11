@@ -144,7 +144,6 @@ const HealthProfileScreen: React.FC<HealthProfileScreenProps> = ({
       const targetMemberId =
         resolvedMemberId && resolvedMemberId !== 'me' ? resolvedMemberId : undefined;
 
-      console.log('[HealthProfile Consent] Giving HEALTH_AND_ID consent for memberId:', targetMemberId);
       await dispatch(
         giveConsentThunk({
           kind: 'HEALTH_AND_ID',
@@ -158,15 +157,13 @@ const HealthProfileScreen: React.FC<HealthProfileScreenProps> = ({
             kind: 'DOCUMENT_READING',
           })
         ).unwrap();
-      } catch (err) {
-        console.log('[HealthProfile Consent] DOCUMENT_READING note:', err);
+      } catch {
       }
 
       dispatch(setLifeProfileConsent({ healthAndId: true, canGive: true }));
       dispatch(setConsentDenied(false));
       setShowConsentModal(false);
     } catch (error: any) {
-      console.log('[HealthProfile Consent] Error giving consent:', error);
       {
         appAlert(
           'Permission Notice',
@@ -179,7 +176,6 @@ const HealthProfileScreen: React.FC<HealthProfileScreenProps> = ({
   };
 
   const handleDenyConsent = () => {
-    console.log('[HealthProfile Consent] User denied consent -> returning to MyLifeProfile');
     dispatch(setConsentDenied(true));
     setShowConsentModal(false);
     if (onBack) {
@@ -233,24 +229,14 @@ const HealthProfileScreen: React.FC<HealthProfileScreenProps> = ({
     }
 
     const payload = buildHealthPayload(savedValues);
-    console.log('====================================');
-    console.log('[HealthProfile] Submitting PATCH /life-profile with health payload:');
-    console.log(`[HealthProfile] Target MemberId: ${targetMemberId}`);
-    console.log(JSON.stringify({ health: payload }, null, 2));
-    console.log('====================================');
 
     try {
-      const response = await dispatch(
+      await dispatch(
         updateLifeProfileSectionThunk({
           memberId: targetMemberId,
           payload: { health: payload },
         })
       ).unwrap();
-
-      console.log('====================================');
-      console.log('[HealthProfile] Health Section Saved Successfully:');
-      console.log(JSON.stringify(response, null, 2));
-      console.log('====================================');
 
       // Refresh full profile & health section
       try {
@@ -259,14 +245,12 @@ const HealthProfileScreen: React.FC<HealthProfileScreenProps> = ({
           dispatch(fetchLifeProfileSectionThunk({ memberId: targetMemberId, section: 'health' })),
           dispatch(fetchMedicinesThunk({ memberId: targetMemberId })),
         ]);
-      } catch (err) {
-        console.log('[HealthProfile] Error refreshing health profile:', err);
+      } catch {
       }
 
       // Transition to details screen so user sees saved data & can add medicines
       setCurrentMode('details');
     } catch (error: any) {
-      console.log('[HealthProfile] Save Error:', error);
       {
         appAlert(
           'Save Failed',

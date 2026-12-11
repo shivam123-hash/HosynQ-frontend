@@ -137,9 +137,7 @@ export const createFamilyThunk = createAsyncThunk<
   { rejectValue: string }
 >('family/createFamily', async (payload, { rejectWithValue }) => {
   try {
-    console.log('[createFamily API] Payload:', payload);
     const response = await familyServices.createFamily(payload);
-    console.log('[createFamily API] Success Response:', response);
     const myMemberId =
       (response as any)?.family?.myMemberId ||
       (response as any)?.myMemberId;
@@ -166,9 +164,7 @@ export const requestJoinFamilyThunk = createAsyncThunk<
   { rejectValue: string }
 >('family/requestJoinFamily', async (payload, { rejectWithValue }) => {
   try {
-    console.log('[requestJoinFamily API] Payload:', payload);
     const response = await familyServices.requestJoinFamily(payload);
-    console.log('[requestJoinFamily API] Success Response:', response);
     return response;
   } catch (error: any) {
     const errorMsg =
@@ -189,9 +185,7 @@ export const fetchJoinRequestsThunk = createAsyncThunk<
   { rejectValue: string }
 >('family/fetchJoinRequests', async (_, { rejectWithValue }) => {
   try {
-    console.log('[fetchJoinRequests API] Fetching pending join requests...');
     const response = await familyServices.getPendingRequests();
-    console.log('[fetchJoinRequests API] Success Response:', response);
     return response;
   } catch (error: any) {
     const errorMsg =
@@ -212,9 +206,7 @@ export const approveJoinRequestThunk = createAsyncThunk<
   { rejectValue: string }
 >('family/approveJoinRequest', async ({ requestId, role }, { rejectWithValue, dispatch }) => {
   try {
-    console.log('[approveJoinRequest API] Approving request:', requestId, 'as role:', role);
     const response = await familyServices.approveJoinRequest(requestId, role);
-    console.log('[approveJoinRequest API] Success Response:', response);
     dispatch(getMyFamilyThunk());
     return { requestId, data: response };
   } catch (error: any) {
@@ -236,9 +228,7 @@ export const rejectJoinRequestThunk = createAsyncThunk<
   { rejectValue: string }
 >('family/rejectJoinRequest', async (requestId, { rejectWithValue }) => {
   try {
-    console.log('[rejectJoinRequest API] Declining request:', requestId);
     const response = await familyServices.rejectJoinRequest(requestId);
-    console.log('[rejectJoinRequest API] Success Response:', response);
     return { requestId, message: response.message };
   } catch (error: any) {
     const errorMsg =
@@ -259,9 +249,7 @@ export const inviteAdultMemberThunk = createAsyncThunk<
   { rejectValue: string }
 >('family/inviteAdultMember', async (payload, { rejectWithValue, dispatch }) => {
   try {
-    console.log('[inviteAdultMember API] Inviting adult:', payload);
     const response = await familyServices.inviteMember(payload);
-    console.log('[inviteAdultMember API] Success Response:', response);
     dispatch(fetchSentInvitesThunk());
     return response;
   } catch (error: any) {
@@ -283,9 +271,7 @@ export const fetchSentInvitesThunk = createAsyncThunk<
   { rejectValue: string }
 >('family/fetchSentInvites', async (_, { rejectWithValue }) => {
   try {
-    console.log('[fetchSentInvites API] Fetching waiting member invites...');
     const response = await familyServices.listMemberInvites();
-    console.log('[fetchSentInvites API] Success Response:', response);
     return response;
   } catch (error: any) {
     const errorMsg =
@@ -306,7 +292,6 @@ export const cancelSentInviteThunk = createAsyncThunk<
   { rejectValue: string }
 >('family/cancelSentInvite', async (inviteId, { rejectWithValue }) => {
   try {
-    console.log('[cancelSentInvite API] Canceling invite:', inviteId);
     await familyServices.cancelMemberInvite(inviteId);
     return inviteId;
   } catch (error: any) {
@@ -328,9 +313,7 @@ export const fetchMyInvitesThunk = createAsyncThunk<
   { rejectValue: string }
 >('family/fetchMyInvites', async (_, { rejectWithValue }) => {
   try {
-    console.log('[fetchMyInvites API] Checking my pending invitations...');
     const response = await familyServices.getMyInvites();
-    console.log('[fetchMyInvites API] Success Response:', response);
     return response;
   } catch (error: any) {
     const errorMsg =
@@ -351,9 +334,7 @@ export const acceptMemberInviteThunk = createAsyncThunk<
   { rejectValue: string }
 >('family/acceptMemberInvite', async (inviteId, { rejectWithValue, dispatch }) => {
   try {
-    console.log('[acceptMemberInvite API] Accepting invite:', inviteId);
     const response = await familyServices.acceptMemberInvite(inviteId);
-    console.log('[acceptMemberInvite API] Success Response:', response);
     const resolvedMemberId = response.memberId || response.family?.memberId;
     if (resolvedMemberId) {
       await saveMyMemberId(resolvedMemberId);
@@ -379,7 +360,6 @@ export const declineMemberInviteThunk = createAsyncThunk<
   { rejectValue: string }
 >('family/declineMemberInvite', async (inviteId, { rejectWithValue }) => {
   try {
-    console.log('[declineMemberInvite API] Declining invite:', inviteId);
     await familyServices.declineMemberInvite(inviteId);
     return inviteId;
   } catch (error: any) {
@@ -401,9 +381,7 @@ export const createInvitationThunk = createAsyncThunk<
   { rejectValue: string }
 >('family/createInvitation', async (_, { rejectWithValue }) => {
   try {
-    console.log('[createInvitation API] Requesting invite link...');
     const response = await familyServices.createInvitation();
-    console.log('[createInvitation API] Success Response:', response);
     return response;
   } catch (error: any) {
     const errorMsg =
@@ -445,7 +423,6 @@ export const deleteInvitationThunk = createAsyncThunk<
   { rejectValue: string }
 >('family/deleteInvitation', async (invitationId, { rejectWithValue }) => {
   try {
-    console.log('[deleteInvitation API] Deleting invite link:', invitationId);
     await familyServices.deleteInvitation(invitationId);
     return invitationId;
   } catch (error: any) {
@@ -467,9 +444,7 @@ export const previewInvitationThunk = createAsyncThunk<
   { rejectValue: string }
 >('family/previewInvitation', async (payload, { rejectWithValue }) => {
   try {
-    console.log('[previewInvitation API] Payload:', payload);
     const response = await familyServices.previewInvitation(payload);
-    console.log('[previewInvitation API] Success Response:', response);
     return response;
   } catch (error: any) {
     const errorMsg =
@@ -490,9 +465,7 @@ export const addManagedMemberThunk = createAsyncThunk<
   { rejectValue: string }
 >('family/addManagedMember', async (payload, { rejectWithValue, dispatch }) => {
   try {
-    console.log('[addManagedMember API] Adding child member:', payload);
     const response = await familyServices.addManagedMember(payload);
-    console.log('[addManagedMember API] Success Response:', response);
     dispatch(getMyFamilyThunk());
     return response;
   } catch (error: any) {
@@ -514,9 +487,7 @@ export const updateChildAvatarThunk = createAsyncThunk<
   { rejectValue: string }
 >('family/updateChildAvatar', async (payload, { rejectWithValue, dispatch }) => {
   try {
-    console.log('[updateChildAvatar API] Updating avatar for child:', payload.memberId);
     const response = await familyServices.updateAvatar(payload);
-    console.log('[updateChildAvatar API] Success Response:', response);
     dispatch(getMyFamilyThunk());
     return response;
   } catch (error: any) {
@@ -538,9 +509,7 @@ export const updateMemberRoleThunk = createAsyncThunk<
   { rejectValue: string }
 >('family/updateMemberRole', async ({ memberId, role }, { rejectWithValue, dispatch }) => {
   try {
-    console.log('[updateMemberRole API] Changing role for:', memberId, 'to:', role);
     const response = await familyServices.updateMemberRole(memberId, role);
-    console.log('[updateMemberRole API] Success Response:', response);
     dispatch(getMyFamilyThunk());
     return { memberId, role, message: response.message };
   } catch (error: any) {
@@ -562,9 +531,7 @@ export const removeMemberThunk = createAsyncThunk<
   { rejectValue: string }
 >('family/removeMember', async (memberId, { rejectWithValue, dispatch }) => {
   try {
-    console.log('[removeMember API] Removing member:', memberId);
     const response = await familyServices.removeMember(memberId);
-    console.log('[removeMember API] Success Response:', response);
     dispatch(getMyFamilyThunk());
     return response;
   } catch (error: any) {
@@ -586,9 +553,7 @@ export const leaveFamilyThunk = createAsyncThunk<
   { rejectValue: string }
 >('family/leaveFamily', async (_, { rejectWithValue }) => {
   try {
-    console.log('[leaveFamily API] Leaving family...');
     const response = await familyServices.leaveFamily();
-    console.log('[leaveFamily API] Success Response:', response);
     return response;
   } catch (error: any) {
     const errorMsg =
@@ -609,9 +574,7 @@ export const transferOwnershipThunk = createAsyncThunk<
   { rejectValue: string }
 >('family/transferOwnership', async (memberId, { rejectWithValue, dispatch }) => {
   try {
-    console.log('[transferOwnership API] Transferring ownership to:', memberId);
     const response = await familyServices.transferOwnership(memberId);
-    console.log('[transferOwnership API] Success Response:', response);
     dispatch(getMyFamilyThunk());
     return response;
   } catch (error: any) {
@@ -633,9 +596,7 @@ export const deleteFamilyThunk = createAsyncThunk<
   { rejectValue: string }
 >('family/deleteFamily', async (_, { rejectWithValue }) => {
   try {
-    console.log('[deleteFamily API] Deleting family...');
     const response = await familyServices.deleteFamily();
-    console.log('[deleteFamily API] Success Response:', response);
     return response;
   } catch (error: any) {
     const errorMsg =
@@ -656,9 +617,7 @@ export const getMyFamilyThunk = createAsyncThunk<
   { rejectValue: string }
 >('family/getMyFamily', async (_, { rejectWithValue }) => {
   try {
-    console.log('[getMyFamily API] Checking family status...');
     const response = await familyServices.getMyFamily();
-    console.log('[getMyFamily API] Success Response:', response);
     return response;
   } catch (error: any) {
     const errorMsg =
@@ -679,11 +638,8 @@ export const getMyFamilyBasicThunk = createAsyncThunk<
   { rejectValue: string }
 >('family/getMyFamilyBasic', async (_, { rejectWithValue }) => {
   try {
-    console.log('[getMyFamilyBasic API] Fetching basic family details...');
     const response = await familyServices.getMyFamilyBasic();
-    console.log('[getMyFamilyBasic API] Success Response (raw):', response);
     try {
-      console.log('[getMyFamilyBasic API] Success Response (formatted):\n', JSON.stringify(response, null, 2));
     } catch {
       // ignore serialization errors
     }
@@ -693,11 +649,6 @@ export const getMyFamilyBasicThunk = createAsyncThunk<
       error?.response?.data?.message ||
       error?.message ||
       'Failed to fetch basic family details.';
-    console.log('[getMyFamilyBasic API] Error Response:', {
-      status: error?.response?.status,
-      data: error?.response?.data,
-      message: errorMsg,
-    });
     return rejectWithValue(
       Array.isArray(errorMsg) ? errorMsg.join(', ') : errorMsg
     );
@@ -712,20 +663,13 @@ export const addFamilyMemberThunk = createAsyncThunk<
   { rejectValue: string }
 >('family/addMember', async (payload, { rejectWithValue }) => {
   try {
-    console.log('[addFamilyMember API] Payload:', payload);
     const response = await familyServices.addFamilyMember(payload);
-    console.log('[addFamilyMember API] Success Response:', response);
     return response;
   } catch (error: any) {
     const errorMsg =
       error?.response?.data?.message ||
       error?.message ||
       'Failed to add child member.';
-    console.log('[addFamilyMember API] Error Response:', {
-      status: error?.response?.status,
-      data: error?.response?.data,
-      message: errorMsg,
-    });
     return rejectWithValue(
       Array.isArray(errorMsg) ? errorMsg.join(', ') : errorMsg
     );

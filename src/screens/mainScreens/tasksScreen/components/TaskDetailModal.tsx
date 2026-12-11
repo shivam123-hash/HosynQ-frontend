@@ -199,11 +199,9 @@ const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
       dispatch(fetchReminderState(currentTask.id))
         .unwrap()
         .then((state) => {
-          console.log('[TaskDetailModal] Fetched reminder state:', state);
           setReminderState(state);
         })
-        .catch((err) => {
-          console.log('[TaskDetailModal] Could not fetch reminder state:', err);
+        .catch(() => {
         });
     } else if (!visible) {
       setReminderState(null);
@@ -412,7 +410,6 @@ const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
     }
     try {
       setRemindLoading(true);
-      console.log('[TaskDetailModal] Sending reminder for task:', currentTask.id);
       const res = await dispatch(remindTask({ taskId: currentTask.id })).unwrap();
       if (res?.reminder) {
         setReminderState(res.reminder);
@@ -421,7 +418,6 @@ const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
         type: 'success',
       });
     } catch (err: any) {
-      console.log('[TaskDetailModal] ❌ Reminder error:', err);
       showAlert(
         'Couldn’t send reminder',
         typeof err === 'string' ? err : err?.message || 'Please wait before sending another reminder.'
@@ -1001,7 +997,6 @@ const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
           comments={effectiveComments}
           onClose={() => setShowComments(false)}
           onAddComment={async (text) => {
-            console.log('[TaskDetailModal] Adding comment to task:', currentTask.id);
             try {
               if (isUUID(currentTask.id)) {
                 await dispatch(
@@ -1010,10 +1005,8 @@ const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                     payload: { body: text },
                   })
                 ).unwrap();
-                console.log('[TaskDetailModal] ✅ Comment added successfully');
               }
-            } catch (err) {
-              console.log('[TaskDetailModal] ❌ Failed to add comment:', err);
+            } catch {
             }
           }}
         />
@@ -1114,11 +1107,8 @@ const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                 if (isRepeating) {
                   payload.scope = 'THIS_ONE';
                 }
-                console.log('[TaskDetailModal] Updating due date/time with payload:', payload);
                 await dispatch(updateTask({ taskId: currentTask.id, payload })).unwrap();
-                console.log('[TaskDetailModal] ✅ Due date & time updated via API:', currentTask.id);
-              } catch (e: any) {
-                console.log('[TaskDetailModal] ❌ Failed to update due date via API:', e?.response?.data || e);
+              } catch {
               }
             }
           }}

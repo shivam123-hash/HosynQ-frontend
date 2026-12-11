@@ -64,11 +64,7 @@ export const fetchLifeProfileFullThunk = createAsyncThunk<
   { rejectValue: string }
 >('lifeProfile/fetchFull', async ({ memberId }, { rejectWithValue }) => {
   try {
-    console.log(
-      `[LifeProfile API] Requesting GET api/v1/family/members/${memberId}/life-profile?view=full`
-    );
     const response = await lifeProfileServices.getFullProfile(memberId);
-    console.log('[LifeProfile API] Full View Success Response:', response);
     await saveCachedLifeProfile(response);
     return response;
   } catch (error: any) {
@@ -76,11 +72,6 @@ export const fetchLifeProfileFullThunk = createAsyncThunk<
       error?.response?.data?.message ||
       error?.message ||
       'Failed to fetch life profile full view.';
-    console.log('[LifeProfile API] Full View Error Response:', {
-      status: error?.response?.status,
-      data: error?.response?.data,
-      message: errorMsg,
-    });
     return rejectWithValue(
       Array.isArray(errorMsg) ? errorMsg.join(', ') : errorMsg
     );
@@ -112,16 +103,13 @@ export const fetchLifeProfileSummaryThunk = createAsyncThunk<
   { rejectValue: string }
 >('lifeProfile/fetchSummary', async ({ memberId }, { rejectWithValue }) => {
   try {
-    console.log('[LifeProfile API] GET ?view=summary for memberId:', memberId);
     const response = await lifeProfileServices.getSummary(memberId);
-    console.log('[LifeProfile API] Summary Success:', response);
     return response;
   } catch (error: any) {
     const errorMsg =
       error?.response?.data?.message ||
       error?.message ||
       'Failed to fetch life profile summary.';
-    console.log('[LifeProfile API] Summary Error:', errorMsg);
     return rejectWithValue(
       Array.isArray(errorMsg) ? errorMsg.join(', ') : errorMsg
     );
@@ -147,26 +135,18 @@ export const fetchLifeProfileSectionThunk = createAsyncThunk<
   'lifeProfile/fetchSection',
   async ({ memberId, section, tab, vaccineId, view }, { rejectWithValue }) => {
     try {
-      console.log(
-        `[LifeProfile API] GET ?section=${section}${view ? `&view=${view}` : ''}${
-          tab ? `&tab=${tab}` : ''
-        }${vaccineId ? `&vaccineId=${vaccineId}` : ''} for memberId:`,
-        memberId,
-      );
       const response = await lifeProfileServices.getLifeProfile(memberId, {
         section,
         view,
         tab,
         vaccineId,
       });
-      console.log(`[LifeProfile API] section=${section} Success:`, response);
       return { section, data: response, tab };
     } catch (error: any) {
       const errorMsg =
         error?.response?.data?.message ||
         error?.message ||
         `Failed to fetch ${section} section.`;
-      console.log(`[LifeProfile API] section=${section} Error:`, errorMsg);
       return rejectWithValue(
         Array.isArray(errorMsg) ? errorMsg.join(', ') : errorMsg,
       );
@@ -184,29 +164,13 @@ export const updateLifeProfileSectionThunk = createAsyncThunk<
   { rejectValue: string }
 >('lifeProfile/updateSection', async ({ memberId, payload }, { rejectWithValue }) => {
   try {
-    console.log(
-      `[LifeProfile API] Requesting PATCH api/v1/family/members/${memberId}/life-profile`
-    );
-    console.log(
-      '[LifeProfile API] PATCH Payload:',
-      JSON.stringify(payload, null, 2)
-    );
     const response = await lifeProfileServices.updateLifeProfile(memberId, payload);
-    console.log(
-      '[LifeProfile API] PATCH Success Response:',
-      JSON.stringify(response, null, 2)
-    );
     return response;
   } catch (error: any) {
     const errorMsg =
       error?.response?.data?.message ||
       error?.message ||
       'Failed to update life profile section.';
-    console.log('[LifeProfile API] PATCH Error Response:', {
-      status: error?.response?.status,
-      data: error?.response?.data,
-      message: errorMsg,
-    });
     return rejectWithValue(
       Array.isArray(errorMsg) ? errorMsg.join(', ') : errorMsg
     );
@@ -223,22 +187,13 @@ export const scanDocumentThunk = createAsyncThunk<
   { rejectValue: string }
 >('lifeProfile/scanDocument', async ({ memberId, formData }, { rejectWithValue }) => {
   try {
-    console.log(
-      `[LifeProfile API] Requesting POST api/v1/family/members/${memberId}/documents/scan`
-    );
     const response = await lifeProfileServices.scanDocument(memberId, formData);
-    console.log('[LifeProfile API] Scan Document Success Response:', response);
     return response;
   } catch (error: any) {
     const errorMsg =
       error?.response?.data?.message ||
       error?.message ||
       'Failed to scan document.';
-    console.log('[LifeProfile API] Scan Document Error Response:', {
-      status: error?.response?.status,
-      data: error?.response?.data,
-      message: errorMsg,
-    });
     return rejectWithValue(
       Array.isArray(errorMsg) ? errorMsg.join(', ') : errorMsg
     );
@@ -255,18 +210,13 @@ export const deleteDocumentThunk = createAsyncThunk<
   { rejectValue: string }
 >('lifeProfile/deleteDocument', async ({ documentId }, { rejectWithValue }) => {
   try {
-    console.log(
-      `[LifeProfile API] Requesting DELETE api/v1/family/documents/${documentId}`
-    );
     const response = await lifeProfileServices.deleteDocument(documentId);
-    console.log('[LifeProfile API] DELETE Document Success:', response);
     return { documentId, response };
   } catch (error: any) {
     const errorMsg =
       error?.response?.data?.message ||
       error?.message ||
       'Failed to delete document.';
-    console.log('[LifeProfile API] DELETE Document Error:', errorMsg);
     return rejectWithValue(
       Array.isArray(errorMsg) ? errorMsg.join(', ') : errorMsg
     );
@@ -283,18 +233,13 @@ export const deleteVaccineThunk = createAsyncThunk<
   { rejectValue: string }
 >('lifeProfile/deleteVaccine', async ({ vaccineId }, { rejectWithValue }) => {
   try {
-    console.log(
-      `[LifeProfile API] Requesting DELETE api/v1/family/vaccines/${vaccineId}`
-    );
     const response = await lifeProfileServices.deleteVaccine(vaccineId);
-    console.log('[LifeProfile API] DELETE Vaccine Success:', response);
     return { vaccineId, response };
   } catch (error: any) {
     const errorMsg =
       error?.response?.data?.message ||
       error?.message ||
       'Failed to delete vaccine.';
-    console.log('[LifeProfile API] DELETE Vaccine Error:', errorMsg);
     return rejectWithValue(
       Array.isArray(errorMsg) ? errorMsg.join(', ') : errorMsg
     );

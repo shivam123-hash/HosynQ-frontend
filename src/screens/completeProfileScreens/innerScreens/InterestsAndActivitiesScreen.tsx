@@ -240,12 +240,6 @@ const InterestsAndActivitiesScreen: React.FC<
       },
     };
 
-    console.log('====================================');
-    console.log('[Interests] Submitting PATCH /life-profile with interests:');
-    console.log(`[Interests] Target MemberId: ${targetMemberId}`);
-    console.log(JSON.stringify(payload, null, 2));
-    console.log('====================================');
-
     try {
       if (targetMemberId && targetMemberId !== 'me') {
         await dispatch(
@@ -272,15 +266,13 @@ const InterestsAndActivitiesScreen: React.FC<
             ),
             dispatch(fetchLifeProfileSummaryThunk({ memberId: targetMemberId })),
           ]);
-        } catch (refetchErr) {
-          console.warn('[Interests] Refetch warning:', refetchErr);
+        } catch {
         }
       }
 
       onSave?.(selectedInterests);
       onEnterHosynQ?.(selectedInterests);
     } catch (err: any) {
-      console.error('[Interests] Save failed:', err);
       setErrorMessage(
         err?.message || 'Could not save interests. Please try again.',
       );

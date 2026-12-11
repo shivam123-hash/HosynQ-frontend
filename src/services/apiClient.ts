@@ -35,7 +35,6 @@ apiClient.interceptors.request.use(
     if (token && config.headers) {
       config.headers.Authorization = `Bearer ${token}`;
     }
-    console.log(`[apiClient] ${config.method?.toUpperCase()} ${config.baseURL || API_BASE_URL}/${config.url || ''}`);
     return config;
   },
   (error) => Promise.reject(error)

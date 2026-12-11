@@ -54,19 +54,12 @@ export const biometricService = {
         sensorName = Platform.OS === 'android' ? 'Fingerprint' : 'Biometrics';
       }
 
-      console.log('[biometricService] Sensor check result:', {
-        available,
-        biometryType,
-        sensorName,
-      });
-
       return {
         available: Boolean(available),
         biometryType: biometryType ?? null,
         sensorName,
       };
-    } catch (error: any) {
-      console.warn('[biometricService] Sensor availability error:', error);
+    } catch {
       return {
         available: false,
         biometryType: null,
@@ -107,7 +100,6 @@ export const biometricService = {
     promptMessage: string = 'Scan to unlock HosynQ'
   ): Promise<AuthenticationResult> => {
     try {
-      console.log('[biometricService] Showing native biometric prompt...');
       const result = await rnBiometrics.simplePrompt({
         promptMessage,
         cancelButtonText: 'Cancel',
@@ -115,15 +107,12 @@ export const biometricService = {
       });
 
       if (result.success) {
-        console.log('[biometricService] ✅ Authentication successful!');
         return { success: true };
       } else {
-        console.log('[biometricService] User cancelled authentication');
         return { success: false, cancelled: true };
       }
     } catch (error: any) {
       const errorMsg = error?.message || 'Authentication failed';
-      console.log('[biometricService] ❌ Authentication error:', errorMsg);
 
       const isUserCancel =
         errorMsg.toLowerCase().includes('cancel') ||
@@ -147,9 +136,7 @@ export const biometricService = {
     try {
       await AsyncStorage.setItem(BIOMETRIC_ENABLED_KEY, JSON.stringify(enabled));
       await AsyncStorage.setItem(BIOMETRIC_TYPE_KEY, type);
-      console.log('[biometricService] Preference saved:', { enabled, type });
-    } catch (error) {
-      console.error('[biometricService] Error saving preference:', error);
+    } catch {
     }
   },
 
@@ -170,8 +157,7 @@ export const biometricService = {
         enabled: enabledRaw ? JSON.parse(enabledRaw) : true,
         type: typeRaw || 'fingerprint',
       };
-    } catch (error) {
-      console.error('[biometricService] Error reading preference:', error);
+    } catch {
       return {
         enabled: true,
         type: 'fingerprint',
@@ -186,8 +172,7 @@ export const biometricService = {
     try {
       await AsyncStorage.removeItem(BIOMETRIC_ENABLED_KEY);
       await AsyncStorage.removeItem(BIOMETRIC_TYPE_KEY);
-    } catch (error) {
-      console.error('[biometricService] Error clearing preference:', error);
+    } catch {
     }
   },
 };

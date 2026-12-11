@@ -305,10 +305,6 @@ const AddPassportScreen: React.FC<AddPassportScreenProps> = ({
             hasFrontImage={formData.frontImageAdded}
             hasBackImage={formData.backImageAdded}
             onScanSuccess={(scanned, newScanId) => {
-              console.log(
-                '[AddPassport] onScanSuccess received scanned data:',
-                JSON.stringify(scanned, null, 2)
-              );
               const rawIssued =
                 scanned.issuedOn ||
                 scanned.issueDate ||

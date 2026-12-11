@@ -233,26 +233,14 @@ const PersonalInfoScreen: React.FC<PersonalInfoScreenProps> = ({
 
     const patchPayload = buildPersonalPayload(savedData);
 
-    console.log('====================================');
-    console.log('[PersonalInfo] SAVE BUTTON PRESSED!');
-    console.log(`[PersonalInfo] Resolved Member ID: ${targetMemberId}`);
-    console.log(`[PersonalInfo] Submitting PATCH api/v1/family/members/${targetMemberId}/life-profile`);
-    console.log('[PersonalInfo] Request Payload:\n', JSON.stringify(patchPayload, null, 2));
-    console.log('====================================');
-
     if (targetMemberId) {
       try {
-        const responseAction = await dispatch(
+        await dispatch(
           updateLifeProfileSectionThunk({
             memberId: targetMemberId,
             payload: patchPayload,
           })
         ).unwrap();
-
-        console.log('====================================');
-        console.log(`[PersonalInfo] PATCH SUCCESS RESPONSE for memberId ${targetMemberId}:`);
-        console.log(JSON.stringify(responseAction, null, 2));
-        console.log('====================================');
 
         if (savedData.fullName?.trim()) {
           dispatch(setFullName(savedData.fullName.trim()));
@@ -264,17 +252,12 @@ const PersonalInfoScreen: React.FC<PersonalInfoScreenProps> = ({
             dispatch(fetchLifeProfileSectionThunk({ memberId: targetMemberId, section: 'personal' })),
             dispatch(fetchLifeProfileSummaryThunk({ memberId: targetMemberId })),
           ]);
-        } catch (fetchErr) {
-          console.log('[PersonalInfo] Error refreshing full profile after patch:', fetchErr);
+        } catch {
         }
 
         setIsSaving(false);
         setCurrentMode('details');
       } catch (error: any) {
-        console.log('====================================');
-        console.log('[PersonalInfo] PATCH API ERROR:');
-        console.log(error);
-        console.log('====================================');
         setIsSaving(false);
 
         const rawMsg =
@@ -298,9 +281,6 @@ const PersonalInfoScreen: React.FC<PersonalInfoScreenProps> = ({
         return; // STOP! Never transition to details on failure
       }
     } else {
-      console.warn(
-        '[PersonalInfo] Warning: No memberId found to patch profile.'
-      );
       setIsSaving(false);
       setErrorMessage('Unable to find member ID to update profile.');
       setErrorModalVisible(true);

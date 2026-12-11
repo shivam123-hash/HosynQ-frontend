@@ -58,8 +58,7 @@ export const signOut = async ({
       } else {
         await authServices.logout();
       }
-    } catch (error: any) {
-      console.log('[sessionManager] Backend logout failed, clearing locally:', error?.message);
+    } catch {
     }
     await clearLocalSession();
     resetToAuth('Onboarding');

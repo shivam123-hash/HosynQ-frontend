@@ -113,8 +113,7 @@ const usePostAuthNavigation = (
             await dispatch(
               fetchLifeProfileSummaryThunk({ memberId: resolvedMemberId })
             ).unwrap();
-          } catch (fetchErr) {
-            console.log('[AuthMain] Error prefetching profile:', fetchErr);
+          } catch {
           }
         }
         rootNav.navigate('Profile', {
@@ -172,7 +171,6 @@ const AuthMainWrapper: React.FC<AuthScreenProps<'AuthMain'>> = ({
         );
       }
     } catch (err: any) {
-      console.log('googleLogin error:', err);
       Alert.alert(
         'Google Sign-In Error',
         err?.message || (typeof err === 'string' ? err : 'Something went wrong')
@@ -200,7 +198,6 @@ const AuthMainWrapper: React.FC<AuthScreenProps<'AuthMain'>> = ({
         );
       }
     } catch (err: any) {
-      console.log('appleLogin error:', err);
       Alert.alert(
         'Apple Sign-In Error',
         err?.message || (typeof err === 'string' ? err : 'Something went wrong')
@@ -331,7 +328,6 @@ const BeforeAccountSetupWrapper: React.FC<
         });
       }
     } catch (err: any) {
-      console.log('[BeforeAccountSetup] login error:', err);
       const title =
         flow === 'google'
           ? 'Google Sign-In Error'
@@ -417,8 +413,7 @@ const OtpWrapper: React.FC<AuthScreenProps<'Otp'>> = ({
               await dispatch(
                 fetchLifeProfileSummaryThunk({ memberId: resolvedMemberId })
               ).unwrap();
-            } catch (fetchErr) {
-              console.log('[OtpScreen] Error prefetching profile:', fetchErr);
+            } catch {
             }
           }
           rootNav.navigate('Profile', {
@@ -435,16 +430,14 @@ const OtpWrapper: React.FC<AuthScreenProps<'Otp'>> = ({
       } else {
         navigation.replace('BasicProfile');
       }
-    } catch (err: any) {
-      console.log('verifyOtp error:', err);
+    } catch {
     }
   };
 
   const handleResendOtp = async () => {
     try {
       await dispatch(sendOtp({ phoneNumber: mobileNumber })).unwrap();
-    } catch (err: any) {
-      console.log('resendOtp error:', err);
+    } catch {
     }
   };
 
@@ -486,7 +479,7 @@ const TooManyAttemptsWrapper: React.FC<AuthScreenProps<'TooManyAttempts'>> = ({
       }
     }}
     onSignInAnotherWay={() => navigation.replace('AuthMain')}
-    onContactSupport={() => console.log('Contact support')}
+    onContactSupport={() => {}}
   />
 );
 
@@ -555,7 +548,6 @@ const CheckEmailWrapper: React.FC<AuthScreenProps<'CheckEmail'>> = ({
       onBack={backToEmail}
       onUseDifferentEmail={backToEmail}
       onResendLink={() => {
-        console.log('Resend triggered in CheckEmailWrapper');
       }}
     />
   );
@@ -582,7 +574,6 @@ const AddMobileNumberWrapper: React.FC<AuthScreenProps<'AddMobileNumber'>> = ({
         }
       }}
       onSendCode={(res) => {
-        console.log('[AddMobileNumberWrapper] Code sent, navigating to AttachPhoneOtp:', res);
         navigation.navigate('AttachPhoneOtp', {
           phoneNumber: res?.phoneNumber || '',
           verificationId: res?.verificationId || '',
@@ -607,7 +598,7 @@ const AddMobileNumberWrapper: React.FC<AuthScreenProps<'AddMobileNumber'>> = ({
                 await dispatch(
                   fetchLifeProfileSummaryThunk({ memberId: resolvedMemberId })
                 ).unwrap();
-              } catch (e) {}
+              } catch {}
             }
             rootNav.navigate('Profile', {
               screen: 'MyLifeProfile',
@@ -615,10 +606,8 @@ const AddMobileNumberWrapper: React.FC<AuthScreenProps<'AddMobileNumber'>> = ({
             });
             return;
           }
-        } catch (e) {
-          console.log('[AddMobileNumberWrapper] Skip check error:', e);
+        } catch {
         }
-        console.log('[AddMobileNumberWrapper] Skipping phone attach, going to BasicProfile');
         navigation.replace('BasicProfile');
       }}
       onContinueWithGoogle={() => navigation.replace('AuthMain')}
@@ -661,7 +650,7 @@ const AttachPhoneOtpWrapper: React.FC<AuthScreenProps<'AttachPhoneOtp'>> = ({
     }
 
     try {
-      const res = await dispatch(
+      await dispatch(
         verifyAttachedPhone({
           verificationId,
           otp: code,
@@ -669,7 +658,6 @@ const AttachPhoneOtpWrapper: React.FC<AuthScreenProps<'AttachPhoneOtp'>> = ({
         })
       ).unwrap();
 
-      console.log('[AttachPhoneOtp] Phone attached verified:', res);
       try {
         const meData = await authServices.getProfile();
         if (
@@ -685,7 +673,7 @@ const AttachPhoneOtpWrapper: React.FC<AuthScreenProps<'AttachPhoneOtp'>> = ({
               await dispatch(
                 fetchLifeProfileSummaryThunk({ memberId: resolvedMemberId })
               ).unwrap();
-            } catch (e) {}
+            } catch {}
           }
           rootNav.navigate('Profile', {
             screen: 'MyLifeProfile',
@@ -693,14 +681,12 @@ const AttachPhoneOtpWrapper: React.FC<AuthScreenProps<'AttachPhoneOtp'>> = ({
           });
           return;
         }
-      } catch (e) {
-        console.log('[AttachPhoneOtp] Profile fetch error:', e);
+      } catch {
       }
 
       // Navigate to BasicProfile for new users
       navigation.replace('BasicProfile');
-    } catch (err: any) {
-      console.log('[AttachPhoneOtp] verify error:', err);
+    } catch {
     }
   };
 
@@ -708,8 +694,7 @@ const AttachPhoneOtpWrapper: React.FC<AuthScreenProps<'AttachPhoneOtp'>> = ({
     if (!phoneNumber) return;
     try {
       await dispatch(attachPhone({ phoneNumber })).unwrap();
-    } catch (err: any) {
-      console.log('[AttachPhoneOtp] resend error:', err);
+    } catch {
     }
   };
 
@@ -750,8 +735,7 @@ const BasicProfileWrapper: React.FC<AuthScreenProps<'BasicProfile'>> = ({
         navigation.navigate('AuthMain');
       }
     }}
-    onContinue={(profileData) => {
-      console.log('Basic Profile Data saved:', profileData);
+    onContinue={() => {
       navigation.navigate('DeviceSecurity');
     }}
   />
@@ -770,8 +754,7 @@ const DeviceSecurityWrapper: React.FC<AuthScreenProps<'DeviceSecurity'>> = ({
         navigation.navigate('BasicProfile');
       }
     }}
-    onContinue={(selectedSecurity) => {
-      console.log('Device security selected:', selectedSecurity);
+    onContinue={() => {
       navigation.navigate('NotificationPermission');
     }}
   />
@@ -808,7 +791,6 @@ const NotificationPermissionWrapper: React.FC<
 
   const handleTurnOn = async () => {
     const result = await requestPushPermission();
-    console.log('[NotificationPermission] Turn on pressed, result:', result);
 
     if (result === 'blocked') {
       // The phone won't show its popup again; only Settings can turn them on.
@@ -850,7 +832,6 @@ const NotificationPermissionWrapper: React.FC<
       onTurnOnNotifications={handleTurnOn}
       onNotNow={async () => {
         await setPushPreferenceEnabled(false);
-        console.log('[NotificationPermission] Notifications skipped (Not now)');
         navigation.navigate('SetUpFamily');
       }}
     />
@@ -871,7 +852,6 @@ const SetUpFamilyWrapper: React.FC<AuthScreenProps<'SetUpFamily'>> = ({
         }
       }}
       onContinue={(selectedType) => {
-        console.log('Setup family option:', selectedType);
         if (selectedType === 'join') {
           navigation.navigate('JoinFamilyId');
         } else {
@@ -879,7 +859,6 @@ const SetUpFamilyWrapper: React.FC<AuthScreenProps<'SetUpFamily'>> = ({
         }
       }}
       onJoinFamily={() => {
-        console.log('Join family chosen');
         navigation.navigate('JoinFamilyId');
       }}
       onInviteAccepted={({ memberId }) => {
@@ -907,7 +886,6 @@ const JoinFamilyIdWrapper: React.FC<AuthScreenProps<'JoinFamilyId'>> = ({
       }
     }}
     onSendJoinRequest={(data) => {
-      console.log('Join request sent successfully:', data);
       const targetFamilyId =
         typeof data === 'string' ? data : data.familyCode || data.familyId;
       const targetFamilyName =
@@ -942,7 +920,6 @@ const FamilyInviteFoundWrapper: React.FC<AuthScreenProps<'FamilyInviteFound'>> =
         }
       }}
       onAskToJoin={(res) => {
-        console.log('Ask to join succeeded:', res);
         navigation.navigate('WaitingForApproval', {
           familyId:
             res?.familyCode ||
@@ -1124,7 +1101,6 @@ const CreateFamilyWrapper: React.FC<AuthScreenProps<'CreateFamily'>> = ({
       }
     }}
     onCreateFamily={(data) => {
-      console.log('Family created:', data);
       const memberId =
         data.memberId ||
         data.family?.myMemberId ||
@@ -1173,7 +1149,6 @@ const FamilyCreatedWrapper: React.FC<AuthScreenProps<'FamilyCreated'>> = ({
         }
       }}
       onShareInvite={() => {
-        console.log('Invite shared');
       }}
       onGoToProfileComplete={() => {
         navigation.navigate('LifeProfileIntro', { memberId });

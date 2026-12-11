@@ -57,8 +57,7 @@ export const EventCommentsModal: React.FC<EventCommentsModalProps> = ({
             setFetchedComments(mapApiCommentsToUi(res.comments));
           }
         })
-        .catch((err) => {
-          console.log('[EventCommentsModal] Fetch comments error:', err);
+        .catch(() => {
         });
     } else if (!visible) {
       setFetchedComments(null);

@@ -30,8 +30,7 @@ export const saveMyMemberId = async (memberId: string): Promise<void> => {
     user.memberId = memberId;
     user.myMemberId = memberId;
     await AsyncStorage.setItem(USER_DATA_KEY, JSON.stringify(user));
-  } catch (error) {
-    console.error('saveMyMemberId error:', error);
+  } catch {
   }
 };
 
@@ -42,8 +41,7 @@ export const getMyMemberId = async (): Promise<string | null> => {
     const raw = await AsyncStorage.getItem(USER_DATA_KEY);
     const user = raw ? JSON.parse(raw) : null;
     return user?.myMemberId || user?.memberId || null;
-  } catch (error) {
-    console.error('getMyMemberId error:', error);
+  } catch {
     return null;
   }
 };
@@ -51,8 +49,7 @@ export const getMyMemberId = async (): Promise<string | null> => {
 export const removeMyMemberId = async (): Promise<void> => {
   try {
     await AsyncStorage.removeItem(MY_MEMBER_ID_KEY);
-  } catch (error) {
-    console.error('removeMyMemberId error:', error);
+  } catch {
   }
 };
 
@@ -73,8 +70,7 @@ export const saveUserData = async (payload: {
     if (payload?.accessToken || payload?.refreshToken) {
       await tokenService.setTokens(payload.accessToken, payload.refreshToken);
     }
-  } catch (error) {
-    console.error('saveUserData error:', error);
+  } catch {
   }
 };
 
@@ -95,8 +91,7 @@ export const getUserData = async (): Promise<StoredUserData | null> => {
       };
     }
     return null;
-  } catch (error) {
-    console.error('getUserData error:', error);
+  } catch {
     return null;
   }
 };
@@ -107,8 +102,7 @@ export const clearUserData = async (): Promise<void> => {
     await AsyncStorage.removeItem(MY_MEMBER_ID_KEY);
     await AsyncStorage.removeItem(CACHED_LIFE_PROFILE_KEY);
     await tokenService.clearTokens();
-  } catch (error) {
-    console.error('clearUserData error:', error);
+  } catch {
   }
 };
 
@@ -119,8 +113,7 @@ export const saveCachedLifeProfile = async (profileData: any): Promise<void> => 
       CACHED_LIFE_PROFILE_KEY,
       JSON.stringify(profileData)
     );
-  } catch (error) {
-    console.error('saveCachedLifeProfile error:', error);
+  } catch {
   }
 };
 
@@ -128,8 +121,7 @@ export const getCachedLifeProfile = async (): Promise<any | null> => {
   try {
     const raw = await AsyncStorage.getItem(CACHED_LIFE_PROFILE_KEY);
     return raw ? JSON.parse(raw) : null;
-  } catch (error) {
-    console.error('getCachedLifeProfile error:', error);
+  } catch {
     return null;
   }
 };

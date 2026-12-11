@@ -1306,8 +1306,7 @@ export const ChatConversationModal: React.FC<ChatConversationModalProps> = ({
                 if (activeThreadId) {
                   dispatch(fetchChatMessages({ threadId: activeThreadId }));
                 }
-              } catch (e) {
-                console.warn('[ChatConversationModal] Error toggling task:', e);
+              } catch {
               }
               setSelectedTaskForDetail(null);
             }}
@@ -1317,8 +1316,7 @@ export const ChatConversationModal: React.FC<ChatConversationModalProps> = ({
                 if (activeThreadId) {
                   dispatch(fetchChatMessages({ threadId: activeThreadId }));
                 }
-              } catch (e) {
-                console.warn('[ChatConversationModal] Error deleting task:', e);
+              } catch {
               }
               setSelectedTaskForDetail(null);
             }}
@@ -1367,8 +1365,7 @@ export const ChatConversationModal: React.FC<ChatConversationModalProps> = ({
                 if (activeThreadId) {
                   dispatch(fetchChatMessages({ threadId: activeThreadId }));
                 }
-              } catch (e) {
-                console.warn('[ChatConversationModal] Error cancelling event:', e);
+              } catch {
               }
               setSelectedEventForDetail(null);
             }}

@@ -298,20 +298,9 @@ const WhenToTakeMedicineScreen: React.FC<WhenToTakeMedicineScreenProps> = ({
           reorderWhenDaysLeft: reorderAlert ? 5 : null,
         };
 
-        console.log('====================================');
-        console.log('[WhenToTakeMedicine] Submitting PATCH /family/medicines/:id:');
-        console.log(`[WhenToTakeMedicine] MedicineId: ${medicineId}`);
-        console.log(JSON.stringify(payload, null, 2));
-        console.log('====================================');
-
-        const updateRes = await dispatch(
+        await dispatch(
           updateMedicineThunk({ medicineId, payload }),
         ).unwrap();
-
-        console.log('====================================');
-        console.log('[WhenToTakeMedicine] Medicine Schedule Saved Successfully:');
-        console.log(JSON.stringify(updateRes, null, 2));
-        console.log('====================================');
 
         // Refetch medicines so HealthProfileDetailsScreen has the fresh list
         let targetMemberId = memberId;
@@ -326,7 +315,6 @@ const WhenToTakeMedicineScreen: React.FC<WhenToTakeMedicineScreenProps> = ({
 
       onSave?.(formData);
     } catch (err: any) {
-      console.warn('[WhenToTakeMedicine] Error saving medicine schedule:', err);
       const errMsg =
         err?.message ||
         (Array.isArray(err?.message) ? err.message.join(', ') : null) ||

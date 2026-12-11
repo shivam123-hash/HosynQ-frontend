@@ -105,22 +105,18 @@ const AddMobileNumberScreen: React.FC<AddMobileNumberScreenProps> = ({
     }
 
     const formattedWithPrefix = toIndianE164(cleanDigits);
-    console.log('[AddMobileNumberScreen] Submitting phone number:', formattedWithPrefix);
 
     try {
       const res = await dispatch(
         attachPhone({ phoneNumber: formattedWithPrefix })
       ).unwrap();
 
-      console.log('[AddMobileNumberScreen] attachPhone response:', res);
       onSendCode?.(res);
-    } catch (err) {
-      console.log('[AddMobileNumberScreen] attachPhone failed:', err);
+    } catch {
     }
   };
 
   const handleSkip = () => {
-    console.log('[AddMobileNumberScreen] User skipped adding mobile number');
     onSkip?.();
   };
 

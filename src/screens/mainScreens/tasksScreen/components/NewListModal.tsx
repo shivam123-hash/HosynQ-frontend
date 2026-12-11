@@ -177,7 +177,6 @@ const NewListModal: React.FC<NewListModalProps> = ({
       onCreateList(uiList);
       onClose();
     } catch (e) {
-      console.log('[NewListModal] API creation failed:', e);
       const message =
         typeof e === 'string' && e.trim()
           ? e

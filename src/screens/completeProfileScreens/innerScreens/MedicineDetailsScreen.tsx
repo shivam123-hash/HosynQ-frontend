@@ -101,14 +101,11 @@ const MedicineDetailsScreen: React.FC<MedicineDetailsScreenProps> = ({
     let isMounted = true;
     const loadDetail = async () => {
       try {
-        console.log(`[MedicineDetails] Fetching GET /api/v1/family/medicines/${medicineId}`);
         const resultAction = await dispatch(getMedicineThunk({ medicineId })).unwrap();
-        console.log('[MedicineDetails] Loaded medicine detail:', resultAction);
         if (isMounted && resultAction?.medicine) {
           setMedicine(resultAction.medicine);
         }
-      } catch (err) {
-        console.log('[MedicineDetails] Error fetching medicine detail:', err);
+      } catch {
       } finally {
         if (isMounted) {
           setIsLoading(false);
@@ -130,7 +127,6 @@ const MedicineDetailsScreen: React.FC<MedicineDetailsScreenProps> = ({
   const handleConfirmDelete = async () => {
     setIsDeleting(true);
     try {
-      console.log(`[MedicineDetails] Requesting DELETE /api/v1/family/medicines/${medicineId}`);
       await dispatch(deleteMedicineThunk({ medicineId })).unwrap();
 
       const resolvedMemberId = propMemberId || (await getMyMemberId());
@@ -147,8 +143,7 @@ const MedicineDetailsScreen: React.FC<MedicineDetailsScreenProps> = ({
       } else if (onBack) {
         onBack();
       }
-    } catch (err: any) {
-      console.log('[MedicineDetails] Delete error:', err);
+    } catch {
       setIsDeleteModalVisible(false);
     } finally {
       setIsDeleting(false);

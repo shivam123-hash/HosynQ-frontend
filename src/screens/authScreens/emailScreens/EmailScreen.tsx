@@ -142,11 +142,8 @@ const EmailScreen: React.FC<EmailScreenProps> = ({
       deviceInfo: getDeviceInfo(),
     };
 
-    console.log('[EmailScreen] Submitting email for sign-in link:', payload);
-
     try {
       const res = await dispatch(sendEmailLink(payload)).unwrap();
-      console.log('[EmailScreen] ✅ Send Email Link Success:', res);
 
       if (onSendLink) {
         onSendLink(res);
@@ -159,8 +156,7 @@ const EmailScreen: React.FC<EmailScreenProps> = ({
           resendCooldownSeconds: res.resendCooldownSeconds || 60,
         });
       }
-    } catch (err: any) {
-      console.log('[EmailScreen] ❌ Send Email Link Error:', err);
+    } catch {
     }
   };
 

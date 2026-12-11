@@ -366,14 +366,10 @@ const familyServices = {
   getMyFamilyBasic: async (): Promise<MyFamilyBasicResponse> => {
     try {
       const response = await apiClient.get<MyFamilyBasicResponse>(API_ROUTES.FAMILY_MY_FAMILY_BASIC);
-      console.log('[familyServices.getMyFamilyBasic] Raw Data:', response.data);
-      console.log('[familyServices.getMyFamilyBasic] JSON Data:\n', JSON.stringify(response.data, null, 2));
       return response.data;
     } catch (err: any) {
       if (err?.response?.status === 404) {
-        console.log('[familyServices.getMyFamilyBasic] /basic returned 404, falling back to /my-family...');
         const fallbackRes = await apiClient.get<MyFamilyResponse>(API_ROUTES.FAMILY_MY_FAMILY);
-        console.log('[familyServices.getMyFamilyBasic] Fallback Data:', fallbackRes.data);
         return fallbackRes.data as any;
       }
       throw err;

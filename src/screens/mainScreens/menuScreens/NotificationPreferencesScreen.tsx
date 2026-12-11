@@ -112,8 +112,7 @@ export const NotificationPreferencesScreen: React.FC<NotificationPreferencesScre
       }
 
       if (mountedRef.current) setPrefs(toPreferences(res));
-    } catch (err: any) {
-      console.warn('[NotificationPreferences] Failed to load preferences:', errorMessage(err));
+    } catch {
     } finally {
       if (mountedRef.current) setLoading(false);
     }

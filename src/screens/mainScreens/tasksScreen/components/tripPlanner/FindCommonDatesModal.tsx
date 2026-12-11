@@ -158,17 +158,6 @@ export const FindCommonDatesModal: React.FC<FindCommonDatesModalProps> = ({
 
   useEffect(() => {
     if (!visible || isTestEnv) return;
-    console.log('[FindCommonDatesModal] Section Data:', {
-      activeWindow,
-      daysCount,
-      selectedIndex,
-      selectedOption,
-      daysCountReturned: data?.days?.length || 0,
-      membersCount: data?.members?.length || 0,
-      optionsCount: options.length,
-      data,
-      error: tripsState.commonDatesError,
-    });
   }, [
     visible,
     isTestEnv,

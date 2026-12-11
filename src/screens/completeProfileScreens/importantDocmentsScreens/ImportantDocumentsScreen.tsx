@@ -225,7 +225,6 @@ const ImportantDocumentsScreen: React.FC<ImportantDocumentsScreenProps> = ({
       const targetMemberId =
         resolvedMemberId && resolvedMemberId !== 'me' ? resolvedMemberId : undefined;
 
-      console.log('[ImportantDocuments Consent] Giving HEALTH_AND_ID consent for memberId:', targetMemberId);
       await dispatch(
         giveConsentThunk({
           kind: 'HEALTH_AND_ID',
@@ -233,22 +232,19 @@ const ImportantDocumentsScreen: React.FC<ImportantDocumentsScreenProps> = ({
         })
       ).unwrap();
 
-      console.log('[ImportantDocuments Consent] Giving DOCUMENT_READING consent');
       try {
         await dispatch(
           giveConsentThunk({
             kind: 'DOCUMENT_READING',
           })
         ).unwrap();
-      } catch (err) {
-        console.log('[ImportantDocuments Consent] DOCUMENT_READING non-fatal:', err);
+      } catch {
       }
 
       dispatch(setLifeProfileConsent({ healthAndId: true, canGive: true }));
       dispatch(setConsentDenied(false));
       setShowConsentModal(false);
     } catch (error: any) {
-      console.log('[ImportantDocuments Consent] Error giving consent:', error);
       appAlert(
         'Permission Notice',
         error?.message || 'Could not record permission right now. Please try again.'
@@ -259,7 +255,6 @@ const ImportantDocumentsScreen: React.FC<ImportantDocumentsScreenProps> = ({
   };
 
   const handleDenyConsent = () => {
-    console.log('[ImportantDocuments Consent] User denied consent -> returning to MyLifeProfile');
     dispatch(setConsentDenied(true));
     setShowConsentModal(false);
     if (onBack) {
@@ -429,27 +424,8 @@ const ImportantDocumentsScreen: React.FC<ImportantDocumentsScreenProps> = ({
       payload.coveredMemberIds = [];
     }
 
-    console.log('====================================');
-    console.log(`[ImportantDocuments] SAVE PRESSED for Document Type: ${type}`);
-    console.log(`[ImportantDocuments] Mode: ${docId ? `EDIT (Updating existing id: ${docId})` : 'CREATE (Adding document for 1st time)'}`);
-    console.log(`[ImportantDocuments] Resolved Member ID: ${targetMemberId}`);
-    console.log(`[ImportantDocuments] Submitting PATCH api/v1/family/members/${targetMemberId}/life-profile`);
-    console.log('[ImportantDocuments] Document Payload:\n', JSON.stringify({ documents: [payload] }, null, 2));
-    if (type === 'PAN') {
-      const panNum = payload.number;
-      const backendPanPattern = /^[A-Z]{3}[PCHFATBLJG][A-Z]\d{4}[A-Z]$/;
-      console.log('[ImportantDocuments] PAN Field Diagnostics:', {
-        number: panNum,
-        length: panNum?.length,
-        fourthChar: panNum?.charAt(3),
-        isFourthCharValid: /[PCHFATBLJG]/.test(panNum?.charAt(3) || ''),
-        matchesBackendPattern: backendPanPattern.test(panNum || ''),
-      });
-    }
-    console.log('====================================');
-
     try {
-      const responseAction = await dispatch(
+      await dispatch(
         updateLifeProfileSectionThunk({
           memberId: targetMemberId,
           payload: {
@@ -458,20 +434,13 @@ const ImportantDocumentsScreen: React.FC<ImportantDocumentsScreenProps> = ({
         })
       ).unwrap();
 
-      console.log('====================================');
-      console.log(`[ImportantDocuments] PATCH SUCCESS RESPONSE for memberId ${targetMemberId}:`);
-      console.log(JSON.stringify(responseAction, null, 2));
-      console.log('====================================');
-
       // Refresh full profile & documents section so badges and list update immediately
       try {
-        console.log(`[ImportantDocuments] Refreshing Life Profile: GET api/v1/family/members/${targetMemberId}/life-profile?view=full`);
         await Promise.all([
           dispatch(fetchLifeProfileSummaryThunk({ memberId: targetMemberId })),
           dispatch(fetchLifeProfileSectionThunk({ memberId: targetMemberId, section: 'documents' })),
         ]);
-      } catch (fetchErr) {
-        console.log('[ImportantDocuments] Error refreshing profile after patch:', fetchErr);
+      } catch {
       }
 
       // Opened from the Vault straight on the edit form: saving goes back there.
@@ -511,14 +480,8 @@ const ImportantDocumentsScreen: React.FC<ImportantDocumentsScreenProps> = ({
           break;
       }
     } catch (error: any) {
-      console.log('====================================');
-      console.log('[ImportantDocuments] PATCH API ERROR:');
-      console.log('Error details:', error);
       if (error?.response?.data) {
-        console.log('Backend Error Response Data:\n', JSON.stringify(error.response.data, null, 2));
       }
-      console.log('Payload that was rejected:\n', JSON.stringify({ documents: [payload] }, null, 2));
-      console.log('====================================');
       appAlert(
         'Save Failed',
         Array.isArray(error) ? error.join('\n') : (error?.message || error || 'Failed to save document. Please check your inputs.')
@@ -535,7 +498,6 @@ const ImportantDocumentsScreen: React.FC<ImportantDocumentsScreenProps> = ({
 
     setIsDeleting(true);
     try {
-      console.log(`[ImportantDocuments] Deleting document ${docToDelete}...`);
       await dispatch(deleteDocumentThunk({ documentId: docToDelete })).unwrap();
 
       let targetMemberId = resolvedMemberId;
@@ -572,7 +534,6 @@ const ImportantDocumentsScreen: React.FC<ImportantDocumentsScreenProps> = ({
         'The document has been removed successfully.'
       );
     } catch (err: any) {
-      console.log('[ImportantDocuments] Delete Document Error:', err);
       appAlert(
         'Delete Failed',
         err?.message || err || 'Failed to delete document. Please try again.'
@@ -654,16 +615,9 @@ const ImportantDocumentsScreen: React.FC<ImportantDocumentsScreenProps> = ({
         }
       }
       if (targetMemberId && doc.id) {
-        console.log(
-          `[ImportantDocuments] Fetching full details for doc ${doc.id} (memberId: ${targetMemberId})...`
-        );
         const res = await lifeProfileServices.getDocumentDetail(
           targetMemberId,
           doc.id
-        );
-        console.log(
-          '[ImportantDocuments] Full document response:',
-          JSON.stringify(res, null, 2)
         );
         const detailedDoc = extractDocumentDetail(res);
         if (detailedDoc) {
@@ -717,11 +671,7 @@ const ImportantDocumentsScreen: React.FC<ImportantDocumentsScreenProps> = ({
           }
         }
       }
-    } catch (detailErr) {
-      console.log(
-        '[ImportantDocuments] Error fetching full document detail:',
-        detailErr
-      );
+    } catch {
     }
   };
 

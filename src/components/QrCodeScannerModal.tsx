@@ -72,8 +72,7 @@ const QrCodeScannerModal: React.FC<QrCodeScannerModalProps> = ({
         // iOS permissions
         setHasPermission(true);
       }
-    } catch (err) {
-      console.warn('[QrCodeScannerModal] Error checking permission:', err);
+    } catch {
       setHasPermission(false);
     }
   };
@@ -84,7 +83,6 @@ const QrCodeScannerModal: React.FC<QrCodeScannerModalProps> = ({
     if (!rawValue) return;
 
     isScanningRef.current = true;
-    console.log('[QrCodeScannerModal] Successfully scanned code:', rawValue);
     onScanSuccess(rawValue);
   };
 

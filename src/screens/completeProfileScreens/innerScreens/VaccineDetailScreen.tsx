@@ -317,15 +317,10 @@ const VaccineDetailScreen: React.FC<VaccineDetailScreenProps> = ({
       const targetVaccineId = resolvedVaccineId;
 
       if (targetMemberId && targetVaccineId) {
-        console.log(
-          `[VaccineDetail] GET /api/v1/family/members/${targetMemberId}/life-profile?section=vaccination&vaccineId=${targetVaccineId}`
-        );
         const res = await lifeProfileServices.getLifeProfile(targetMemberId, {
           section: 'vaccination',
           vaccineId: targetVaccineId,
         });
-
-        console.log('[VaccineDetail] Raw Response data:', res?.data);
 
         const v =
           res?.data?.vaccination?.vaccine ||
@@ -342,8 +337,7 @@ const VaccineDetailScreen: React.FC<VaccineDetailScreenProps> = ({
           applyVaccineRecord(v);
         }
       }
-    } catch (e) {
-      console.log('[VaccineDetail] Failed to load vaccine details from API:', e);
+    } catch {
     } finally {
       setIsLoading(false);
     }
@@ -556,23 +550,6 @@ const VaccineDetailScreen: React.FC<VaccineDetailScreenProps> = ({
         doses: [doseItemPayload],
       };
 
-      console.log('====================================');
-      console.log(
-        `[VaccineDetail] Executing PATCH /api/v1/family/members/${targetMemberId}/life-profile:`
-      );
-      console.log(
-        JSON.stringify(
-          {
-            vaccination: {
-              vaccines: [vaccinePatchItem],
-            },
-          },
-          null,
-          2
-        )
-      );
-      console.log('====================================');
-
       if (targetMemberId) {
         await dispatch(
           updateLifeProfileSectionThunk({
@@ -602,7 +579,6 @@ const VaccineDetailScreen: React.FC<VaccineDetailScreenProps> = ({
       setPendingDoseData(null);
       appAlert('Success', 'Vaccine dose marked as given successfully.');
     } catch (err: any) {
-      console.log('[VaccineDetail] Error saving dose via PATCH:', err);
       appAlert('Error', err?.message || 'Failed to update vaccine dose.');
     } finally {
       setIsSaving(false);
@@ -622,7 +598,6 @@ const VaccineDetailScreen: React.FC<VaccineDetailScreenProps> = ({
 
     setIsDeleting(true);
     try {
-      console.log(`[VaccineDetail] Executing DELETE /api/v1/family/vaccines/${vId}`);
       await dispatch(deleteVaccineThunk({ vaccineId: vId })).unwrap();
 
       let targetMemberId = memberId;
@@ -645,8 +620,7 @@ const VaccineDetailScreen: React.FC<VaccineDetailScreenProps> = ({
       if (onBack) {
         onBack();
       }
-    } catch (err: any) {
-      console.log('[VaccineDetail] Delete vaccine error:', err);
+    } catch {
       setIsDeleteModalVisible(false);
     } finally {
       setIsDeleting(false);
@@ -1156,14 +1130,10 @@ const VaccineDetailScreen: React.FC<VaccineDetailScreenProps> = ({
               formData.append('type', 'OTHER');
               formData.append('skipRead', 'true');
 
-              console.log(
-                `[VaccineDetail] Uploading certificate file to /documents/scan for member ${targetMemberId}...`
-              );
               const result = await lifeProfileServices.scanDocument(
                 targetMemberId,
                 formData
               );
-              console.log('[VaccineDetail] Certificate scan response:', result);
 
               const newScanId =
                 result?.scanId ||
@@ -1184,8 +1154,7 @@ const VaccineDetailScreen: React.FC<VaccineDetailScreenProps> = ({
               setCertificateScanId('');
               setHasCertificate(true);
             }
-          } catch (uploadErr) {
-            console.log('[VaccineDetail] Upload certificate failed:', uploadErr);
+          } catch {
             setCertificateScanId('');
             setHasCertificate(true);
           } finally {

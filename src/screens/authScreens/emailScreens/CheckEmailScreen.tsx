@@ -96,21 +96,13 @@ const CheckEmailScreen: React.FC<CheckEmailScreenProps> = ({
   useEffect(() => {
     if (!activeVerificationId || isVerified || isExpired) return;
 
-    console.log(
-      '[CheckEmailScreen] 🔄 Starting 2-second polling for verificationId:',
-      activeVerificationId
-    );
-
     const poll = async () => {
       try {
         const res = await dispatch(
           pollEmailStatus(activeVerificationId)
         ).unwrap();
 
-        console.log('[CheckEmailScreen] Poll tick response:', res);
-
         if (res.status === 'verified') {
-          console.log('[CheckEmailScreen] ✅ Email Verified by User Click!', res);
           setIsVerified(true);
           if (pollIntervalRef.current) {
             clearInterval(pollIntervalRef.current);
@@ -131,9 +123,6 @@ const CheckEmailScreen: React.FC<CheckEmailScreenProps> = ({
                 Boolean(meData?.lifeProfile?.memberId);
 
               if (isExistingUser) {
-                console.log(
-                  '[CheckEmailScreen] Existing user detected. Resolving memberId & pre-fetching life profile...'
-                );
                 const resolvedMemberId =
                   meData?.lifeProfile?.memberId ||
                   meData?.memberId ||
@@ -146,63 +135,42 @@ const CheckEmailScreen: React.FC<CheckEmailScreenProps> = ({
                     await dispatch(
                       fetchLifeProfileSummaryThunk({ memberId: resolvedMemberId })
                     ).unwrap();
-                  } catch (fetchErr) {
-                    console.log(
-                      '[CheckEmailScreen] Error pre-fetching life profile:',
-                      fetchErr
-                    );
+                  } catch {
                   }
                   try {
                     await dispatch(getMyFamilyThunk()).unwrap();
-                  } catch (famErr) {
-                    console.log(
-                      '[CheckEmailScreen] Error pre-fetching family:',
-                      famErr
-                    );
+                  } catch {
                   }
                 }
 
                 dispatch(loadInitialState());
 
-                console.log(
-                  '[CheckEmailScreen] Navigating directly to MyLifeProfile with memberId:',
-                  resolvedMemberId
-                );
                 rootNav.navigate('Profile', {
                   screen: 'MyLifeProfile',
                   params: { memberId: resolvedMemberId || undefined },
                 });
                 return;
               }
-            } catch (authMeErr) {
-              console.log(
-                '[CheckEmailScreen] Error verifying existing user status via /auth/me:',
-                authMeErr
-              );
+            } catch {
             }
 
             // First-time user onboarding flow:
             if (res.needsPhone) {
-              console.log('[CheckEmailScreen] First-time user: Navigating to AddMobileNumber');
               navigation.replace('AddMobileNumber', { email });
             } else if (res.nextStep === 'CREATE_OR_JOIN_FAMILY') {
-              console.log('[CheckEmailScreen] First-time user: Navigating to SetUpFamily');
               navigation.replace('SetUpFamily');
             } else {
-              console.log('[CheckEmailScreen] First-time user: Navigating to BasicProfile');
               navigation.replace('BasicProfile');
             }
           }
         } else if (res.status === 'expired') {
-          console.log('[CheckEmailScreen] ⚠️ Email link expired');
           setIsExpired(true);
           if (pollIntervalRef.current) {
             clearInterval(pollIntervalRef.current);
             pollIntervalRef.current = null;
           }
         }
-      } catch (err) {
-        console.log('[CheckEmailScreen] Polling tick error:', err);
+      } catch {
       }
     };
 
@@ -261,8 +229,7 @@ const CheckEmailScreen: React.FC<CheckEmailScreenProps> = ({
             );
           }
         })
-        .catch((err) => {
-          console.log('[CheckEmailScreen] open email app error:', err);
+        .catch(() => {
           Alert.alert(
             "Couldn't open email app",
             `Open your email and tap the link we sent to ${email}.`
@@ -274,7 +241,6 @@ const CheckEmailScreen: React.FC<CheckEmailScreenProps> = ({
   const handleResendLink = async () => {
     if (cooldown > 0 || resendLoading) return;
 
-    console.log('[CheckEmailScreen] Resending sign-in link to:', email);
     try {
       const res = await dispatch(
         sendEmailLink({
@@ -284,26 +250,21 @@ const CheckEmailScreen: React.FC<CheckEmailScreenProps> = ({
         })
       ).unwrap();
 
-      console.log('[CheckEmailScreen] ✅ Resend Link Success:', res);
       setActiveVerificationId(res.verificationId);
       setIsExpired(false);
       setIsVerified(false);
       setCooldown(res.resendCooldownSeconds || 60);
 
       onResendLink?.();
-    } catch (err) {
-      console.log('[CheckEmailScreen] ❌ Resend Link Error:', err);
+    } catch {
     }
   };
 
   const handleSimulateDevClick = async () => {
     if (!devToken) return;
     try {
-      console.log('[CheckEmailScreen] Simulating link click with dev token:', devToken);
       await dispatch(simulateDevEmailClick(devToken)).unwrap();
-      console.log('[CheckEmailScreen] ✅ Token consumed! Next poll tick will verify.');
-    } catch (err) {
-      console.log('[CheckEmailScreen] ❌ Simulate click error:', err);
+    } catch {
     }
   };
 

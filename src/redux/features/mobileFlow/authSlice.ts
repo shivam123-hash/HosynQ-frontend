@@ -77,20 +77,13 @@ export const sendOtp = createAsyncThunk<
   { rejectValue: string }
 >('auth/sendOtp', async (payload, { rejectWithValue }) => {
   try {
-    console.log('[sendOtp API] Requesting OTP for payload:', payload);
     const response = await authServices.sendOtp(payload);
-    console.log('[sendOtp API] Success Response:', response);
     return response;
   } catch (error: any) {
     const errorMsg =
       error?.response?.data?.message ||
       error?.message ||
       'Failed to send OTP. Please try again.';
-    console.log('[sendOtp API] Error Response:', {
-      status: error?.response?.status,
-      data: error?.response?.data,
-      message: errorMsg,
-    });
     return rejectWithValue(
       Array.isArray(errorMsg) ? errorMsg.join(', ') : errorMsg
     );
@@ -103,9 +96,7 @@ export const verifyOtp = createAsyncThunk<
   { rejectValue: string }
 >('auth/verifyOtp', async (payload, { rejectWithValue, dispatch }) => {
   try {
-    console.log('[verifyOtp API] Submitting payload:', payload);
     const response = await authServices.verifyOtp(payload);
-    console.log('[verifyOtp API] Success Response:', response);
     dispatch(getProfile());
     return response;
   } catch (error: any) {
@@ -113,11 +104,6 @@ export const verifyOtp = createAsyncThunk<
       error?.response?.data?.message ||
       error?.message ||
       'Failed to verify OTP. Please try again.';
-    console.log('[verifyOtp API] Error Response:', {
-      status: error?.response?.status,
-      data: error?.response?.data,
-      message: errorMsg,
-    });
     return rejectWithValue(
       Array.isArray(errorMsg) ? errorMsg.join(', ') : errorMsg
     );
@@ -130,9 +116,7 @@ export const googleLogin = createAsyncThunk<
   { rejectValue: string }
 >('auth/googleLogin', async (payload, { rejectWithValue, dispatch }) => {
   try {
-    console.log('[googleLogin API] Submitting payload:', payload);
     const response = await authServices.googleLogin(payload);
-    console.log('[googleLogin API] Success Response:', response);
     dispatch(getProfile());
     return response;
   } catch (error: any) {
@@ -140,11 +124,6 @@ export const googleLogin = createAsyncThunk<
       error?.response?.data?.message ||
       error?.message ||
       'Failed to sign in with Google. Please try again.';
-    console.log('[googleLogin API] Error Response:', {
-      status: error?.response?.status,
-      data: error?.response?.data,
-      message: errorMsg,
-    });
     return rejectWithValue(
       Array.isArray(errorMsg) ? errorMsg.join(', ') : errorMsg
     );
@@ -157,9 +136,7 @@ export const appleLogin = createAsyncThunk<
   { rejectValue: string }
 >('auth/appleLogin', async (payload, { rejectWithValue, dispatch }) => {
   try {
-    console.log('[appleLogin API] Submitting payload:', payload);
     const response = await authServices.appleLogin(payload);
-    console.log('[appleLogin API] Success Response:', response);
     dispatch(getProfile());
     return response;
   } catch (error: any) {
@@ -167,11 +144,6 @@ export const appleLogin = createAsyncThunk<
       error?.response?.data?.message ||
       error?.message ||
       'Failed to sign in with Apple. Please try again.';
-    console.log('[appleLogin API] Error Response:', {
-      status: error?.response?.status,
-      data: error?.response?.data,
-      message: errorMsg,
-    });
     return rejectWithValue(
       Array.isArray(errorMsg) ? errorMsg.join(', ') : errorMsg
     );

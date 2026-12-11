@@ -48,16 +48,9 @@ export const medicineServices = {
   createMedicine: async (memberId: string, payload: CreateMedicineRequest) => {
     try {
       const url = API_ROUTES.FAMILY_MEMBER_MEDICINES(memberId);
-      console.log(`[Medicine Service] POST ${url}`, JSON.stringify(payload, null, 2));
       const response = await apiClient.post(url, payload);
-      console.log(`[Medicine Service] POST Success:`, JSON.stringify(response.data, null, 2));
       return response.data;
     } catch (error: any) {
-      console.log(`[Medicine Service] POST Error:`, {
-        status: error?.response?.status,
-        data: error?.response?.data,
-        message: error?.message,
-      });
       throw error?.response?.data || error;
     }
   },
@@ -69,16 +62,9 @@ export const medicineServices = {
   updateMedicine: async (medicineId: string, payload: UpdateMedicineRequest) => {
     try {
       const url = API_ROUTES.FAMILY_MEDICINE_BY_ID(medicineId);
-      console.log(`[Medicine Service] PATCH ${url}`, JSON.stringify(payload, null, 2));
       const response = await apiClient.patch(url, payload);
-      console.log(`[Medicine Service] PATCH Success:`, JSON.stringify(response.data, null, 2));
       return response.data;
     } catch (error: any) {
-      console.log(`[Medicine Service] PATCH Error:`, {
-        status: error?.response?.status,
-        data: error?.response?.data,
-        message: error?.message,
-      });
       throw error?.response?.data || error;
     }
   },
@@ -90,16 +76,9 @@ export const medicineServices = {
   listMedicines: async (memberId: string) => {
     try {
       const url = API_ROUTES.FAMILY_MEMBER_MEDICINES(memberId);
-      console.log(`[Medicine Service] GET ${url}`);
       const response = await apiClient.get(url);
-      console.log(`[Medicine Service] GET Success:`, JSON.stringify(response.data, null, 2));
       return response.data;
     } catch (error: any) {
-      console.log(`[Medicine Service] GET Error:`, {
-        status: error?.response?.status,
-        data: error?.response?.data,
-        message: error?.message,
-      });
       throw error?.response?.data || error;
     }
   },
@@ -123,11 +102,9 @@ export const medicineServices = {
   deleteMedicine: async (medicineId: string) => {
     try {
       const url = API_ROUTES.FAMILY_MEDICINE_BY_ID(medicineId);
-      console.log(`[Medicine Service] DELETE ${url}`);
       const response = await apiClient.delete(url);
       return response.data;
     } catch (error: any) {
-      console.log(`[Medicine Service] DELETE Error:`, error);
       throw error?.response?.data || error;
     }
   },

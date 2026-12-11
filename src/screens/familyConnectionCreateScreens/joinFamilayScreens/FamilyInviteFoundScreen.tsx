@@ -59,7 +59,6 @@ const FamilyInviteFoundScreen: React.FC<FamilyInviteFoundScreenProps> = ({
   // 1. In useEffect, call the preview API if inviteToken is present
   useEffect(() => {
     if (inviteToken) {
-      console.log('[FamilyInviteFoundScreen] Previewing invite for token:', inviteToken);
       dispatch(clearPreviewError());
       dispatch(previewInvitationThunk({ inviteToken }));
     }
@@ -85,18 +84,12 @@ const FamilyInviteFoundScreen: React.FC<FamilyInviteFoundScreenProps> = ({
     }
 
     try {
-      console.log(
-        '[FamilyInviteFoundScreen] Sending join request with inviteToken:',
-        tokenToSend
-      );
       const res = await dispatch(
         requestJoinFamilyThunk({ inviteToken: tokenToSend })
       ).unwrap();
 
-      console.log('[FamilyInviteFoundScreen] Join request successful:', res);
       onAskToJoin?.(res);
     } catch (err: any) {
-      console.log('[FamilyInviteFoundScreen] Join request failed:', err);
       const msg =
         typeof err === 'string'
           ? err

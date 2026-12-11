@@ -69,20 +69,13 @@ export const sendEmailLink = createAsyncThunk<
   { rejectValue: string }
 >('emailAuth/sendEmailLink', async (payload, { rejectWithValue }) => {
   try {
-    console.log('[sendEmailLink API] Sending link to payload:', payload);
     const response = await authServices.sendEmailLink(payload);
-    console.log('[sendEmailLink API] Success Response:', response);
     return response;
   } catch (error: any) {
     const errorMsg =
       error?.response?.data?.message ||
       error?.message ||
       'Failed to send email link. Please try again.';
-    console.log('[sendEmailLink API] Error Response:', {
-      status: error?.response?.status,
-      data: error?.response?.data,
-      message: errorMsg,
-    });
     return rejectWithValue(
       Array.isArray(errorMsg) ? errorMsg.join(', ') : errorMsg
     );
@@ -96,16 +89,13 @@ export const pollEmailStatus = createAsyncThunk<
   { rejectValue: string }
 >('emailAuth/pollEmailStatus', async (verificationId, { rejectWithValue }) => {
   try {
-    console.log('[pollEmailStatus API] Polling status for ID:', verificationId);
     const response = await authServices.getEmailStatus(verificationId);
-    console.log('[pollEmailStatus API] Status Result:', response);
     return response;
   } catch (error: any) {
     const errorMsg =
       error?.response?.data?.message ||
       error?.message ||
       'Failed to poll email status.';
-    console.log('[pollEmailStatus API] Error:', errorMsg);
     return rejectWithValue(
       Array.isArray(errorMsg) ? errorMsg.join(', ') : errorMsg
     );
@@ -119,9 +109,7 @@ export const simulateDevEmailClick = createAsyncThunk<
   { rejectValue: string }
 >('emailAuth/simulateDevEmailClick', async (token, { rejectWithValue }) => {
   try {
-    console.log('[simulateDevEmailClick] Consuming token:', token);
     const response = await authServices.consumeEmailLink(token);
-    console.log('[simulateDevEmailClick] Response:', response);
     return response;
   } catch (error: any) {
     return rejectWithValue(
@@ -137,20 +125,13 @@ export const attachPhone = createAsyncThunk<
   { rejectValue: string }
 >('emailAuth/attachPhone', async (payload, { rejectWithValue }) => {
   try {
-    console.log('[attachPhone API] Attaching phone to account:', payload);
     const response = await authServices.attachPhone(payload);
-    console.log('[attachPhone API] Success Response:', response);
     return response;
   } catch (error: any) {
     const errorMsg =
       error?.response?.data?.message ||
       error?.message ||
       'Failed to attach phone number.';
-    console.log('[attachPhone API] Error Response:', {
-      status: error?.response?.status,
-      data: error?.response?.data,
-      message: errorMsg,
-    });
     return rejectWithValue(
       Array.isArray(errorMsg) ? errorMsg.join(', ') : errorMsg
     );
@@ -164,20 +145,13 @@ export const verifyAttachedPhone = createAsyncThunk<
   { rejectValue: string }
 >('emailAuth/verifyAttachedPhone', async (payload, { rejectWithValue }) => {
   try {
-    console.log('[verifyAttachedPhone API] Verifying OTP payload:', payload);
     const response = await authServices.verifyAttachedPhoneOtp(payload);
-    console.log('[verifyAttachedPhone API] Success Response:', response);
     return response;
   } catch (error: any) {
     const errorMsg =
       error?.response?.data?.message ||
       error?.message ||
       'Invalid or expired OTP.';
-    console.log('[verifyAttachedPhone API] Error Response:', {
-      status: error?.response?.status,
-      data: error?.response?.data,
-      message: errorMsg,
-    });
     return rejectWithValue(
       Array.isArray(errorMsg) ? errorMsg.join(', ') : errorMsg
     );
@@ -257,10 +231,8 @@ const emailAuthSlice = createSlice({
           state.nextStep = action.payload.nextStep || null;
         }
       })
-      .addCase(pollEmailStatus.rejected, (state, action) => {
+      .addCase(pollEmailStatus.rejected, (state) => {
         state.polling = false;
-        // Polling errors don't necessarily abort the flow, but log error
-        console.log('[pollEmailStatus] Poll tick rejected:', action.payload);
       });
 
     // Attach Phone Number

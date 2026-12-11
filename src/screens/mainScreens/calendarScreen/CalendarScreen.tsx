@@ -303,11 +303,7 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({
     setIsFamilyLoading(true);
     setFamilyLoadError(null);
     try {
-      const data = await dispatch(getMyFamilyBasicThunk()).unwrap();
-      console.log(
-        '[CalendarScreen] getMyFamilyBasic members count:',
-        data?.members?.length || (data?.family as any)?.members?.length || 0
-      );
+      await dispatch(getMyFamilyBasicThunk()).unwrap();
       setIsFamilyLoaded(true);
       setFamilyLoadError(null);
     } catch (err: any) {
@@ -315,14 +311,12 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({
         typeof err === 'string'
           ? err
           : err?.message || 'Failed to fetch basic family details.';
-      console.error('[CalendarScreen] getMyFamilyBasic failed:', errorMsg);
       // Resilient fallback to getMyFamilyThunk before stopping
       try {
-        console.log('[CalendarScreen] Attempting fallback to getMyFamilyThunk...');
         await dispatch(getMyFamilyThunk()).unwrap();
         setIsFamilyLoaded(true);
         setFamilyLoadError(null);
-      } catch (fbErr: any) {
+      } catch {
         setFamilyLoadError(errorMsg);
         setIsFamilyLoaded(false);
       }
@@ -368,13 +362,12 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({
           await dispatch(getMyFamilyThunk()).unwrap();
           setIsFamilyLoaded(true);
           setFamilyLoadError(null);
-        } catch (fbErr: any) {
+        } catch {
           familyOk = false;
           const errorMsg =
             typeof err === 'string'
               ? err
               : err?.message || 'Failed to fetch basic family details.';
-          console.error('[CalendarScreen] Refresh getMyFamilyBasic error:', errorMsg);
           setFamilyLoadError(errorMsg);
           setIsFamilyLoaded(false);
         }
@@ -389,8 +382,7 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({
           })
         ).unwrap();
       }
-    } catch (e) {
-      console.error('[CalendarScreen] Refresh error:', e);
+    } catch {
     } finally {
       setRefreshing(false);
     }
@@ -625,8 +617,7 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({
             setEvents((prev) => prev.map((e) => (e.id === evt.id ? { ...e, ...merged } : e)));
           }
         })
-        .catch((err) => {
-          console.log('[handleOpenEventDetail] Fetch detail error:', err);
+        .catch(() => {
         });
     }
   };
@@ -694,13 +685,7 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({
             eventData.scope,
             eventData.date || selectedDate
           );
-          console.log('[CalendarScreen.handleSaveEvent] Updating event targetId:', targetId);
-          console.log('[CalendarScreen.handleSaveEvent] Update eventData (UI):', eventData);
           try {
-            console.log(
-              '[CalendarScreen.handleSaveEvent] Backend Update Payload (formatted):\n',
-              JSON.stringify(payload, null, 2)
-            );
           } catch {
             // ignore serialization error
           }
@@ -710,12 +695,7 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({
               payload,
             })
           ).unwrap();
-          console.log('[CalendarScreen.handleSaveEvent] Update Success, updated event:', updated);
           try {
-            console.log(
-              '[CalendarScreen.handleSaveEvent] Update Response (formatted):\n',
-              JSON.stringify(updated, null, 2)
-            );
           } catch {
             // ignore serialization error
           }
@@ -727,8 +707,7 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({
             }
           }
           refreshCalendarFeed();
-        } catch (err) {
-          console.log('[CalendarScreen.handleSaveEvent] Update error:', err);
+        } catch {
         }
       }
     } else {
@@ -772,22 +751,12 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({
 
       try {
         const payload = buildCreateEventPayload(eventData);
-        console.log('[CalendarScreen.handleSaveEvent] Creating new event. UI data:', eventData);
         try {
-          console.log(
-            '[CalendarScreen.handleSaveEvent] Backend Create Payload (formatted):\n',
-            JSON.stringify(payload, null, 2)
-          );
         } catch {
           // ignore serialization error
         }
         const created = await dispatch(createCalendarEvent(payload)).unwrap();
-        console.log('[CalendarScreen.handleSaveEvent] Create Success, created event:', created);
         try {
-          console.log(
-            '[CalendarScreen.handleSaveEvent] Create Response (formatted):\n',
-            JSON.stringify(created, null, 2)
-          );
         } catch {
           // ignore serialization error
         }
@@ -797,7 +766,6 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({
         }
         refreshCalendarFeed();
       } catch (err: any) {
-        console.log('[CalendarScreen.handleSaveEvent] Create error:', err);
         setEvents((prev) => prev.filter((e) => e.id !== newEvt.id));
         Alert.alert(
           'Error creating event',
@@ -830,8 +798,7 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({
           })
         ).unwrap();
         refreshCalendarFeed();
-      } catch (err) {
-        console.log('[handleConfirmCancelEvent] Error:', err);
+      } catch {
       }
     }
   };
@@ -880,8 +847,7 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({
           setSelectedEventForDetail(mapped);
           setEvents((prev) => prev.map((e) => (e.id === eventId ? { ...e, ...mapped } : e)));
         }
-      } catch (err) {
-        console.log('[handleRsvpResponse] Error:', err);
+      } catch {
         setEvents((prev) =>
           prev.map((e) =>
             e.id === eventId
@@ -958,7 +924,7 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({
             )
           );
         }
-      } catch (e) {
+      } catch {
         // Optimistic comment remains visible
       }
     }

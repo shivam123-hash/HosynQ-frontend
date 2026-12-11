@@ -92,7 +92,6 @@ const AppImagePickerBottomSheet: React.FC<AppImagePickerBottomSheetProps> = ({
       }
     } catch (error: any) {
       if (error?.code !== 'E_PICKER_CANCELLED') {
-        console.log('[AppImagePicker] Camera error:', error);
         const isPermission =
           String(error?.message || '').toLowerCase().includes('permission') ||
           error?.code === 'E_NO_CAMERA_PERMISSION';
@@ -150,7 +149,6 @@ const AppImagePickerBottomSheet: React.FC<AppImagePickerBottomSheetProps> = ({
       }
     } catch (error: any) {
       if (error?.code !== 'E_PICKER_CANCELLED') {
-        console.log('[AppImagePicker] Gallery error:', error);
         const isPermission =
           String(error?.message || '').toLowerCase().includes('permission') ||
           error?.code === 'E_NO_LIBRARY_PERMISSION';

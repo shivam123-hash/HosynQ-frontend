@@ -178,7 +178,6 @@ const MyLifeProfileScreen: React.FC<MyLifeProfileScreenProps> = ({
       try {
         // Fetch saved myMemberId from AsyncStorage
         const storedMemberId = await getMyMemberId();
-        console.log('[MyLifeProfile] AsyncStorage stored memberId:', storedMemberId);
 
         // An explicit memberId (e.g. owner opening a child's profile) wins;
         // otherwise fall back to the signed-in user's own member id.
@@ -193,8 +192,6 @@ const MyLifeProfileScreen: React.FC<MyLifeProfileScreenProps> = ({
           authUser?.memberId ||
           authUser?.myMemberId;
 
-        console.log('[MyLifeProfile] Resolved Member ID for API:', targetMemberId);
-
         if (targetMemberId) {
           // This screen shows progress per section (summary) and the role / age / occupation
           // tagline (personal). Both are small; the full profile is never needed here.
@@ -205,10 +202,8 @@ const MyLifeProfileScreen: React.FC<MyLifeProfileScreenProps> = ({
             ),
           ]);
         } else {
-          console.warn('[MyLifeProfile] No memberId available to fetch life profile.');
         }
-      } catch (err) {
-        console.log('[MyLifeProfile] API Error fetching full life profile:', err);
+      } catch {
       }
     };
 

@@ -98,15 +98,10 @@ const JoinFamilyIdScreen: React.FC<JoinFamilyIdScreenProps> = ({
     dispatch(clearJoinError());
 
     try {
-      console.log(
-        '[JoinFamilyIdScreen] Sending join request for:',
-        cleanedCode,
-      );
       const res = await dispatch(
         requestJoinFamilyThunk({ familyCode: cleanedCode }),
       ).unwrap();
 
-      console.log('[JoinFamilyIdScreen] Join request response:', res);
       onSendJoinRequest?.({
         familyId: res.familyId,
         familyName: res.familyName,
@@ -114,7 +109,6 @@ const JoinFamilyIdScreen: React.FC<JoinFamilyIdScreenProps> = ({
         status: res.status,
       });
     } catch (err: any) {
-      console.log('[JoinFamilyIdScreen] Join request failed:', err);
       setShowError(true);
       const msg =
         typeof err === 'string'
@@ -131,10 +125,6 @@ const JoinFamilyIdScreen: React.FC<JoinFamilyIdScreenProps> = ({
   const handleScanSuccess = (scannedRaw: string) => {
     setIsScannerOpen(false);
     const parsedCode = extractFamilyCode(scannedRaw);
-    console.log(
-      '[JoinFamilyIdScreen] Extracted family code from QR:',
-      parsedCode,
-    );
     if (parsedCode) {
       setFamilyId(parsedCode);
       // Automatically send join request with the scanned family code!

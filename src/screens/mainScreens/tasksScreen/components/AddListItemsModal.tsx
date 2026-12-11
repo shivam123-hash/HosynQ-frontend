@@ -79,8 +79,7 @@ const AddListItemsModal: React.FC<AddListItemsModalProps> = ({
             setSuggestions(fallback);
           }
         })
-        .catch((err) => {
-          console.log('[AddListItemsModal] Could not fetch suggestions:', err?.message || err);
+        .catch(() => {
           setSuggestions(fallback);
         });
     }

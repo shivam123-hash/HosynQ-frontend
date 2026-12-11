@@ -12,16 +12,14 @@ export const tokenService = {
       if (refresh) {
         await AsyncStorage.setItem(REFRESH_TOKEN_KEY, refresh);
       }
-    } catch (error) {
-      console.error('tokenService.setTokens error:', error);
+    } catch {
     }
   },
 
   getAccessToken: async (): Promise<string | null> => {
     try {
       return await AsyncStorage.getItem(ACCESS_TOKEN_KEY);
-    } catch (error) {
-      console.error('tokenService.getAccessToken error:', error);
+    } catch {
       return null;
     }
   },
@@ -29,8 +27,7 @@ export const tokenService = {
   getRefreshToken: async (): Promise<string | null> => {
     try {
       return await AsyncStorage.getItem(REFRESH_TOKEN_KEY);
-    } catch (error) {
-      console.error('tokenService.getRefreshToken error:', error);
+    } catch {
       return null;
     }
   },
@@ -39,8 +36,7 @@ export const tokenService = {
     try {
       await AsyncStorage.removeItem(ACCESS_TOKEN_KEY);
       await AsyncStorage.removeItem(REFRESH_TOKEN_KEY);
-    } catch (error) {
-      console.error('tokenService.clearTokens error:', error);
+    } catch {
     }
   },
 };

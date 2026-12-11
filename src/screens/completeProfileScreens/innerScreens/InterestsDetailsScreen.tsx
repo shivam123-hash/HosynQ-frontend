@@ -179,9 +179,6 @@ const InterestsDetailsScreen: React.FC<InterestsDetailsScreenProps> = ({
       if (stored) targetMemberId = stored;
     }
     if (targetMemberId && targetMemberId !== 'me') {
-      console.log(
-        `[InterestsDetails] Fetching GET /api/v1/family/members/${targetMemberId}/life-profile?view=full&section=interests`
-      );
       setIsLoading(true);
       try {
         const [resSectionFull] = await Promise.allSettled([
@@ -217,8 +214,7 @@ const InterestsDetailsScreen: React.FC<InterestsDetailsScreenProps> = ({
         if (extracted.length > 0) {
           setFetchedInterests(extracted);
         }
-      } catch (err) {
-        console.log('[InterestsDetails] Fetch error:', err);
+      } catch {
       } finally {
         setIsLoading(false);
       }

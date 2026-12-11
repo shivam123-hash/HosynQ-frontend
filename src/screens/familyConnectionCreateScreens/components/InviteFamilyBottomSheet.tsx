@@ -55,7 +55,6 @@ const InviteFamilyBottomSheet: React.FC<InviteFamilyBottomSheetProps> = ({
   // Fetch or generate the invite link when the bottomsheet opens
   useEffect(() => {
     if (visible && !invitation?.url && !inviteLoading) {
-      console.log('[InviteFamilyBottomSheet] Fetching / generating invite link...');
       dispatch(createInvitationThunk());
     }
   }, [visible, invitation?.url, inviteLoading, dispatch]);
@@ -76,8 +75,7 @@ const InviteFamilyBottomSheet: React.FC<InviteFamilyBottomSheetProps> = ({
       try {
         const res = await dispatch(createInvitationThunk()).unwrap();
         currentUrl = res.invitation.url;
-      } catch (error) {
-        console.warn('Failed to get invite link for share dialog:', error);
+      } catch {
       }
     }
 
@@ -90,8 +88,7 @@ const InviteFamilyBottomSheet: React.FC<InviteFamilyBottomSheetProps> = ({
         url: finalUrl || undefined,
       });
       onShareLink?.();
-    } catch (error) {
-      console.log('Error sharing invite link:', error);
+    } catch {
     }
   };
 
@@ -100,8 +97,7 @@ const InviteFamilyBottomSheet: React.FC<InviteFamilyBottomSheetProps> = ({
     const shareMessage = buildInviteMessage(invitation?.url || '');
 
     Linking.openURL(`sms:?body=${encodeURIComponent(shareMessage)}`).catch(
-      (err) => {
-        console.log('Error opening SMS application:', err);
+      () => {
       }
     );
     onSendSms?.();

@@ -65,8 +65,7 @@ export const requestLocationPermission = async (): Promise<boolean> => {
           PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION
         ))
       );
-    } catch (err) {
-      console.warn('[locationService] Android permission request error:', err);
+    } catch {
       return false;
     }
   }
@@ -106,11 +105,10 @@ export const getCurrentCoordinates = async (
             resolve(coords);
           }
         },
-        (error) => {
+        () => {
           if (!settled) {
             settled = true;
             clearTimeout(timer);
-            console.log('[locationService] getCurrentPosition error/denied:', error.message);
             resolve(lastKnownCoords);
           }
         },
@@ -120,11 +118,10 @@ export const getCurrentCoordinates = async (
           maximumAge: 60000, // 1 min cache
         }
       );
-    } catch (err) {
+    } catch {
       if (!settled) {
         settled = true;
         clearTimeout(timer);
-        console.warn('[locationService] Geolocation call exception:', err);
         resolve(lastKnownCoords);
       }
     }

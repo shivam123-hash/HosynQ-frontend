@@ -363,27 +363,13 @@ export const authServices = {
   /** 3. Get current authenticated user details (GET /api/v1/auth/me) */
   getProfile: async (): Promise<AuthMeUser> => {
     try {
-      console.log('[Profile API · GET /auth/me] Fetching user profile...');
       const response = await apiClient.get(API_ROUTES.AUTH_ME);
       const userData = response.data?.user || response.data;
-      console.log('[Profile API · GET /auth/me] Success:', {
-        id: userData?.id,
-        fullName: userData?.fullName,
-        familyRole: userData?.familyRole,
-        hideSensitiveNumbers: userData?.hideSensitiveNumbers,
-        hasFamily: !!userData?.family,
-        lifeProfileCompletion: userData?.lifeProfile?.completionPercentage,
-      });
       if (userData) {
         await saveUserData({ user: userData });
       }
       return userData;
     } catch (error: any) {
-      console.log('[Profile API · GET /auth/me] Error:', {
-        status: error?.response?.status,
-        data: error?.response?.data,
-        message: error?.message,
-      });
       throw error;
     }
   },
@@ -393,29 +379,16 @@ export const authServices = {
     payload: UpdateProfilePayload
   ): Promise<UpdateProfileResponse> => {
     try {
-      console.log('[Profile API · PATCH /auth/profile] Request:', payload);
       const response = await apiClient.patch<UpdateProfileResponse>(
         API_ROUTES.AUTH_PROFILE,
         payload
       );
       const data: any = response.data;
-      console.log('[Profile API · PATCH /auth/profile] Success:', {
-        success: data?.success,
-        message: data?.message,
-        userId: data?.user?.id,
-        birthDate: data?.user?.birthDate,
-        hideSensitiveNumbers: data?.user?.hideSensitiveNumbers,
-      });
       if (data?.user) {
         await saveUserData({ user: data.user });
       }
       return data;
     } catch (error: any) {
-      console.log('[Profile API · PATCH /auth/profile] Error:', {
-        status: error?.response?.status,
-        data: error?.response?.data,
-        message: error?.message,
-      });
       throw error;
     }
   },
@@ -567,23 +540,12 @@ export const authServices = {
     method: AccountDeletionMethod
   ): Promise<StartAccountDeletionResponse> => {
     try {
-      console.log('[Auth API · POST /auth/account/delete/start] Method:', method);
       const response = await apiClient.post<StartAccountDeletionResponse>(
         API_ROUTES.AUTH_DELETE_START,
         { method }
       );
-      console.log('[Auth API · POST /auth/account/delete/start] Success:', {
-        method: response.data?.method,
-        sentTo: response.data?.sentTo,
-        expiresInMinutes: response.data?.expiresInMinutes,
-      });
       return response.data;
     } catch (error: any) {
-      console.log('[Auth API · POST /auth/account/delete/start] Error:', {
-        status: error?.response?.status,
-        data: error?.response?.data,
-        message: error?.message,
-      });
       throw error;
     }
   },
@@ -597,21 +559,12 @@ export const authServices = {
       throw new Error('Please enter a valid 6-digit verification code.');
     }
     try {
-      console.log('[Auth API · POST /auth/account/delete/confirm] Confirming...');
       const response = await apiClient.post<ConfirmAccountDeletionResponse>(
         API_ROUTES.AUTH_DELETE_CONFIRM,
         { code: cleanCode }
       );
-      console.log('[Auth API · POST /auth/account/delete/confirm] Success:', {
-        deletionScheduledFor: response.data?.deletionScheduledFor,
-      });
       return response.data;
     } catch (error: any) {
-      console.log('[Auth API · POST /auth/account/delete/confirm] Error:', {
-        status: error?.response?.status,
-        data: error?.response?.data,
-        message: error?.message,
-      });
       throw error;
     }
   },

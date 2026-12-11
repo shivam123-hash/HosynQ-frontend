@@ -7,7 +7,6 @@ import {
   StyleSheet,
   Modal,
   ScrollView,
-  Alert,
   Switch,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -56,6 +55,8 @@ const ListOptionsModal: React.FC<ListOptionsModalProps> = ({
   onDeleteList,
 }) => {
   const insets = useSafeAreaInsets();
+  // In-modal alerts: the app's root alert host draws behind a react-native <Modal>.
+  const { alert: showAlert, alertHost } = useLocalAppAlert();
   const familyMembers = useAppSelector(
     (state) =>
       ((state.family.myFamilyData?.family as any)?.members as any[]) ||
@@ -189,7 +190,7 @@ const ListOptionsModal: React.FC<ListOptionsModalProps> = ({
 
   const handleArchive = () => {
     const nextArchived = !list.isArchived;
-    Alert.alert(
+    showAlert(
       nextArchived ? 'Archive list?' : 'Unarchive list?',
       nextArchived
         ? `"${list.title}" will be moved to archived lists.`

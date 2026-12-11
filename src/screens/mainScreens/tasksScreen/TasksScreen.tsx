@@ -671,7 +671,6 @@ const TasksScreen: React.FC<TasksScreenProps> = ({
 
   // Open Detail Modal
   const handleTaskPress = useCallback((task: TaskItem) => {
-    console.log('[TasksScreen] Opening detail modal for task:', task.id);
     if (isUUID(task.id)) {
       dispatch(fetchTaskDetail({ taskId: task.id, today: new Date().toISOString().slice(0, 10) }));
     }
@@ -694,14 +693,11 @@ const TasksScreen: React.FC<TasksScreenProps> = ({
 
     try {
       if (isUUID(task.id)) {
-        console.log('[TasksScreen] Completing task:', task.id);
         await dispatch(
           completeTask({ taskId: task.id, today: new Date().toISOString().slice(0, 10) })
         ).unwrap();
-        console.log('[TasksScreen] ✅ Task marked as completed:', task.id);
       }
     } catch (err: any) {
-      console.log('[TasksScreen] ❌ Complete error:', err);
       fetchTasksByStatus('PENDING', true);
       fetchTasksByStatus('DONE', true);
       showAlert(
@@ -727,12 +723,9 @@ const TasksScreen: React.FC<TasksScreenProps> = ({
 
     try {
       if (isUUID(task.id)) {
-        console.log('[TasksScreen] Reopening task:', task.id);
         await dispatch(reopenTask(task.id)).unwrap();
-        console.log('[TasksScreen] ✅ Task reopened:', task.id);
       }
     } catch (err: any) {
-      console.log('[TasksScreen] ❌ Reopen error:', err);
       fetchTasksByStatus('PENDING', true);
       fetchTasksByStatus('DONE', true);
       showAlert(
@@ -766,13 +759,10 @@ const TasksScreen: React.FC<TasksScreenProps> = ({
         const targetMemberId = resolvedId || (isUUID(newAssigneeIdOrName) ? newAssigneeIdOrName : null);
         if (targetMemberId && isUUID(targetMemberId)) {
           try {
-            console.log('[TasksScreen] Reassigning task:', task.id, 'to member ID:', targetMemberId);
             await dispatch(
               reassignTask({ taskId: task.id, payload: { memberId: targetMemberId } })
             ).unwrap();
-            console.log('[TasksScreen] ✅ Task reassigned:', task.id);
           } catch (err: any) {
-            console.log('[TasksScreen] ❌ Reassign error:', err);
             // Put the old assignee back; the change did not reach the server.
             setTasks((prev) => prev.map((t) => (t.id === task.id ? task : t)));
             showAlert(
@@ -795,13 +785,10 @@ const TasksScreen: React.FC<TasksScreenProps> = ({
 
     try {
       if (isUUID(task.id)) {
-        console.log('[TasksScreen] Deleting task:', task.id);
         await dispatch(deleteTask(task.id)).unwrap();
-        console.log('[TasksScreen] ✅ Task deleted:', task.id);
       }
       showAlert('Task deleted', `"${task.title}" has been deleted.`, undefined, { type: 'success' });
     } catch (err: any) {
-      console.log('[TasksScreen] ❌ Delete error:', err);
       setTasks(previousTasks);
       fetchTasksByStatus('PENDING', true);
       fetchTasksByStatus('DONE', true);

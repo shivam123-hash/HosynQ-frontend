@@ -125,27 +125,12 @@ const dataRequestsServices = {
   ): Promise<StartDataRequestResponse> => {
     const cleanPayload = buildCleanStartPayload(payload);
     try {
-      console.log('[DataRequests API · POST /start] Request:', {
-        kind: cleanPayload.kind,
-        method: cleanPayload.method,
-        hasSubject: Boolean(cleanPayload.subject),
-      });
       const response = await apiClient.post<StartDataRequestResponse>(
         API_ROUTES.DATA_REQUEST_START,
         cleanPayload
       );
-      console.log('[DataRequests API · POST /start] Success:', {
-        method: response.data?.method,
-        sentTo: response.data?.sentTo,
-        expiresInMinutes: response.data?.expiresInMinutes,
-      });
       return response.data;
     } catch (error: any) {
-      console.log('[DataRequests API · POST /start] Error:', {
-        status: error?.response?.status,
-        data: error?.response?.data,
-        message: error?.message,
-      });
       throw error;
     }
   },
@@ -157,23 +142,12 @@ const dataRequestsServices = {
       throw new Error('Please enter a valid 6-digit verification code.');
     }
     try {
-      console.log('[DataRequests API · POST /confirm] Confirming OTP...');
       const response = await apiClient.post<ConfirmDataRequestResponse>(
         API_ROUTES.DATA_REQUEST_CONFIRM,
         { code: cleanCode }
       );
-      console.log('[DataRequests API · POST /confirm] Success:', {
-        id: response.data?.request?.id,
-        requestId: response.data?.request?.requestId,
-        status: response.data?.request?.status,
-      });
       return response.data;
     } catch (error: any) {
-      console.log('[DataRequests API · POST /confirm] Error:', {
-        status: error?.response?.status,
-        data: error?.response?.data,
-        message: error?.message,
-      });
       throw error;
     }
   },
@@ -189,22 +163,12 @@ const dataRequestsServices = {
       if (query?.before) {
         params.before = query.before;
       }
-      console.log('[DataRequests API · GET /data-requests] Query:', params);
       const response = await apiClient.get<ListDataRequestsResponse>(
         API_ROUTES.DATA_REQUESTS,
         { params }
       );
-      console.log('[DataRequests API · GET /data-requests] Success:', {
-        count: response.data?.requests?.length ?? 0,
-        hasMore: response.data?.pagination?.hasMore,
-      });
       return response.data;
     } catch (error: any) {
-      console.log('[DataRequests API · GET /data-requests] Error:', {
-        status: error?.response?.status,
-        data: error?.response?.data,
-        message: error?.message,
-      });
       throw error;
     }
   },
@@ -212,21 +176,11 @@ const dataRequestsServices = {
   /** 4. Get one request status by UUID (GET /api/v1/data-requests/:id) */
   getRequestStatus: async (id: string): Promise<GetDataRequestResponse> => {
     try {
-      console.log('[DataRequests API · GET /data-requests/:id] Fetching:', id);
       const response = await apiClient.get<GetDataRequestResponse>(
         API_ROUTES.DATA_REQUEST_BY_ID(id)
       );
-      console.log('[DataRequests API · GET /data-requests/:id] Success:', {
-        id: response.data?.request?.id,
-        status: response.data?.request?.status,
-      });
       return response.data;
     } catch (error: any) {
-      console.log('[DataRequests API · GET /data-requests/:id] Error:', {
-        status: error?.response?.status,
-        data: error?.response?.data,
-        message: error?.message,
-      });
       throw error;
     }
   },
@@ -239,7 +193,6 @@ const dataRequestsServices = {
     const safeCode = filenameCode || id;
     const fileName = `hosynq-data-${safeCode}.json`;
     try {
-      console.log('[DataRequests API · GET /download] Request:', { id, fileName });
 
       let BlobUtil: any = null;
       try {
@@ -320,8 +273,7 @@ const dataRequestsServices = {
             message: jsonText,
           });
           openedNatively = true;
-        } catch (shareErr) {
-          console.log('[DataRequests API · Share JSON] Share error:', shareErr);
+        } catch {
         }
       }
 
@@ -333,11 +285,6 @@ const dataRequestsServices = {
         openedNatively,
       };
     } catch (error: any) {
-      console.log('[DataRequests API · GET /download] Error:', {
-        status: error?.response?.status,
-        data: error?.response?.data,
-        message: error?.message,
-      });
       throw error;
     }
   },
@@ -345,21 +292,11 @@ const dataRequestsServices = {
   /** 6. Cancel an in-progress/ready request (POST /api/v1/data-requests/:id/cancel) */
   cancelRequest: async (id: string): Promise<CancelDataRequestResponse> => {
     try {
-      console.log('[DataRequests API · POST /cancel] Request:', id);
       const response = await apiClient.post<CancelDataRequestResponse>(
         API_ROUTES.DATA_REQUEST_CANCEL(id)
       );
-      console.log('[DataRequests API · POST /cancel] Success:', {
-        id: response.data?.request?.id,
-        status: response.data?.request?.status,
-      });
       return response.data;
     } catch (error: any) {
-      console.log('[DataRequests API · POST /cancel] Error:', {
-        status: error?.response?.status,
-        data: error?.response?.data,
-        message: error?.message,
-      });
       throw error;
     }
   },
@@ -367,18 +304,11 @@ const dataRequestsServices = {
   /** 7. Delete a finished/cancelled/expired request (DELETE /api/v1/data-requests/:id) */
   deleteRequest: async (id: string): Promise<DeleteDataRequestResponse> => {
     try {
-      console.log('[DataRequests API · DELETE /:id] Request:', id);
       const response = await apiClient.delete<DeleteDataRequestResponse>(
         API_ROUTES.DATA_REQUEST_BY_ID(id)
       );
-      console.log('[DataRequests API · DELETE /:id] Success:', response.data);
       return response.data;
     } catch (error: any) {
-      console.log('[DataRequests API · DELETE /:id] Error:', {
-        status: error?.response?.status,
-        data: error?.response?.data,
-        message: error?.message,
-      });
       throw error;
     }
   },

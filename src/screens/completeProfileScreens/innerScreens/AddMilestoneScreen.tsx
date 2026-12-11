@@ -128,8 +128,7 @@ const AddMilestoneScreen: React.FC<AddMilestoneScreenProps> = ({
         const list =
           res?.data?.vaccination?.milestones ?? res?.data?.milestones ?? res?.vaccination?.milestones;
         if (!cancelled && Array.isArray(list)) setSavedMilestones(list);
-      } catch (e) {
-        console.log('[AddMilestone] Could not load saved milestones:', e);
+      } catch {
       }
     })();
     return () => {
@@ -186,7 +185,6 @@ const AddMilestoneScreen: React.FC<AddMilestoneScreenProps> = ({
             }
           } catch (e: any) {
             if (e?.code !== 'E_PICKER_CANCELLED') {
-              console.log('Camera error:', e);
             }
           }
         },
@@ -205,7 +203,6 @@ const AddMilestoneScreen: React.FC<AddMilestoneScreenProps> = ({
             }
           } catch (e: any) {
             if (e?.code !== 'E_PICKER_CANCELLED') {
-              console.log('Picker error:', e);
             }
           }
         },
@@ -256,14 +253,6 @@ const AddMilestoneScreen: React.FC<AddMilestoneScreenProps> = ({
       sharedToPulse: shareInPulse,
     });
 
-    console.log('====================================');
-    console.log('[AddMilestone] Submitting PATCH /life-profile with milestone:');
-    console.log(`[AddMilestone] Target MemberId: ${targetMemberId}`);
-    console.log(
-      JSON.stringify({ vaccination: { milestones: [milestonePayload] } }, null, 2),
-    );
-    console.log('====================================');
-
     try {
       if (targetMemberId) {
         await dispatch(
@@ -288,8 +277,7 @@ const AddMilestoneScreen: React.FC<AddMilestoneScreenProps> = ({
             ),
             dispatch(fetchLifeProfileSummaryThunk({ memberId: targetMemberId })),
           ]);
-        } catch (refetchErr) {
-          console.warn('[AddMilestone] Refetch warning:', refetchErr);
+        } catch {
         }
       }
 
@@ -302,7 +290,6 @@ const AddMilestoneScreen: React.FC<AddMilestoneScreenProps> = ({
       }
       appAlert('Milestone saved', `“${data.title}” was added.`);
     } catch (err: any) {
-      console.error('[AddMilestone] Save failed:', err);
       // The thunk rejects with the backend's messages joined into one string.
       const raw = typeof err === 'string' ? err : err?.message;
       appAlert(

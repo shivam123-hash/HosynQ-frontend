@@ -55,18 +55,11 @@ export const fetchListsThunk = createAsyncThunk<
   { rejectValue: string }
 >('lists/fetchLists', async (archived = false, { rejectWithValue }) => {
   try {
-    console.log('[fetchLists API] Fetching lists, archived:', archived);
     const res = await listsServices.listLists(archived);
-    console.log('[fetchLists API] Success Response:', res);
     return res.lists;
   } catch (err: any) {
     const errorMsg =
       err?.response?.data?.message || err?.message || 'Failed to fetch lists.';
-    console.log('[fetchLists API] Error Response:', {
-      status: err?.response?.status,
-      data: err?.response?.data,
-      message: errorMsg,
-    });
     return rejectWithValue(
       Array.isArray(errorMsg) ? errorMsg.join(', ') : errorMsg
     );
@@ -84,18 +77,11 @@ export const fetchListDetailThunk = createAsyncThunk<
     return rejectWithValue('Invalid list ID format (UUID expected).');
   }
   try {
-    console.log('[fetchListDetail API] Fetching list detail for:', listId);
     const res = await listsServices.getList(listId);
-    console.log('[fetchListDetail API] Success Response:', res);
     return res.list;
   } catch (err: any) {
     const errorMsg =
       err?.response?.data?.message || err?.message || 'Failed to fetch list detail.';
-    console.log('[fetchListDetail API] Error Response:', {
-      status: err?.response?.status,
-      data: err?.response?.data,
-      message: errorMsg,
-    });
     return rejectWithValue(
       Array.isArray(errorMsg) ? errorMsg.join(', ') : errorMsg
     );
@@ -110,19 +96,12 @@ export const createListThunk = createAsyncThunk<
   { rejectValue: string }
 >('lists/createList', async (payload, { dispatch, rejectWithValue }) => {
   try {
-    console.log('[createList API] Creating list with payload:', payload);
     const res = await listsServices.createList(payload);
-    console.log('[createList API] Success Response:', res);
     dispatch(fetchListsThunk());
     return res.list;
   } catch (err: any) {
     const errorMsg =
       err?.response?.data?.message || err?.message || 'Failed to create list.';
-    console.log('[createList API] Error Response:', {
-      status: err?.response?.status,
-      data: err?.response?.data,
-      message: errorMsg,
-    });
     return rejectWithValue(
       Array.isArray(errorMsg) ? errorMsg.join(', ') : errorMsg
     );
@@ -140,9 +119,7 @@ export const updateListThunk = createAsyncThunk<
     return rejectWithValue('Invalid list ID format (UUID expected).');
   }
   try {
-    console.log('[updateList API] Updating list:', listId, 'payload:', payload);
     const res = await listsServices.updateList(listId, payload);
-    console.log('[updateList API] Success Response:', res);
     dispatch(fetchListDetailThunk({ listId }));
     dispatch(fetchListsThunk());
     if (payload.archived !== undefined) {
@@ -152,11 +129,6 @@ export const updateListThunk = createAsyncThunk<
   } catch (err: any) {
     const errorMsg =
       err?.response?.data?.message || err?.message || 'Failed to update list.';
-    console.log('[updateList API] Error Response:', {
-      status: err?.response?.status,
-      data: err?.response?.data,
-      message: errorMsg,
-    });
     return rejectWithValue(
       Array.isArray(errorMsg) ? errorMsg.join(', ') : errorMsg
     );
@@ -174,19 +146,12 @@ export const deleteListThunk = createAsyncThunk<
     return rejectWithValue('Invalid list ID format (UUID expected).');
   }
   try {
-    console.log('[deleteList API] Deleting list:', listId);
     await listsServices.deleteList(listId);
-    console.log('[deleteList API] ✅ Deleted list:', listId);
     dispatch(fetchListsThunk());
     return listId;
   } catch (err: any) {
     const errorMsg =
       err?.response?.data?.message || err?.message || 'Failed to delete list.';
-    console.log('[deleteList API] Error Response:', {
-      status: err?.response?.status,
-      data: err?.response?.data,
-      message: errorMsg,
-    });
     return rejectWithValue(
       Array.isArray(errorMsg) ? errorMsg.join(', ') : errorMsg
     );
@@ -204,19 +169,12 @@ export const duplicateListThunk = createAsyncThunk<
     return rejectWithValue('Invalid list ID format (UUID expected).');
   }
   try {
-    console.log('[duplicateList API] Duplicating list:', listId, 'name:', name);
     const res = await listsServices.duplicateList(listId, name);
-    console.log('[duplicateList API] Success Response:', res);
     dispatch(fetchListsThunk());
     return res.list;
   } catch (err: any) {
     const errorMsg =
       err?.response?.data?.message || err?.message || 'Failed to duplicate list.';
-    console.log('[duplicateList API] Error Response:', {
-      status: err?.response?.status,
-      data: err?.response?.data,
-      message: errorMsg,
-    });
     return rejectWithValue(
       Array.isArray(errorMsg) ? errorMsg.join(', ') : errorMsg
     );
@@ -234,20 +192,13 @@ export const clearDoneThunk = createAsyncThunk<
     return rejectWithValue('Invalid list ID format (UUID expected).');
   }
   try {
-    console.log('[clearDone API] Clearing done items for list:', listId);
     const res = await listsServices.clearDone(listId);
-    console.log('[clearDone API] Success Response:', res);
     dispatch(fetchListDetailThunk({ listId }));
     dispatch(fetchListsThunk());
     return { listId, clearedCount: res.clearedCount };
   } catch (err: any) {
     const errorMsg =
       err?.response?.data?.message || err?.message || 'Failed to clear done items.';
-    console.log('[clearDone API] Error Response:', {
-      status: err?.response?.status,
-      data: err?.response?.data,
-      message: errorMsg,
-    });
     return rejectWithValue(
       Array.isArray(errorMsg) ? errorMsg.join(', ') : errorMsg
     );
@@ -268,20 +219,13 @@ export const addListItemsThunk = createAsyncThunk<
     return rejectWithValue('add at least one item');
   }
   try {
-    console.log('[addListItems API] Adding items to list:', listId, 'payload:', payload);
     const res = await listsServices.addItems(listId, payload);
-    console.log('[addListItems API] Success Response:', res);
     dispatch(fetchListDetailThunk({ listId }));
     dispatch(fetchListsThunk());
     return { listId, addedItems: res.items };
   } catch (err: any) {
     const errorMsg =
       err?.response?.data?.message || err?.message || 'Failed to add items.';
-    console.log('[addListItems API] Error Response:', {
-      status: err?.response?.status,
-      data: err?.response?.data,
-      message: errorMsg,
-    });
     return rejectWithValue(
       Array.isArray(errorMsg) ? errorMsg.join(', ') : errorMsg
     );
@@ -299,20 +243,13 @@ export const updateListItemThunk = createAsyncThunk<
     return rejectWithValue('Invalid list or item ID format (UUID expected).');
   }
   try {
-    console.log('[updateListItem API] Updating item:', itemId, 'in list:', listId, 'payload:', payload);
     const res = await listsServices.updateItem(listId, itemId, payload);
-    console.log('[updateListItem API] Success Response:', res);
     dispatch(fetchListDetailThunk({ listId }));
     dispatch(fetchListsThunk());
     return { listId, item: res.item };
   } catch (err: any) {
     const errorMsg =
       err?.response?.data?.message || err?.message || 'Failed to update item.';
-    console.log('[updateListItem API] Error Response:', {
-      status: err?.response?.status,
-      data: err?.response?.data,
-      message: errorMsg,
-    });
     return rejectWithValue(
       Array.isArray(errorMsg) ? errorMsg.join(', ') : errorMsg
     );
@@ -330,7 +267,6 @@ export const toggleItemDoneThunk = createAsyncThunk<
     return rejectWithValue('Invalid list or item ID format (UUID expected).');
   }
   try {
-    console.log('[toggleItemDone API] Toggling item:', itemId, 'done:', done);
     await listsServices.updateItem(listId, itemId, { done });
     dispatch(fetchListDetailThunk({ listId }));
     dispatch(fetchListsThunk());
@@ -354,9 +290,7 @@ export const deleteListItemThunk = createAsyncThunk<
     return rejectWithValue('Invalid list or item ID format (UUID expected).');
   }
   try {
-    console.log('[deleteListItem API] Deleting item:', itemId, 'from list:', listId);
     await listsServices.deleteItem(listId, itemId);
-    console.log('[deleteListItem API] ✅ Item deleted');
     dispatch(fetchListDetailThunk({ listId }));
     dispatch(fetchListsThunk());
     return { listId, itemId };

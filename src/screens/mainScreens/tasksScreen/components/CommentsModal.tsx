@@ -83,7 +83,6 @@ const CommentsModal: React.FC<CommentsModalProps> = ({
         if (!isSilent) {
           setLoading(true);
         }
-        console.log('[CommentsModal] Fetching all comments for task:', taskId, 'silent:', isSilent);
         const res = await tasksServices.getComments(taskId, undefined, 50);
         const rawList = Array.isArray(res) ? res : res?.comments || [];
         const uiComments: TaskComment[] = rawList.map(mapApiCommentToUiComment);
@@ -106,8 +105,7 @@ const CommentsModal: React.FC<CommentsModalProps> = ({
         setTotalCount(res?.pagination?.total ?? uiComments.length);
         setHasOlder(Boolean(res?.pagination?.hasOlder));
         setOlderCursor(res?.pagination?.olderCursor || null);
-      } catch (err) {
-        console.log('[CommentsModal] ❌ Error fetching comments:', err);
+      } catch {
         if (!isSilent && comments && comments.length > 0) {
           setCommentList(comments);
           setTotalCount(comments.length);
@@ -170,7 +168,6 @@ const CommentsModal: React.FC<CommentsModalProps> = ({
     if (!taskId || !olderCursor || loadingOlder) return;
     try {
       setLoadingOlder(true);
-      console.log('[CommentsModal] Loading older comments before cursor:', olderCursor);
       const res = await tasksServices.getComments(taskId, olderCursor, 30);
       const rawList = Array.isArray(res) ? res : res?.comments || [];
       const olderComments: TaskComment[] = rawList.map(mapApiCommentToUiComment);
@@ -188,8 +185,7 @@ const CommentsModal: React.FC<CommentsModalProps> = ({
       setTotalCount(res?.pagination?.total ?? totalCount);
       setHasOlder(Boolean(res?.pagination?.hasOlder));
       setOlderCursor(res?.pagination?.olderCursor || null);
-    } catch (err) {
-      console.log('[CommentsModal] Error loading older comments:', err);
+    } catch {
     } finally {
       setLoadingOlder(false);
     }
@@ -226,8 +222,7 @@ const CommentsModal: React.FC<CommentsModalProps> = ({
       if (taskId && isUUID(taskId)) {
         await fetchAllComments(true);
       }
-    } catch (err) {
-      console.log('[CommentsModal] Error sending comment:', err);
+    } catch {
     }
   };
 

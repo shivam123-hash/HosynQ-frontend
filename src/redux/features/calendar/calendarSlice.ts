@@ -111,16 +111,12 @@ export const createEventThunk = createAsyncThunk(
   'calendar/createEvent',
   async (payload: CreateEventPayload, { rejectWithValue }) => {
     try {
-      console.log('[createEvent API] Creating event with payload:', payload);
       try {
-        console.log('[createEvent API] Request Payload (formatted):\n', JSON.stringify(payload, null, 2));
       } catch {
         // ignore serialization errors
       }
       const res = await calendarServices.createEvent(payload);
-      console.log('[createEvent API] Success Response (raw):', res);
       try {
-        console.log('[createEvent API] Success Response (formatted):\n', JSON.stringify(res, null, 2));
       } catch {
         // ignore serialization errors
       }
@@ -130,11 +126,6 @@ export const createEventThunk = createAsyncThunk(
         err?.response?.data?.message ||
         err?.message ||
         'Failed to create event';
-      console.log('[createEvent API] Error Response:', {
-        status: err?.response?.status,
-        data: err?.response?.data,
-        message: errorMsg,
-      });
       return rejectWithValue(
         Array.isArray(errorMsg) ? errorMsg.join(', ') : errorMsg
       );
@@ -149,16 +140,12 @@ export const updateEventThunk = createAsyncThunk(
   'calendar/updateEvent',
   async ({ id, payload }: { id: string; payload: UpdateEventPayload }, { rejectWithValue }) => {
     try {
-      console.log('[updateEvent API] Updating event id:', id, 'payload:', payload);
       try {
-        console.log('[updateEvent API] Request Payload (formatted):\n', JSON.stringify(payload, null, 2));
       } catch {
         // ignore serialization errors
       }
       const res = await calendarServices.updateEvent(id, payload);
-      console.log('[updateEvent API] Success Response (raw):', res);
       try {
-        console.log('[updateEvent API] Success Response (formatted):\n', JSON.stringify(res, null, 2));
       } catch {
         // ignore serialization errors
       }
@@ -168,11 +155,6 @@ export const updateEventThunk = createAsyncThunk(
         err?.response?.data?.message ||
         err?.message ||
         'Failed to update event';
-      console.log('[updateEvent API] Error Response:', {
-        status: err?.response?.status,
-        data: err?.response?.data,
-        message: errorMsg,
-      });
       return rejectWithValue(
         Array.isArray(errorMsg) ? errorMsg.join(', ') : errorMsg
       );

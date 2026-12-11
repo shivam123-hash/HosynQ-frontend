@@ -131,8 +131,7 @@ const CreateFamilyScreen: React.FC<CreateFamilyScreenProps> = ({
         family: res.family,
         memberId: myMemberId,
       });
-    } catch (err) {
-      console.log('[CreateFamilyScreen] Failed to create family:', err);
+    } catch {
     }
   };
 

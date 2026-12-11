@@ -88,7 +88,6 @@ export const CreateEventModal: React.FC<CreateEventModalProps> = ({
   // Auto-fetch family details if list is empty
   useEffect(() => {
     if (visible && displayMembers.length === 0 && !isTestEnv) {
-      console.log('[CreateEventModal] displayMembers is empty, fetching family details...');
       dispatch(getMyFamilyBasicThunk());
       dispatch(getMyFamilyThunk());
     }
@@ -328,17 +327,7 @@ export const CreateEventModal: React.FC<CreateEventModalProps> = ({
       ...(eventToEdit ? {} : { isCreator: true, canRespond: false }),
     };
 
-    console.log(
-      eventToEdit
-        ? '[CreateEventModal] Submitting UPDATE event data:'
-        : '[CreateEventModal] Submitting CREATE event data:',
-      eventPayload
-    );
     try {
-      console.log(
-        '[CreateEventModal] Event Data (formatted):\n',
-        JSON.stringify(eventPayload, null, 2)
-      );
     } catch {
       // ignore serialization errors
     }

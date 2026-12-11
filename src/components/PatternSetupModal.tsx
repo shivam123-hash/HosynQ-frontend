@@ -108,8 +108,7 @@ const PatternSetupModal: React.FC<PatternSetupModalProps> = ({
       await appLockService.setMethod('pattern');
       setMessage('Pattern saved');
       timer.current = setTimeout(onDone, FEEDBACK_MS);
-    } catch (error: any) {
-      console.log('[PatternSetupModal] save error:', error);
+    } catch {
       setBusy(false);
       setStatus('error');
       setMessage("Couldn't save your pattern. Please try again.");

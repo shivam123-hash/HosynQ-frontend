@@ -298,14 +298,6 @@ const AddVaccineScreen: React.FC<AddVaccineScreenProps> = ({
       clearRemindersWhenOff: isEditing,
     });
 
-    console.log('====================================');
-    console.log('[AddVaccine] Submitting PATCH /life-profile with vaccine:');
-    console.log(`[AddVaccine] Target MemberId: ${targetMemberId}`);
-    console.log(
-      JSON.stringify({ vaccination: { visibility, vaccines: [vaccinePayload] } }, null, 2),
-    );
-    console.log('====================================');
-
     try {
       if (targetMemberId) {
         await dispatch(
@@ -331,8 +323,7 @@ const AddVaccineScreen: React.FC<AddVaccineScreenProps> = ({
             ),
             dispatch(fetchLifeProfileSummaryThunk({ memberId: targetMemberId })),
           ]);
-        } catch (err) {
-          console.log('[AddVaccine] Error refreshing profile:', err);
+        } catch {
         }
       }
 
@@ -342,7 +333,6 @@ const AddVaccineScreen: React.FC<AddVaccineScreenProps> = ({
         onClose();
       }
     } catch (err: any) {
-      console.warn('[AddVaccine] Failed to save vaccine:', err);
       // The thunk rejects with the backend's messages joined into one string.
       const raw = typeof err === 'string' ? err : err?.message ?? err?.error;
       const text = Array.isArray(raw) ? raw.join(', ') : typeof raw === 'string' ? raw : '';

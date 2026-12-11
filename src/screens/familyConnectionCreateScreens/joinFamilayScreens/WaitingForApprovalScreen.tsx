@@ -58,7 +58,6 @@ const WaitingForApprovalScreen: React.FC<WaitingForApprovalScreenProps> = ({
 
   // 1. In useEffect, call GET /api/v1/family/my-family to check approval status
   useEffect(() => {
-    console.log('[WaitingForApprovalScreen] Initial status check on mount...');
     checkApprovalStatus();
   }, []);
 
@@ -66,7 +65,6 @@ const WaitingForApprovalScreen: React.FC<WaitingForApprovalScreenProps> = ({
     try {
       dispatch(clearMyFamilyError());
       const res = await dispatch(getMyFamilyThunk()).unwrap();
-      console.log('[WaitingForApprovalScreen] My family status response:', res);
 
       // If approved and member is now in the family
       if (res.inFamily && res.family) {
@@ -75,14 +73,12 @@ const WaitingForApprovalScreen: React.FC<WaitingForApprovalScreenProps> = ({
       } else if (res.pendingRequest) {
         setStatusText(res.pendingRequest.status || 'Pending');
       }
-    } catch (err) {
-      console.log('[WaitingForApprovalScreen] Error checking approval status:', err);
+    } catch {
     }
   };
 
   const handleRefresh = () => {
     if (myFamilyLoading) return;
-    console.log('[WaitingForApprovalScreen] User clicked refresh button...');
     checkApprovalStatus();
   };
 

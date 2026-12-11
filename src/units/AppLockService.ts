@@ -129,8 +129,7 @@ export const appLockService = {
       await AsyncStorage.removeItem(FAILED_ATTEMPTS_KEY);
       await Keychain.resetGenericPassword({ service: PATTERN_SERVICE });
       await biometricService.clearPreference();
-    } catch (error) {
-      console.log('[appLockService] clear error:', error);
+    } catch {
     }
   },
 };

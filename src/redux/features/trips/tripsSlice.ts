@@ -105,25 +105,14 @@ export const findCommonDatesThunk = createAsyncThunk<
   { rejectValue: string }
 >('trips/findCommonDates', async (params, { rejectWithValue }) => {
   try {
-    console.log('[findCommonDates API] Request Params:', params);
     const res = await tripServices.findCommonDates(params);
-    console.log('[findCommonDates API] Success Response (raw):', res);
     try {
-      console.log(
-        '[findCommonDates API] Success Response (formatted):\n',
-        JSON.stringify(res, null, 2)
-      );
     } catch {
       // ignore serialization error
     }
     return res;
   } catch (err: any) {
     const errorMsg = extractErrorMessage(err, 'Failed to check family availability.');
-    console.log('[findCommonDates API] Error Response:', {
-      status: err?.response?.status,
-      data: err?.response?.data,
-      message: errorMsg,
-    });
     return rejectWithValue(errorMsg);
   }
 });

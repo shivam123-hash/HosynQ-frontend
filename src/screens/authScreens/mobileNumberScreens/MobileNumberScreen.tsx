@@ -95,11 +95,9 @@ const MobileNumberScreen: React.FC<MobileNumberScreenProps> = ({
     dispatch(clearAuthError());
 
     const fullPhoneNumber = toIndianE164(cleanDigits);
-    console.log('[MobileNumberScreen] Submitting phone number for OTP:', fullPhoneNumber);
 
     try {
       const res = await dispatch(sendOtp({ phoneNumber: fullPhoneNumber })).unwrap();
-      console.log('[MobileNumberScreen] ✅ Send OTP Success Response:', res);
 
       if (onGetOtp) {
         onGetOtp(res);
@@ -111,8 +109,7 @@ const MobileNumberScreen: React.FC<MobileNumberScreenProps> = ({
           resendCooldownSeconds: res.resendCooldownSeconds || 60,
         });
       }
-    } catch (err: any) {
-      console.log('[MobileNumberScreen] ❌ Send OTP Error Response:', err);
+    } catch {
     }
   };
 

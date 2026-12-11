@@ -113,8 +113,7 @@ const AddMeasurementScreen: React.FC<AddMeasurementScreenProps> = ({
           // Editing an entry: "last time" means the one before it, not itself.
           setSavedGrowth(growth.filter((g: any) => g?.id !== initialData?.id));
         }
-      } catch (e) {
-        console.log('[AddMeasurement] Could not load past measurements:', e);
+      } catch {
       }
     })();
     return () => {
@@ -270,14 +269,6 @@ const AddMeasurementScreen: React.FC<AddMeasurementScreenProps> = ({
       remindMe,
     });
 
-    console.log('====================================');
-    console.log('[AddMeasurement] Submitting PATCH /life-profile with growth:');
-    console.log(`[AddMeasurement] Target MemberId: ${targetMemberId}`);
-    console.log(
-      JSON.stringify({ vaccination: { growth: [growthPayload] } }, null, 2),
-    );
-    console.log('====================================');
-
     try {
       if (targetMemberId) {
         await dispatch(
@@ -302,8 +293,7 @@ const AddMeasurementScreen: React.FC<AddMeasurementScreenProps> = ({
             ),
             dispatch(fetchLifeProfileSummaryThunk({ memberId: targetMemberId })),
           ]);
-        } catch (err) {
-          console.log('[AddMeasurement] Error refreshing profile:', err);
+        } catch {
         }
       }
 
@@ -315,7 +305,6 @@ const AddMeasurementScreen: React.FC<AddMeasurementScreenProps> = ({
         onClose?.();
       }
     } catch (err: any) {
-      console.warn('[AddMeasurement] Failed to save growth measurement:', err);
       // The thunk rejects with the backend's messages joined into one string.
       const raw = typeof err === 'string' ? err : err?.message ?? err?.error;
       const msg =
