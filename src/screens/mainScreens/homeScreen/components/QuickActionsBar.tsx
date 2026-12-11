@@ -81,9 +81,16 @@ const QuickActionsBar: React.FC<QuickActionsBarProps> = ({
               </View>
             )}
           </View>
+          {/* Android wrapped "Add task" onto two lines and then clipped the second one, so only
+              "Add" showed. One line across the full column width, shrinking a little if the
+              phone's font size is large, keeps every label whole. */}
           <Text
             style={[styles.label, action.locked && styles.labelLocked]}
-            numberOfLines={2}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.75}
+            textBreakStrategy="simple"
+            maxFontSizeMultiplier={1.2}
           >
             {action.label}
           </Text>
@@ -141,8 +148,10 @@ const styles = StyleSheet.create({
     color: '#8E9CAE',
   },
   label: {
+    alignSelf: 'stretch',
     fontSize: 11.5,
     lineHeight: 15,
+    includeFontPadding: false,
     fontFamily: Fonts.medium,
     color: '#CAD4DF',
     textAlign: 'center',

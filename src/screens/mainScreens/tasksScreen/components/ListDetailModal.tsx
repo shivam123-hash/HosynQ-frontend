@@ -47,6 +47,7 @@ import ShareListModal from './ShareListModal';
 import ListOptionsModal from './ListOptionsModal';
 
 import { Colors, Fonts, Typography } from '../../../../units';
+import { useLocalAppAlert } from '../../../../components/AppAlert';
 
 export interface ListDetailModalProps {
   visible: boolean;
@@ -63,6 +64,7 @@ const ListDetailModal: React.FC<ListDetailModalProps> = ({
   onUpdateList,
   onDeleteList,
 }) => {
+  const { alert: showAlert, alertHost } = useLocalAppAlert();
   const insets = useSafeAreaInsets();
   const dispatch = useAppDispatch();
   const apiSelectedList = useAppSelector((state) => state.lists.selectedList);
@@ -683,6 +685,9 @@ const ListDetailModal: React.FC<ListDetailModalProps> = ({
           list={list}
           onClose={() => setShowShareModal(false)}
           onUpdateShare={handleUpdateShare}
+          onShowMessage={(title, message) =>
+            showAlert(title, message, undefined, { type: 'success' })
+          }
         />
 
         <ListOptionsModal
@@ -695,6 +700,7 @@ const ListDetailModal: React.FC<ListDetailModalProps> = ({
           onArchiveList={handleArchiveList}
           onDeleteList={handleDeleteListConfirmed}
         />
+        {alertHost}
       </View>
     </Modal>
   );

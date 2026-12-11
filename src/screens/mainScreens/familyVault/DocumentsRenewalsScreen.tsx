@@ -31,6 +31,7 @@ import {
   extractVaultMembersFromFamilyState,
   formatDaysRemainingBadge,
   formatLifeProfileDocGroupLabel,
+  formatOwnedDocTitle,
   formatVaultShortDate,
   getDaysRemaining,
   isJestTestEnv,
@@ -109,15 +110,10 @@ export const DocumentsRenewalsScreen: React.FC<DocumentsRenewalsScreenProps> = (
       }
     });
     return cancel;
-  }, [
-    dispatch,
-    familyMembers.length,
-    identityItemsOverride,
-    lifeProfileDocsOverride,
-    loadData,
-    vaultState.hasLoadedItems,
-    vaultState.hasLoadedLifeProfileDocs,
-  ]);
+    // One fetch when the screen opens; re-running on the loaded flags or the family size fetched
+    // the lists again as soon as they arrived and redrew the screen (a flicker).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [identityItemsOverride, lifeProfileDocsOverride, loadData]);
 
   const handleRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -172,7 +168,9 @@ export const DocumentsRenewalsScreen: React.FC<DocumentsRenewalsScreenProps> = (
       (d) =>
         d.memberId === selectedMemberId ||
         d.memberName === selectedMemberId ||
-        d.ownerName === selectedMemberId
+        d.ownerName === selectedMemberId ||
+        // an insurance policy also belongs under each member it covers
+        (d.coveredMemberIds || []).includes(selectedMemberId)
     );
   }, [lifeProfileData?.documents, selectedMemberId]);
 
@@ -269,11 +267,21 @@ export const DocumentsRenewalsScreen: React.FC<DocumentsRenewalsScreenProps> = (
   }, [filteredLifeProfileDocs, lifeProfileData?.groups, selectedMemberId]);
 
   const handleOpenLifeProfileDoc = (doc: VaultLifeProfileDocSummary) => {
+    // Open the document's own details (photo, owner, reminders, who can see it) where a
+    // detail screen is wired; the summary dialog below is only the fallback.
+    if (onSelectDoc) {
+      onSelectDoc({ ...(doc as any), source: 'LIFE_PROFILE', memberId: doc.memberId });
+      return;
+    }
     const owner = doc.memberName || doc.ownerName || 'Family member';
     const expiry = doc.expiresOn
       ? `Expires: ${formatVaultShortDate(doc.expiresOn)}`
       : 'No expiry date';
-    const num = doc.number ? `Number: ${maskSecretNumber(doc.number)}` : '';
+    const num = doc.last4
+      ? `Number: •••• ${doc.last4}`
+      : doc.number
+      ? `Number: ${maskSecretNumber(doc.number)}`
+      : '';
     const desc = [
       `${formatLifeProfileDocGroupLabel(doc.type)} · ${owner}`,
       num,
@@ -287,7 +295,7 @@ export const DocumentsRenewalsScreen: React.FC<DocumentsRenewalsScreenProps> = (
       visible: true,
       type: doc.isExpired ? 'danger' : 'warning',
       iconName: getDocIcon(doc.type),
-      title: doc.title || formatLifeProfileDocGroupLabel(doc.type),
+      title: formatOwnedDocTitle(doc.memberName || doc.ownerName, doc.type),
       description: desc,
       primaryButtonText: doc.fileUrl ? 'Open file' : 'OK',
       secondaryButtonText: doc.fileUrl ? 'Close' : '',
@@ -386,10 +394,10 @@ export const DocumentsRenewalsScreen: React.FC<DocumentsRenewalsScreenProps> = (
                   const title =
                     entry.kind === 'vault'
                       ? entry.item.title
-                      : entry.doc.title ||
-                        `${
-                          entry.doc.memberName || entry.doc.ownerName || ''
-                        }'s ${formatLifeProfileDocGroupLabel(entry.doc.type)}`;
+                      : formatOwnedDocTitle(
+                          entry.doc.memberName || entry.doc.ownerName,
+                          entry.doc.type
+                        );
                   const subtitle =
                     entry.kind === 'vault'
                       ? [
@@ -401,7 +409,7 @@ export const DocumentsRenewalsScreen: React.FC<DocumentsRenewalsScreenProps> = (
                           .filter(Boolean)
                           .join(' · ')
                       : [
-                          entry.doc.memberName || entry.doc.ownerName,
+                          // the owner is already in the title
                           entry.doc.expiresOn
                             ? `Expires ${formatVaultShortDate(
                                 entry.doc.expiresOn
@@ -481,11 +489,7 @@ export const DocumentsRenewalsScreen: React.FC<DocumentsRenewalsScreenProps> = (
                     const names = Array.from(
                       new Set(
                         group.docs
-                          .map((d) =>
-                            (d.memberName || d.ownerName || 'Member').split(
-                              /\s+/
-                            )[0]
-                          )
+                          .map((d) => d.memberName || d.ownerName || '')
                           .filter(Boolean)
                       )
                     ).join(', ');
@@ -533,15 +537,16 @@ export const DocumentsRenewalsScreen: React.FC<DocumentsRenewalsScreenProps> = (
                             >
                               <View style={styles.rowInfo}>
                                 <Text style={styles.subDocTitle}>
-                                  {doc.title ||
-                                    `${
-                                      doc.memberName || doc.ownerName || 'Member'
-                                    } · ${doc.type}`}
+                                  {formatOwnedDocTitle(
+                                    doc.memberName || doc.ownerName,
+                                    doc.type
+                                  )}
                                 </Text>
                                 <Text style={styles.rowSubtitle}>
                                   {[
-                                    doc.memberName || doc.ownerName,
-                                    doc.number
+                                    doc.last4
+                                      ? `•••• ${doc.last4}`
+                                      : doc.number
                                       ? maskSecretNumber(doc.number)
                                       : null,
                                     doc.expiresOn

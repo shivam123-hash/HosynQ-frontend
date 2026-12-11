@@ -20,11 +20,22 @@ import {
   documentsServices,
   DocumentItemKind,
   DocumentUploadFile,
+  ReadDocumentInfo,
   ReadDocumentItem,
+  ReadDocumentResponse,
   SaveDocumentItemPayload,
   SaveDocumentPayload,
   SaveDocumentVaultPayload,
 } from '../../../services/documentsServices';
+import { describeScanError, ScanErrorInfo, UNREADABLE_ERROR } from './scanErrorMessages';
+import {
+  SCAN_VAULT_CATEGORIES,
+  buildScanVaultNotes,
+  displayDocNumber,
+  docTypeLabel,
+  scanVaultCategoryLabel,
+  vaultCategoryForDocType,
+} from './scanVaultHelpers';
 import {
   ensurePermission,
   queryAllPermissions,
@@ -208,7 +219,10 @@ export const ScanDocumentModal: React.FC<ScanDocumentModalProps> = ({
   );
   const [pageCount, setPageCount] = useState<number>(1);
   const [summaryText, setSummaryText] = useState<string>('');
-  const [readErrorMsg, setReadErrorMsg] = useState<string | null>(null);
+  // Why the read failed (network, timeout, unreadable…), shown on the couldNotRead stage.
+  const [readError, setReadError] = useState<ScanErrorInfo | null>(null);
+  // The last file sent to /documents/read, so "Try again" can send the same one.
+  const lastReadFileRef = useRef<DocumentUploadFile | null>(null);
   const [editableItems, setEditableItems] = useState<EditableDocItem[]>([]);
   const [saveToVault, setSaveToVault] = useState<boolean>(false);
   const [vaultCategory, setVaultCategory] = useState<string>('DOCUMENTS');
@@ -217,6 +231,14 @@ export const ScanDocumentModal: React.FC<ScanDocumentModalProps> = ({
   );
   const [vaultHasExpiry, setVaultHasExpiry] = useState<boolean>(false);
   const [vaultDueOn, setVaultDueOn] = useState<string>('');
+  // document.* from the read: type, number, name on it…
+  const [docInfo, setDocInfo] = useState<ReadDocumentInfo | null>(null);
+  // The Vault prefill the server suggested (title, expiry / due date).
+  const [vaultPrefill, setVaultPrefill] = useState<ReadDocumentResponse['vaultPrefill'] | null>(null);
+  // Only the summary the server wrote, never the screen's own fallback line, goes in the Vault notes.
+  const [serverSummary, setServerSummary] = useState<string>('');
+  // The server said FOUND but sent no items: say so instead of "Nothing to add".
+  const [itemsMissing, setItemsMissing] = useState<boolean>(false);
   const [saving, setSaving] = useState<boolean>(false);
   const [vaultSavedNotice, setVaultSavedNotice] = useState<boolean>(false);
   const [validationErrors, setValidationErrors] = useState<
@@ -273,11 +295,32 @@ export const ScanDocumentModal: React.FC<ScanDocumentModalProps> = ({
         pageCount?: number;
         summary?: string;
         items: ReadDocumentItem[];
+        status?: string;
+        vaultPrefill?: ReadDocumentResponse['vaultPrefill'];
+        documentInfo?: ReadDocumentInfo;
       },
       fallbackName: string,
     ) => {
       setScanId(res.scanId || '');
-      setDocumentTitle(res.documentTitle || fallbackName);
+      setDocInfo(res.documentInfo ?? null);
+      setVaultPrefill(res.vaultPrefill ?? null);
+      setServerSummary(res.summary || '');
+      // Fill the Vault form from what was read: a bill goes under Bills, with its due date.
+      setVaultCategory(vaultCategoryForDocType(res.documentInfo?.type));
+      const prefillDue = res.vaultPrefill?.dueOn || '';
+      setVaultHasExpiry(Boolean(res.vaultPrefill?.hasExpiry && prefillDue));
+      setVaultDueOn(prefillDue);
+      const hasItems = Array.isArray(res.items) && res.items.length > 0;
+      setItemsMissing(res.status === 'FOUND' && !hasItems);
+      // The server found no text at all: that is a bad photo, not "nothing to add".
+      if (res.status === 'UNREADABLE') {
+        console.log('[ScanDocumentModal] 🖥 SCREEN → couldNotRead (backend status UNREADABLE)');
+        setEditableItems([]);
+        setReadError(UNREADABLE_ERROR);
+        setStage('couldNotRead');
+        return;
+      }
+      setDocumentTitle(res.documentTitle || res.vaultPrefill?.title || fallbackName);
       setPageCount(res.pageCount || 1);
       setSummaryText(
         res.summary ||
@@ -285,11 +328,33 @@ export const ScanDocumentModal: React.FC<ScanDocumentModalProps> = ({
       );
       setSaveToVault(Boolean(res.scanId));
 
-      if (!res.items || res.items.length === 0) {
+      if (!hasItems) {
+        if (res.status === 'FOUND') {
+          console.warn(
+            '[ScanDocumentModal] ⚠️ Backend status FOUND but no suggestions/items in the response: showing "Couldn’t load the details".',
+          );
+        }
+        console.log(
+          '[ScanDocumentModal] 🖥 SCREEN → noActionsFound ("Nothing to add")',
+          JSON.stringify({ backendStatus: (res as any).status ?? null, scanId: res.scanId || null, title: res.documentTitle || fallbackName, items: 0 }),
+        );
         setEditableItems([]);
         setStage('noActionsFound');
         return;
       }
+      console.log(
+        '[ScanDocumentModal] 🖥 SCREEN → readSummary',
+        JSON.stringify(
+          {
+            backendStatus: (res as any).status ?? null,
+            scanId: res.scanId || null,
+            title: res.documentTitle || fallbackName,
+            items: res.items.map((it) => ({ kind: it.kind, title: it.title, date: it.date, startTime: it.startTime, confidence: it.confidence })),
+          },
+          null,
+          2,
+        ),
+      );
 
       const mapped: EditableDocItem[] = res.items.map((item, idx) => {
         const conf = normalizeConfidence(item.confidence);
@@ -335,7 +400,8 @@ export const ScanDocumentModal: React.FC<ScanDocumentModalProps> = ({
   const runDocumentRead = useCallback(
     async (file: DocumentUploadFile) => {
       setStage('reading');
-      setReadErrorMsg(null);
+      setReadError(null);
+      lastReadFileRef.current = file;
       setDocumentTitle(file.name);
 
       if (forceOutcome) {
@@ -345,15 +411,22 @@ export const ScanDocumentModal: React.FC<ScanDocumentModalProps> = ({
         return;
       }
 
+      const startedAt = Date.now();
+      console.log(
+        '[ScanDocumentModal] 📄 Reading file:',
+        JSON.stringify({ name: file.name, type: file.type, sizeKB: file.size ? Math.round(file.size / 1024) : null, uri: file.uri }),
+      );
       try {
         const res = await documentsServices.readDocument(file);
+        console.log(`[ScanDocumentModal] Read finished in ${Date.now() - startedAt} ms`);
         applyReadResult(res, file.name);
       } catch (err: any) {
-        const msg =
-          err?.response?.data?.message ||
-          err?.message ||
-          'We could not read this document. Try scanning in better light or choosing a clearer file.';
-        setReadErrorMsg(String(msg));
+        const info = describeScanError(err, 'read');
+        console.log(
+          `[ScanDocumentModal] 🖥 SCREEN → couldNotRead after ${Date.now() - startedAt} ms`,
+          JSON.stringify({ kind: info.kind, title: info.title, message: info.message, rawError: err?.message ?? null }),
+        );
+        setReadError(info);
         setStage('couldNotRead');
       }
     },
@@ -575,7 +648,7 @@ export const ScanDocumentModal: React.FC<ScanDocumentModalProps> = ({
               }
             : {}),
           visibility: vaultVisibility,
-          notes: summaryText ? summaryText.slice(0, 240) : undefined,
+          notes: buildScanVaultNotes(docInfo, serverSummary),
         }
       : undefined;
 
@@ -593,11 +666,8 @@ export const ScanDocumentModal: React.FC<ScanDocumentModalProps> = ({
       refreshAppAfterSave();
       setStage('success');
     } catch (err: any) {
-      const msg =
-        err?.response?.data?.message ||
-        err?.message ||
-        'Could not save these items right now. Please try again.';
-      Alert.alert('Save failed', String(msg));
+      const info = describeScanError(err, 'save');
+      Alert.alert(info.kind === 'badFile' || info.kind === 'server' ? 'Couldn’t save' : info.title, info.message);
     } finally {
       setSaving(false);
     }
@@ -615,20 +685,27 @@ export const ScanDocumentModal: React.FC<ScanDocumentModalProps> = ({
         scanId,
         vault: {
           category: vaultCategory,
-          title: documentTitle || uploadedFile?.name || 'Scanned Document',
+          title: documentTitle || vaultPrefill?.title || uploadedFile?.name || 'Scanned Document',
           memberId: myMemberId,
-          hasExpiry: false,
+          hasExpiry: vaultHasExpiry,
+          // The due or expiry date the server read, with the same reminders as the full save.
+          ...(vaultHasExpiry && /^\d{4}-\d{2}-\d{2}$/.test(vaultDueOn.trim())
+            ? {
+                dueOn: vaultDueOn.trim(),
+                reminderLeadDays: [30, 7],
+                remindMemberIds: myMemberId ? [myMemberId] : [],
+              }
+            : {}),
           visibility: vaultVisibility,
+          notes: buildScanVaultNotes(docInfo, serverSummary),
         },
       });
       setVaultSavedNotice(true);
       refreshAppAfterSave();
       handleOpenVault();
     } catch (err: any) {
-      Alert.alert(
-        'Could not save to Vault',
-        String(err?.response?.data?.message || err?.message || 'Please try again.'),
-      );
+      const info = describeScanError(err, 'save');
+      Alert.alert('Couldn’t save to Family Vault', info.message);
     } finally {
       setSaving(false);
     }
@@ -686,6 +763,26 @@ export const ScanDocumentModal: React.FC<ScanDocumentModalProps> = ({
       Alert.alert('Family Vault', 'Opened Family Vault › Photos');
     }
     onClose();
+  };
+
+  // "PDF" or "Photo", for the no-actions card and copy.
+  const readFile = lastReadFileRef.current || uploadedFile;
+  const fileKindLabel =
+    /pdf/i.test(readFile?.type || '') || /\.pdf$/i.test(readFile?.name || documentTitle || '')
+      ? 'PDF'
+      : 'Photo';
+  const canRetryRead = Boolean(readError?.canRetry && lastReadFileRef.current);
+  // ID numbers show their last 4 digits only; a bill's consumer number shows in full.
+  const docNumberText = displayDocNumber(docInfo?.type, docInfo?.number);
+
+  /** Sends the same file again: for connection or server trouble, not for a bad photo. */
+  const handleRetryRead = () => {
+    const file = lastReadFileRef.current;
+    if (file) {
+      runDocumentRead(file);
+    } else {
+      handleScanAgain();
+    }
   };
 
   const handleScanAgain = () => {
@@ -1142,11 +1239,14 @@ export const ScanDocumentModal: React.FC<ScanDocumentModalProps> = ({
                 </View>
               </View>
 
-              <Text style={styles.outcomeTitle}>Saved. Nothing to add.</Text>
+              <Text style={styles.outcomeTitle}>
+                {itemsMissing ? 'Couldn’t load the details' : 'Nothing to add'}
+              </Text>
 
               <Text style={styles.outcomeSubtitle}>
-                We didn’t find any dates, tasks or reminders in this photo. It’s
-                saved in Family Vault › Photos.
+                {itemsMissing
+                  ? `We read this ${fileKindLabel === 'PDF' ? 'PDF' : 'photo'}, but couldn’t load the dates and tasks in it. It isn’t saved yet. Save it to Family Vault, or add a task yourself.`
+                  : `We didn’t find any dates, tasks or reminders in this ${fileKindLabel === 'PDF' ? 'PDF' : 'photo'}. It isn’t saved yet. Tap Save to Family Vault to keep it in ${scanVaultCategoryLabel(vaultCategory)}.`}
               </Text>
 
               {/* Saved File Card */}
@@ -1158,11 +1258,23 @@ export const ScanDocumentModal: React.FC<ScanDocumentModalProps> = ({
                 </View>
                 <View style={styles.savedFileTextCol}>
                   <Text style={styles.savedFileName} numberOfLines={1}>
-                    {documentTitle || scannedFileName || uploadedFile?.name || 'IMG_2041.jpg'}
+                    {documentTitle || scannedFileName || uploadedFile?.name || 'Scanned document'}
                   </Text>
                   <Text style={styles.savedFileMeta} numberOfLines={1}>
-                    Photo · Saved just now · Only your family can see
+                    {[docTypeLabel(docInfo?.type), fileKindLabel, 'Not saved yet']
+                      .filter(Boolean)
+                      .join(' · ')}
                   </Text>
+                  {docNumberText ? (
+                    <Text style={styles.savedFileMeta} numberOfLines={1}>
+                      {`No. ${docNumberText}`}
+                    </Text>
+                  ) : null}
+                  {docInfo?.nameOnDocument ? (
+                    <Text style={styles.savedFileMeta} numberOfLines={1}>
+                      {docInfo.nameOnDocument}
+                    </Text>
+                  ) : null}
                 </View>
               </View>
             </View>
@@ -1233,15 +1345,14 @@ export const ScanDocumentModal: React.FC<ScanDocumentModalProps> = ({
               {/* Dual Concentric Rings in Red/Coral */}
               <View style={styles.coralRingOuter}>
                 <View style={styles.coralRingInner}>
-                  <Feather name="file-text" size={28} color={Colors.dangerRed} />
+                  <Feather name={(readError ?? UNREADABLE_ERROR).icon as any} size={28} color={Colors.dangerRed} />
                 </View>
               </View>
 
-              <Text style={styles.outcomeTitle}>We couldn’t read this</Text>
+              <Text style={styles.outcomeTitle}>{(readError ?? UNREADABLE_ERROR).title}</Text>
 
               <Text style={styles.outcomeSubtitle}>
-                {readErrorMsg ||
-                  'The photo looks blurry or too dark. Scan it again in better light, or type in the details yourself.'}
+                {(readError ?? UNREADABLE_ERROR).message}
               </Text>
             </View>
 
@@ -1252,15 +1363,28 @@ export const ScanDocumentModal: React.FC<ScanDocumentModalProps> = ({
                 { paddingBottom: Math.max(insets.bottom + 8, 20) },
               ]}
             >
-              <TouchableOpacity
-                onPress={handleScanAgain}
-                activeOpacity={0.8}
-                style={styles.primaryOrangeBtn}
-                accessibilityRole="button"
-                accessibilityLabel="Scan again"
-              >
-                <Text style={styles.primaryOrangeBtnText}>Scan again</Text>
-              </TouchableOpacity>
+              {canRetryRead ? (
+                // Connection or server trouble: the file was fine, so send the same one again.
+                <TouchableOpacity
+                  onPress={handleRetryRead}
+                  activeOpacity={0.8}
+                  style={styles.primaryOrangeBtn}
+                  accessibilityRole="button"
+                  accessibilityLabel="Try again"
+                >
+                  <Text style={styles.primaryOrangeBtnText}>Try again</Text>
+                </TouchableOpacity>
+              ) : (
+                <TouchableOpacity
+                  onPress={handleScanAgain}
+                  activeOpacity={0.8}
+                  style={styles.primaryOrangeBtn}
+                  accessibilityRole="button"
+                  accessibilityLabel="Scan again"
+                >
+                  <Text style={styles.primaryOrangeBtnText}>Scan again</Text>
+                </TouchableOpacity>
+              )}
 
               <TouchableOpacity
                 onPress={handleTypeDetailsMyself}
@@ -1446,8 +1570,8 @@ export const ScanDocumentModal: React.FC<ScanDocumentModalProps> = ({
                   {saveToVault && (
                     <View style={styles.vaultOptionsWrap}>
                       <View style={styles.vaultChipRow}>
-                        {(['DOCUMENTS', 'SCHOOL', 'BILLS', 'MEDICAL'] as const).map(
-                          (cat) => (
+                        {SCAN_VAULT_CATEGORIES.map(
+                          ({ id: cat, label }) => (
                             <TouchableOpacity
                               key={cat}
                               onPress={() => setVaultCategory(cat)}
@@ -1455,6 +1579,9 @@ export const ScanDocumentModal: React.FC<ScanDocumentModalProps> = ({
                                 styles.vaultChip,
                                 vaultCategory === cat && styles.vaultChipActive,
                               ]}
+                              accessibilityRole="button"
+                              accessibilityLabel={`Vault category ${label}`}
+                              accessibilityState={{ selected: vaultCategory === cat }}
                             >
                               <Text
                                 style={[
@@ -1463,7 +1590,7 @@ export const ScanDocumentModal: React.FC<ScanDocumentModalProps> = ({
                                     styles.vaultChipTextActive,
                                 ]}
                               >
-                                {cat}
+                                {label}
                               </Text>
                             </TouchableOpacity>
                           ),
@@ -2009,7 +2136,7 @@ export const ScanDocumentModal: React.FC<ScanDocumentModalProps> = ({
               >
                 <Text style={styles.vaultNote}>
                   {vaultSavedNotice
-                    ? `Saved in Family Vault › ${vaultCategory}.`
+                    ? `Saved in Family Vault › ${scanVaultCategoryLabel(vaultCategory)}.`
                     : 'Open Family Vault'}
                 </Text>
               </TouchableOpacity>

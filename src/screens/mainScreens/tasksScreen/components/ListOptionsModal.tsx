@@ -7,13 +7,13 @@ import {
   StyleSheet,
   Modal,
   ScrollView,
-  Alert,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Feather from '@react-native-vector-icons/feather';
 import { ListGroup } from '../types';
 
 import { Colors, Fonts, Typography } from '../../../../units';
+import { useLocalAppAlert } from '../../../../components/AppAlert';
 
 export interface ListOptionsModalProps {
   visible: boolean;
@@ -37,6 +37,7 @@ const ListOptionsModal: React.FC<ListOptionsModalProps> = ({
   onDeleteList,
 }) => {
   const insets = useSafeAreaInsets();
+  const { alert: showAlert, alertHost } = useLocalAppAlert();
   const [titleInput, setTitleInput] = useState<string>('');
 
   useEffect(() => {
@@ -64,10 +65,10 @@ const ListOptionsModal: React.FC<ListOptionsModalProps> = ({
 
   const handleClearDone = () => {
     if (doneCount === 0) {
-      Alert.alert('No items to clear', 'There are no completed items on this list.');
+      showAlert('No items to clear', 'There are no completed items on this list.');
       return;
     }
-    Alert.alert(
+    showAlert(
       'Clear done items?',
       `Are you sure you want to remove ${doneCount} completed items?`,
       [
@@ -85,7 +86,7 @@ const ListOptionsModal: React.FC<ListOptionsModalProps> = ({
   };
 
   const handleArchive = () => {
-    Alert.alert(
+    showAlert(
       'Archive list?',
       `"${list.title}" will be moved to archived lists.`,
       [
@@ -102,7 +103,7 @@ const ListOptionsModal: React.FC<ListOptionsModalProps> = ({
   };
 
   const handleDelete = () => {
-    Alert.alert(
+    showAlert(
       'Delete list?',
       `"${list.title}" will be permanently deleted for all family members.`,
       [
@@ -253,6 +254,7 @@ const ListOptionsModal: React.FC<ListOptionsModalProps> = ({
             <Text style={styles.saveBtnText}>Save name</Text>
           </TouchableOpacity>
         </View>
+        {alertHost}
       </View>
     </Modal>
   );

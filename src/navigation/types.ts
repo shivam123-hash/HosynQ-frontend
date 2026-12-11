@@ -147,7 +147,7 @@ export type ProfileStackParamList = {
 export type RootStackParamList = {
   Auth: NavigatorScreenParams<AuthStackParamList>;
   Profile: NavigatorScreenParams<ProfileStackParamList>;
-  Home: { initialTab?: NavigationTab } | undefined;
+  Home: { initialTab?: NavigationTab; tabRequestId?: number } | undefined;
   Search: undefined;
   FamilyHub: undefined;
   YourBrief:
@@ -216,6 +216,8 @@ export type RootStackParamList = {
   VaultImportantContacts: undefined;
   VaultScans: undefined;
   VaultItemDetail: { item?: any; itemId?: string } | undefined;
+  /** Edit form of a Life Profile document opened from the Vault (full document, prefilled). */
+  VaultDocumentEdit: { memberId: string; document: any };
   MyProfile: undefined;
   EditProfile:
     | { focusField?: 'name' | 'dob' | 'relationship' }

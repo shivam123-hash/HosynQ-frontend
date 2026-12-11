@@ -126,6 +126,8 @@ describe('InterestsDetailsScreen', () => {
     const root = renderer!.root;
 
     expect(root.findByProps({ children: 'No interests selected yet' })).toBeTruthy();
+    // Nothing chosen yet: no pencil in the header
+    expect(root.findAllByProps({ accessibilityLabel: 'Edit interests' })).toHaveLength(0);
     const chooseBtn = root.findByProps({ title: 'Choose favorites' });
     expect(chooseBtn).toBeTruthy();
     ReactTestRenderer.act(() => {

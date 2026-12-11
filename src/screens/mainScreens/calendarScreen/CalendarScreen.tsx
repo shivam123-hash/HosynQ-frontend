@@ -62,7 +62,9 @@ import {
   CreateEventModal,
 } from './components';
 import { TaskDetailModal } from '../tasksScreen/components';
-import { TaskItem } from '../tasksScreen/types';
+import { TaskItem, TaskCategory } from '../tasksScreen/types';
+import { CATEGORY_META } from '../tasksScreen/constants';
+import { formatTaskDueDate } from '../tasksScreen/taskApiHelpers';
 import { CALENDAR_CATEGORIES } from './constants';
 import { CalendarSkeleton } from '../../../components/SkeletonLoader';
 import FadeInView, { useEntranceAfterLoading } from '../../../components/FadeInView';
@@ -95,6 +97,36 @@ export interface CalendarScreenProps {
   initialTasksDue?: CalendarTaskDue[];
   initialFamilyMembers?: CalendarFamilyMember[];
 }
+
+
+/**
+ * The calendar only holds a summary of each task. This is what Task detail shows
+ * until it has loaded the full task (it fetches that itself): the real date, time
+ * and category, never made-up values.
+ */
+const calendarTaskToTaskItem = (t: CalendarTaskDue): TaskItem => {
+  const categoryKey = (t.category || '').toLowerCase() as TaskCategory;
+  const category: TaskCategory = CATEGORY_META[categoryKey] ? categoryKey : 'household';
+  const dueDate = t.isOverdue
+    ? t.overdueText || 'Overdue'
+    : formatTaskDueDate(t.dueDate, false, false);
+  return {
+    id: t.id,
+    title: t.title,
+    dueDate,
+    dueOn: /^\d{4}-\d{2}-\d{2}$/.test(t.dueDate) ? t.dueDate : undefined,
+    dueTime: t.dueTime,
+    dueFormatted: t.dueTime ? `${dueDate} · by ${t.dueTime}` : dueDate,
+    dueType: t.isOverdue ? 'overdue' : dueDate === 'Today' ? 'today' : 'later',
+    assignee: t.assignee,
+    assigneeInitial: (t.assignee || '?').slice(0, 1).toUpperCase(),
+    category,
+    categoryLabel: CATEGORY_META[category].label,
+    priority: 'medium',
+    isCompleted: t.isCompleted,
+    isOverdue: t.isOverdue,
+  };
+};
 
 export const CalendarScreen: React.FC<CalendarScreenProps> = ({
   initialViewMode = 'day',
@@ -1032,20 +1064,7 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({
                 events={filteredEvents}
                 tasksDue={filteredTasks}
                 onSelectEvent={handleOpenEventDetail}
-                onSelectTask={(t) => {
-                  const taskItem: TaskItem = {
-                    id: t.id,
-                    title: t.title,
-                    dueDate: t.isOverdue ? t.overdueText || 'Overdue' : 'Today',
-                    dueType: t.isOverdue ? 'overdue' : 'today',
-                    assignee: t.assignee,
-                    assigneeInitial: (t.assignee || 'P').slice(0, 1),
-                    category: 'household',
-                    isCompleted: t.isCompleted,
-                    priority: 'medium',
-                  };
-                  setSelectedTaskForDetail(taskItem);
-                }}
+                onSelectTask={(t) => setSelectedTaskForDetail(calendarTaskToTaskItem(t))}
                 onToggleTask={handleToggleTask}
                 onAddEvent={() => {
                   setEventToEdit(null);
@@ -1062,20 +1081,7 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({
                 events={filteredEvents}
                 tasksDue={filteredTasks}
                 onSelectEvent={handleOpenEventDetail}
-                onSelectTask={(t) => {
-                  const taskItem: TaskItem = {
-                    id: t.id,
-                    title: t.title,
-                    dueDate: t.isOverdue ? t.overdueText || 'Overdue' : 'Today',
-                    dueType: t.isOverdue ? 'overdue' : 'today',
-                    assignee: t.assignee,
-                    assigneeInitial: (t.assignee || 'P').slice(0, 1),
-                    category: 'household',
-                    isCompleted: t.isCompleted,
-                    priority: 'medium',
-                  };
-                  setSelectedTaskForDetail(taskItem);
-                }}
+                onSelectTask={(t) => setSelectedTaskForDetail(calendarTaskToTaskItem(t))}
                 onSelectDate={(d) => {
                   setSelectedDate(d);
                   setViewMode('day');
@@ -1107,20 +1113,7 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({
                   setViewMode('day');
                 }}
                 onSelectEvent={handleOpenEventDetail}
-                onSelectTask={(t) => {
-                  const taskItem: TaskItem = {
-                    id: t.id,
-                    title: t.title,
-                    dueDate: t.isOverdue ? t.overdueText || 'Overdue' : 'Today',
-                    dueType: t.isOverdue ? 'overdue' : 'today',
-                    assignee: t.assignee,
-                    assigneeInitial: (t.assignee || 'P').slice(0, 1),
-                    category: 'household',
-                    isCompleted: t.isCompleted,
-                    priority: 'medium',
-                  };
-                  setSelectedTaskForDetail(taskItem);
-                }}
+                onSelectTask={(t) => setSelectedTaskForDetail(calendarTaskToTaskItem(t))}
                 onToggleTask={handleToggleTask}
                 refreshControl={refreshControl}
               />
@@ -1218,6 +1211,24 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({
           onDelete={(t: TaskItem) => {
             setTasksDue((prev) => prev.filter((item) => item.id !== t.id));
             setSelectedTaskForDetail(null);
+          }}
+          onUpdateTask={(updated: TaskItem) => {
+            setTasksDue((prev) =>
+              prev.map((item) =>
+                item.id === updated.id
+                  ? {
+                      ...item,
+                      title: updated.title,
+                      assignee: updated.assignee || item.assignee,
+                      dueTime: updated.dueTime ?? item.dueTime,
+                      dueDate: updated.dueOn || item.dueDate,
+                      category: updated.category ? updated.category.toUpperCase() : item.category,
+                    }
+                  : item
+              )
+            );
+            // The date or time may have moved it to another day: reload the month.
+            handleRefresh();
           }}
         />
       )}

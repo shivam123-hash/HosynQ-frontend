@@ -456,6 +456,80 @@ describe('Document Save & Edit Payload Builders (Step 2 - Important Documents)',
       expect(editPressed).toBe(true);
     });
 
+    it('opens straight on a prefilled edit form from the Vault (no loader) and returns after save', async () => {
+      const fullDoc = {
+        id: 'doc-pass-1',
+        type: 'PASSPORT',
+        number: 'K1234567',
+        nameOnDocument: 'PRIYA SHARMA',
+        issuedOn: '2017-08-22',
+        issuedAt: 'Delhi',
+        expiresOn: '2027-08-21',
+        visibility: 'EVERYONE',
+        reminderLeadDays: [180],
+        remindMemberIds: [],
+        autoRenewalTask: true,
+      };
+      const updateSpy = jest
+        .spyOn(lifeProfileServices, 'updateLifeProfile')
+        .mockResolvedValue({ success: true } as any);
+      const onBack = jest.fn();
+      let renderer: ReactTestRenderer.ReactTestRenderer;
+      await ReactTestRenderer.act(async () => {
+        renderer = ReactTestRenderer.create(
+          <Provider store={store}>
+            <SafeAreaProvider initialMetrics={safeAreaMetrics}>
+              <ImportantDocumentsScreen memberId="m1" initialEditDocument={fullDoc} onBack={onBack} />
+            </SafeAreaProvider>
+          </Provider>
+        );
+      });
+
+      // The form is the first thing shown, already filled in.
+      const form = renderer!.root.findByType(AddPassportScreen);
+      expect(form.props.documentId).toBe('doc-pass-1');
+      expect(form.props.initialData).toEqual(
+        expect.objectContaining({ passportNumber: 'K1234567', fullName: 'PRIYA SHARMA', visibility: 'EVERYONE' })
+      );
+      expect(renderer!.root.findAll((n) => (n.type as any)?.displayName === 'ActivityIndicator')).toHaveLength(0);
+
+      await ReactTestRenderer.act(async () => {
+        await form.props.onSaveSuccess(form.props.initialData, 'doc-pass-1');
+      });
+      expect(updateSpy).toHaveBeenCalledWith(
+        'm1',
+        expect.objectContaining({
+          documents: [expect.objectContaining({ id: 'doc-pass-1', type: 'PASSPORT', number: 'K1234567' })],
+        })
+      );
+      expect(onBack).toHaveBeenCalledTimes(1);
+      updateSpy.mockRestore();
+    });
+
+    it('closing the Vault edit form goes back without saving', async () => {
+      const updateSpy = jest.spyOn(lifeProfileServices, 'updateLifeProfile');
+      const onBack = jest.fn();
+      let renderer: ReactTestRenderer.ReactTestRenderer;
+      await ReactTestRenderer.act(async () => {
+        renderer = ReactTestRenderer.create(
+          <Provider store={store}>
+            <SafeAreaProvider initialMetrics={safeAreaMetrics}>
+              <ImportantDocumentsScreen
+                memberId="m1"
+                initialEditDocument={{ id: 'doc-pan-1', type: 'PAN', number: 'XXXXXX234F' }}
+                onBack={onBack}
+              />
+            </SafeAreaProvider>
+          </Provider>
+        );
+      });
+      const form = renderer!.root.findByType(AddPanScreen);
+      await ReactTestRenderer.act(async () => form.props.onClose());
+      expect(onBack).toHaveBeenCalledTimes(1);
+      expect(updateSpy).not.toHaveBeenCalled();
+      updateSpy.mockRestore();
+    });
+
     it('ImportantDocumentsScreen navigates to details-passport on row press, then to edit on Edit press, and back to landing on Back press', async () => {
       let renderer: ReactTestRenderer.ReactTestRenderer;
       await ReactTestRenderer.act(async () => {
@@ -486,7 +560,7 @@ describe('Document Save & Edit Payload Builders (Step 2 - Important Documents)',
 
       // 2. Now on details-passport screen showing dynamic details and "Edit" button
       str = JSON.stringify(renderer!.toJSON());
-      expect(str).toContain('•••• •••• 4567');
+      expect(str).toContain('K1234567'); // backend sent the full number, so it is shown as is
       expect(str).toContain('22 Aug 2017 · Delhi');
       expect(str).toContain('21 Aug 2027');
       expect(str).toContain('Edit');
@@ -514,7 +588,7 @@ describe('Document Save & Edit Payload Builders (Step 2 - Important Documents)',
 
       // 4. Back on details-passport screen
       str = JSON.stringify(renderer!.toJSON());
-      expect(str).toContain('•••• •••• 4567');
+      expect(str).toContain('K1234567');
       expect(str).toContain('Edit');
 
       // Now tap Back chevron (<) on details screen

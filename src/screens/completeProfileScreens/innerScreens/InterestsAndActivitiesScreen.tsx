@@ -315,9 +315,9 @@ const InterestsAndActivitiesScreen: React.FC<
           style={styles.scrollContainer}
           contentContainerStyle={[
             styles.scrollContent,
-            keyboardHeight > 0
-              ? { paddingBottom: keyboardHeight + 80 }
-              : null,
+            // adjustResize (Android) and KeyboardAvoidingView (iOS) already lift the screen
+            // above the keyboard; adding its height again left a big empty gap.
+            keyboardHeight > 0 ? { paddingBottom: 24 } : null,
           ]}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"

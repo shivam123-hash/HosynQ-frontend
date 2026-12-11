@@ -6,7 +6,6 @@ import {
   StyleSheet,
   Modal,
   ScrollView,
-  Alert,
   StatusBar,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -17,7 +16,9 @@ import {
   remindTask,
   fetchReminderState,
   updateTask,
+  fetchTaskDetail,
 } from '../../../../redux/features/tasks/tasksSlice';
+import { mapApiTaskToUiTask } from '../taskMappers';
 import { TaskDetailResponse, TaskReminderState } from '../../../../services/tasksServices';
 import { TaskItem, TaskCategory, TaskPriority, TaskComment } from '../types';
 import { CATEGORY_META, PRIORITY_META } from '../constants';
@@ -31,15 +32,12 @@ import {
 import CommentsModal from './CommentsModal';
 import AssigneesAndViewersModal from './AssigneesAndViewersModal';
 import DueDateTimeModal from './DueDateTimeModal';
-import RepeatModal from './RepeatModal';
 import RemindersModal from './RemindersModal';
 import CategoryPriorityModal from './CategoryPriorityModal';
-import EditRepeatingConfirmModal, {
-  RepeatEditScope,
-} from './EditRepeatingConfirmModal';
 import ReassignModal from './ReassignModal';
 import DeleteTaskModal from './DeleteTaskModal';
 import CreateTaskModal from './CreateTaskModal';
+import { useLocalAppAlert } from '../../../../components/AppAlert';
 import AppOptionsMenu from '../../common/AppOptionsMenu';
 import Colors from '../../../../units/Colors';
 
@@ -56,12 +54,14 @@ export interface TaskDetailModalProps {
   onDelete?: (task: TaskItem) => void;
   onEditTask?: (task: TaskItem) => void;
   members?: any[];
+  /** The parent screen's dialogs, drawn here while this Modal covers the screen. */
+  parentAlertHost?: React.ReactNode;
 }
 
 const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
   visible,
   task,
-  liveTaskDetail,
+  liveTaskDetail: liveTaskDetailProp,
   onClose,
   onToggleComplete,
   onReassign,
@@ -69,9 +69,11 @@ const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
   onDelete,
   onEditTask,
   members,
+  parentAlertHost,
 }) => {
   const insets = useSafeAreaInsets();
   const dispatch = useAppDispatch();
+  const { alert: showAlert, alertHost } = useLocalAppAlert();
   const authUser = useAppSelector(
     (state: any) => state.auth?.user || state.emailAuth?.user
   );
@@ -91,6 +93,23 @@ const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
   );
   const [localTask, setLocalTask] = useState<TaskItem | null>(task);
 
+  // Screens that load the task detail themselves (Tasks, Chat) pass it in, even as
+  // null while it loads. Everyone else (Calendar, Home, Your Brief) only has a
+  // summary of the task, so this screen fetches the full detail itself.
+  const ownsDetailFetch = liveTaskDetailProp === undefined;
+  const storeTaskDetail = useAppSelector((state) => state.tasks.selectedTask);
+  const liveTaskDetail = ownsDetailFetch
+    ? storeTaskDetail && task && storeTaskDetail.id === task.id
+      ? storeTaskDetail
+      : null
+    : liveTaskDetailProp;
+  const taskId = task?.id;
+  React.useEffect(() => {
+    if (visible && ownsDetailFetch && taskId && isUUID(taskId)) {
+      dispatch(fetchTaskDetail({ taskId, today: new Date().toISOString().slice(0, 10) }));
+    }
+  }, [visible, ownsDetailFetch, taskId, dispatch]);
+
   // Sub-Modals
   const [showEditModal, setShowEditModal] = useState(false);
   const [showComments, setShowComments] = useState(false);
@@ -98,11 +117,8 @@ const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
   const [showReassignModal, setShowReassignModal] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [showDueModal, setShowDueModal] = useState(false);
-  const [showRepeatModal, setShowRepeatModal] = useState(false);
   const [showRemindersModal, setShowRemindersModal] = useState(false);
   const [showCategoryPriorityModal, setShowCategoryPriorityModal] =
-    useState(false);
-  const [showEditRepeatingConfirm, setShowEditRepeatingConfirm] =
     useState(false);
   const [showCompletedToast, setShowCompletedToast] = useState(false);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
@@ -123,10 +139,8 @@ const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
       showReassignModal ||
       showDeleteModal ||
       showDueModal ||
-      showRepeatModal ||
       showRemindersModal ||
-      showCategoryPriorityModal ||
-      showEditRepeatingConfirm
+      showCategoryPriorityModal
     ) {
       setIsMenuOpen(false);
     }
@@ -137,16 +151,22 @@ const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
     showReassignModal,
     showDeleteModal,
     showDueModal,
-    showRepeatModal,
     showRemindersModal,
     showCategoryPriorityModal,
-    showEditRepeatingConfirm,
   ]);
 
   // Hook 17: Sync task prop with localTask state
   React.useEffect(() => {
     setLocalTask(task);
   }, [task, visible]);
+
+  // The full detail from the API wins over whatever summary the opener passed
+  // (Calendar used to show a made-up category, priority, repeat and reminders).
+  React.useEffect(() => {
+    if (!visible || !task || !liveTaskDetail || liveTaskDetail.id !== task.id) return;
+    const fromApi = mapApiTaskToUiTask(liveTaskDetail);
+    setLocalTask((prev) => ({ ...(prev || task), ...fromApi }));
+  }, [liveTaskDetail, task, visible]);
 
   // Use localTask if edited, otherwise fallback to task prop directly
   const currentTask = localTask || task;
@@ -372,20 +392,22 @@ const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
   const handleSendReminder = async () => {
     if (!canRemindNow) {
       if (isAssigneeYou) {
-        Alert.alert(
-          'Cannot Remind',
+        showAlert(
+          'Can’t send a reminder',
           'You are assigned to this task. Reminders can only be sent to other family members.'
         );
       } else {
-        Alert.alert(
-          'Cannot Remind',
+        showAlert(
+          'Can’t send a reminder',
           'A reminder cannot be sent for this task right now.'
         );
       }
       return;
     }
     if (!isUUID(currentTask.id)) {
-      Alert.alert('Reminder Sent', `A reminder notification was sent to ${assigneeStr}.`);
+      showAlert('Reminder sent', `A reminder notification was sent to ${assigneeStr}.`, undefined, {
+        type: 'success',
+      });
       return;
     }
     try {
@@ -395,11 +417,13 @@ const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
       if (res?.reminder) {
         setReminderState(res.reminder);
       }
-      Alert.alert('Reminder Sent', `A reminder notification was sent to ${assigneeStr}.`);
+      showAlert('Reminder sent', `A reminder notification was sent to ${assigneeStr}.`, undefined, {
+        type: 'success',
+      });
     } catch (err: any) {
       console.log('[TaskDetailModal] ❌ Reminder error:', err);
-      Alert.alert(
-        'Cannot Send Reminder',
+      showAlert(
+        'Couldn’t send reminder',
         typeof err === 'string' ? err : err?.message || 'Please wait before sending another reminder.'
       );
     } finally {
@@ -419,9 +443,13 @@ const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
   const formatRepeatBadge = (repeatText: string) => {
     const lower = repeatText.toLowerCase();
     if (lower.startsWith('repeat')) return repeatText;
+    // Check "3 months" before "month", or a quarterly task reads as monthly.
+    if (lower.includes('3 month') || lower.includes('quarter')) return 'Repeats every 3 months';
     if (lower.includes('month')) return 'Repeats monthly';
     if (lower.includes('week')) return 'Repeats weekly';
+    if (lower.includes('year') || lower.includes('annual')) return 'Repeats yearly';
     if (lower.includes('day') || lower.includes('daily')) return 'Repeats daily';
+    if (lower.includes('custom')) return 'Custom repeat';
     return `Repeats ${repeatText.toLowerCase()}`;
   };
 
@@ -431,13 +459,6 @@ const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
     onUpdateTask?.(updated);
   };
 
-  const handleRepeatRowPress = () => {
-    if (isRepeating) {
-      setShowEditRepeatingConfirm(true);
-    } else {
-      setShowRepeatModal(true);
-    }
-  };
 
   const handleMorePress = () => {
     setIsMenuOpen((prev) => !prev);
@@ -1103,16 +1124,6 @@ const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
           }}
         />
 
-        {/* Repeat Modal (TSK-17) */}
-        <RepeatModal
-          visible={showRepeatModal}
-          initialRepeat={currentTask.repeat || 'Doesn’t repeat'}
-          onClose={() => setShowRepeatModal(false)}
-          onSave={(newRepeat) => {
-            handleUpdate({ repeat: newRepeat });
-          }}
-        />
-
         {/* Reminders Modal (TSK-18) */}
         <RemindersModal
           visible={showRemindersModal}
@@ -1141,17 +1152,9 @@ const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
           }}
         />
 
-        {/* Edit Repeating Confirm Dialog (TSK-20) */}
-        <EditRepeatingConfirmModal
-          visible={showEditRepeatingConfirm}
-          repeatInterval={currentTask.repeat || 'every month'}
-          dueDateText={currentTask.dueDate || 'Today'}
-          onClose={() => setShowEditRepeatingConfirm(false)}
-          onConfirm={(_scope: RepeatEditScope) => {
-            setShowEditRepeatingConfirm(false);
-            setShowRepeatModal(true);
-          }}
-        />
+        {/* Last, so they draw over everything in this Modal. */}
+        {alertHost}
+        {parentAlertHost}
       </View>
     </Modal>
   );

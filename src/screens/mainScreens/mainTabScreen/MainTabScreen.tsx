@@ -68,6 +68,8 @@ import { signOut } from '../../../services/sessionManager';
 
 export interface MainTabScreenProps {
   initialTab?: NavigationTab;
+  /** Changes on every "open this tab" request, so the same tab asked again is still shown. */
+  tabRequestId?: number;
   navigation?: any;
   onProfilePress?: () => void;
   onNotificationsPress?: () => void;
@@ -79,6 +81,7 @@ export interface MainTabScreenProps {
 
 const MainTabScreen: React.FC<MainTabScreenProps> = ({
   initialTab = 'home',
+  tabRequestId,
   navigation,
   onProfilePress,
   onNotificationsPress,
@@ -168,7 +171,7 @@ const MainTabScreen: React.FC<MainTabScreenProps> = ({
     if (initialTab) {
       setActiveTab(initialTab);
     }
-  }, [initialTab]);
+  }, [initialTab, tabRequestId]);
 
   const isJestEnv =
     typeof globalThis !== 'undefined' &&

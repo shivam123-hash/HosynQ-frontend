@@ -134,7 +134,7 @@ const ChildGrowthScreen: React.FC<ChildGrowthScreenProps> = ({
             </View>
             <Text style={styles.emptyTitle}>No growth measurements yet</Text>
             <Text style={styles.emptySubtitle}>
-              Track your child's height, weight, and annual development over time.
+              Add a height or weight whenever you like, for anyone in the family, to see how it changes over time.
             </Text>
             <TouchableOpacity
               activeOpacity={0.8}

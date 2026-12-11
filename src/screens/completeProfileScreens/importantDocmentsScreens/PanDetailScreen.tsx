@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import DocumentVisibilityRow from './DocumentVisibilityRow';
+import type { Visibility } from '../../../components/VisibilityDropdown';
 import {
   View,
   Text,
@@ -17,6 +19,8 @@ import DocumentPagesViewer, { DocumentPage } from '../components/DocumentPagesVi
 import { appAlert } from '../../../components/AppAlert';
 
 export interface PanDetailScreenProps {
+  /** Who can see the document, as saved; shown when given. */
+  visibility?: Visibility;
   userName?: string;
   panNumber?: string;
   fullName?: string;
@@ -51,6 +55,7 @@ const PanDetailScreen: React.FC<PanDetailScreenProps> = ({
   onDeletePress,
   onViewFile,
   onEditPress,
+  visibility,
 }) => {
   const insets = useSafeAreaInsets();
   const [isDeleteModalVisible, setIsDeleteModalVisible] = useState(false);
@@ -213,6 +218,7 @@ const PanDetailScreen: React.FC<PanDetailScreenProps> = ({
             </View>
           </View>
         </View>
+        <DocumentVisibilityRow visibility={visibility} />
       </ScrollView>
 
       {/* Bottom Button */}

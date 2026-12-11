@@ -166,7 +166,7 @@ describe('Family Vault Screens (API-backed UI & Flows)', () => {
     expect(texts).toContain('Documents & renewals');
     expect(texts).toContain('All');
     expect(texts).toContain('RENEWING SOON');
-    expect(texts).toContain('Rohan’s passport');
+    expect(texts).toContain("Rohan Sharma's passport");
     expect(texts).toContain('Flat Sale Deed · Sector 45');
     expect(texts).toContain('ALL DOCUMENTS');
     expect(texts).toContain('Passports (1)');
@@ -502,5 +502,66 @@ describe('Family Vault Screens (API-backed UI & Flows)', () => {
     expect(canDeleteVaultItem(ownItem, nonAdminState)).toBe(true);
     expect(canEditVaultItem(otherItem, adminState)).toBe(true);
     expect(canDeleteVaultItem(otherItem, adminState)).toBe(true);
+  });
+});
+
+describe('Documents & renewals with the backend response shape (BUG-024/025/026)', () => {
+  const { normalizeLifeProfileDoc } = require('../src/services/vaultServices');
+  const MEHAK = '33333333-3333-4333-8333-333333333301';
+  const YUVI = '33333333-3333-4333-8333-333333333302';
+  // As GET /vault/life-profile-documents sends it: owner under `member`, days as `daysLeft`.
+  const backendDocs = {
+    success: true,
+    familySize: 2,
+    groups: [
+      { type: 'PASSPORT', label: 'Passports', count: 1 },
+      { type: 'AADHAAR', label: 'Aadhaar cards', count: 1 },
+      { type: 'DRIVING_LICENCE', label: 'Driving licences', count: 1 },
+    ],
+    documents: [
+      { id: 'd1', type: 'PASSPORT', label: 'Passport', member: { id: MEHAK, fullName: 'Mehak Thakur' }, last4: '9112', expiresOn: '2026-12-08', daysLeft: -2, hasFile: false },
+      { id: 'd2', type: 'AADHAAR', label: 'Aadhaar', member: { id: MEHAK, fullName: 'Mehak Thakur' }, last4: '5544', expiresOn: null, daysLeft: null, hasFile: false },
+      { id: 'd3', type: 'DRIVING_LICENCE', label: 'Driving licence', member: { id: YUVI, fullName: 'Yuvi Thakur' }, last4: '0042', expiresOn: null, daysLeft: null, hasFile: false },
+    ].map(normalizeLifeProfileDoc),
+  };
+
+  const render = () => {
+    let renderer!: ReactTestRenderer.ReactTestRenderer;
+    ReactTestRenderer.act(() => {
+      renderer = renderVaultUI(
+        <DocumentsRenewalsScreen
+          onBack={jest.fn()}
+          lifeProfileDocsOverride={backendDocs as any}
+          identityItemsOverride={[]}
+        />
+      );
+    });
+    return renderer;
+  };
+
+  it('names the owner in full instead of "\'s Passports" and "Member"', () => {
+    const texts = getAllTexts(render());
+    expect(texts).toContain("Mehak Thakur's passport");
+    expect(texts).toContain('Expired 2d ago');
+    expect(texts).toContain('Driving licences (1)');
+    expect(texts).toContain('Yuvi Thakur');
+    expect(texts).toContain('Mehak Thakur');
+    expect(texts.some((t) => t.startsWith("'s "))).toBe(false);
+    expect(texts).not.toContain('Member');
+    expect(texts.some((t) => t.includes('_'))).toBe(false);
+  });
+
+  it("shows a member's own documents when their chip is picked", () => {
+    const renderer = render();
+    const chip = (label: string) =>
+      renderer.root.findAll(
+        (n) => typeof n.props.onPress === 'function' && n.findAll((c) => c.props.children === label).length > 0,
+      ).pop()!;
+    ReactTestRenderer.act(() => chip('Mehak').props.onPress());
+    const texts = getAllTexts(renderer);
+    expect(texts).not.toContain('No documents found');
+    expect(texts).toContain('Passports (1)');
+    expect(texts).toContain('Aadhaar cards (1)');
+    expect(texts).not.toContain('Driving licences (1)');
   });
 });

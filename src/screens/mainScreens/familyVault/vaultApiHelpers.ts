@@ -197,17 +197,51 @@ export const formatLifeProfileDocGroupLabel = (type: string): string => {
       return 'Aadhaar cards';
     case 'PAN':
       return 'PAN cards';
+    case 'DRIVING_LICENCE': // the backend's spelling
     case 'DRIVING_LICENSE':
-      return 'Driving licenses';
+      return 'Driving licences';
     case 'VISA':
       return 'Visas';
     case 'BIRTH_CERTIFICATE':
       return 'Birth certificates';
     case 'SENIOR_CITIZEN_CARD':
       return 'Senior citizen cards';
-    default:
-      return type ? `${type.charAt(0).toUpperCase()}${type.slice(1).toLowerCase()}s` : 'Documents';
+    default: {
+      // e.g. HEALTH_INSURANCE -> "Health insurances"; never show the raw underscore
+      const words = String(type || '').replace(/_/g, ' ').toLowerCase().trim();
+      return words ? `${words.charAt(0).toUpperCase()}${words.slice(1)}s` : 'Documents';
+    }
   }
+};
+
+/** One document of a type, for "<Name>'s passport". */
+export const formatLifeProfileDocSingular = (type: string): string => {
+  switch (String(type || '').toUpperCase()) {
+    case 'PASSPORT':
+      return 'passport';
+    case 'AADHAAR':
+      return 'Aadhaar card';
+    case 'PAN':
+      return 'PAN card';
+    case 'DRIVING_LICENCE':
+    case 'DRIVING_LICENSE':
+      return 'driving licence';
+    case 'VISA':
+      return 'visa';
+    case 'BIRTH_CERTIFICATE':
+      return 'birth certificate';
+    case 'SENIOR_CITIZEN_CARD':
+      return 'senior citizen card';
+    default:
+      return String(type || 'document').replace(/_/g, ' ').toLowerCase();
+  }
+};
+
+/** "Mehak Thakur's passport", or just "Passport" when the owner isn't known. */
+export const formatOwnedDocTitle = (ownerName: string | undefined | null, type: string): string => {
+  const doc = formatLifeProfileDocSingular(type);
+  const name = String(ownerName || '').trim();
+  return name ? `${name}'s ${doc}` : `${doc.charAt(0).toUpperCase()}${doc.slice(1)}`;
 };
 
 export const formatCategoryDisplayName = (cat?: string | null): string => {

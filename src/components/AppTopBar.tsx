@@ -58,6 +58,10 @@ const AppTopBar: React.FC<AppTopBarProps> = ({
   leftComponent,
 }) => {
   const { width: screenWidth } = useWindowDimensions();
+  // The bell shows how many are unread (from GET /home HEADER.unreadNotifications,
+  // kept in the notifications slice). Without a count it falls back to the dot.
+  const count = typeof unreadCount === 'number' && unreadCount > 0 ? Math.floor(unreadCount) : 0;
+  const badgeText = count > 99 ? '99+' : String(count);
   const logoWidth = getHeaderLogoWidth(screenWidth);
   const { state: reduxState } = useOptionalRedux();
   const authUser = reduxState?.auth?.user;
@@ -144,11 +148,23 @@ const AppTopBar: React.FC<AppTopBarProps> = ({
           onPress={onNotificationsPress}
           activeOpacity={0.7}
           accessibilityRole="button"
-          accessibilityLabel="Notifications"
+          accessibilityLabel={count > 0 ? `Notifications, ${count} unread` : 'Notifications'}
           style={styles.iconButton}
         >
           <Feather name="bell" size={22} color={Colors.white} />
-          {hasUnreadNotifications && <View style={styles.badgeDot} />}
+          {count > 0 ? (
+            <View style={styles.countBadge} testID="notification-count-badge">
+              <Text
+                style={styles.countBadgeText}
+                numberOfLines={1}
+                allowFontScaling={false}
+              >
+                {badgeText}
+              </Text>
+            </View>
+          ) : hasUnreadNotifications && unreadCount === undefined ? (
+            <View style={styles.badgeDot} />
+          ) : null}
         </TouchableOpacity>
       </View>
     </View>
@@ -217,6 +233,28 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     position: 'relative',
+  },
+  countBadge: {
+    position: 'absolute',
+    top: 0,
+    left: 18,
+    minWidth: 18,
+    height: 18,
+    paddingHorizontal: 4,
+    borderRadius: 9,
+    borderWidth: 1.5,
+    borderColor: Colors.background, // separates the badge from the bell
+    backgroundColor: Colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  countBadgeText: {
+    fontSize: 10.5,
+    lineHeight: 13,
+    fontFamily: 'Roboto-Bold',
+    color: '#0B1A2F',
+    includeFontPadding: false,
+    textAlign: 'center',
   },
   badgeDot: {
     position: 'absolute',

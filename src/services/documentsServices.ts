@@ -42,6 +42,19 @@ export interface ReadDocumentResponse {
     hasExpiry?: boolean;
     dueOn?: string | null;
   };
+  /** What the server read about the paper itself (document.* in the read response). */
+  documentInfo?: ReadDocumentInfo;
+}
+
+export interface ReadDocumentInfo {
+  /** BILL, PASSPORT, INSURANCE, OTHER… */
+  type?: string;
+  /** PERSONAL_DOCUMENT, ACTIONABLE, BOTH or OTHER. */
+  category?: string;
+  number?: string;
+  nameOnDocument?: string;
+  dueOn?: string;
+  amount?: number;
 }
 
 export interface SaveDocumentItemPayload {
@@ -97,6 +110,34 @@ function getLocalTodayYYYYMMDD(): string {
   return `${y}-${m}-${d}`;
 }
 
+/** Logs a failed /documents call with how long it ran and why, so a "Network Error" can be told apart from a timeout or a server error. */
+const logDocumentsError = (label: string, startedAt: number, err: any) => {
+  const ms = Date.now() - startedAt;
+  const hasResponse = Boolean(err?.response);
+  console.log(`[${label}] ❌ FAILED after ${ms} ms (${(ms / 1000).toFixed(1)} s)`);
+  console.log(
+    `[${label}] Error detail:`,
+    JSON.stringify(
+      {
+        failedAtTime: new Date().toLocaleTimeString(),
+        durationMs: ms,
+        axiosCode: err?.code ?? null, // ECONNABORTED = timeout, ERR_NETWORK = no reply from server
+        message: err?.message ?? null,
+        reachedServer: hasResponse,
+        httpStatus: err?.response?.status ?? null,
+        serverBody: err?.response?.data ?? null,
+        reason: !hasResponse
+          ? err?.code === 'ECONNABORTED'
+            ? 'TIMEOUT: server did not answer in time'
+            : 'NO RESPONSE: connection dropped / server unreachable / upload cut off'
+          : 'SERVER ERROR: server answered with an error',
+      },
+      null,
+      2,
+    ),
+  );
+};
+
 export const documentsServices = {
   /**
    * 1. Read a document (POST /api/v1/documents/read)
@@ -123,17 +164,34 @@ export const documentsServices = {
       today: localToday,
     });
 
-    const response = await apiClient.post<any>(
-      API_ROUTES.DOCUMENTS_READ,
-      formData,
-      {
-        headers: { 'Content-Type': 'multipart/form-data' },
-        timeout: 60000,
-      },
+    const readStartedAt = Date.now();
+    console.log(
+      `[Documents API · POST /documents/read] ⏱ Started at ${new Date(readStartedAt).toLocaleTimeString()}`,
+    );
+    let response: any;
+    try {
+      response = await apiClient.post<any>(
+        API_ROUTES.DOCUMENTS_READ,
+        formData,
+        {
+          headers: { 'Content-Type': 'multipart/form-data' },
+          timeout: 60000,
+        },
+      );
+    } catch (err: any) {
+      logDocumentsError('Documents API · POST /documents/read', readStartedAt, err);
+      throw err;
+    }
+    const readMs = Date.now() - readStartedAt;
+    console.log(
+      `[Documents API · POST /documents/read] ✅ HTTP ${response?.status} after ${readMs} ms (${(readMs / 1000).toFixed(1)} s)`,
     );
 
     const raw = response.data?.data ?? response.data ?? {};
-    console.log('[Documents API · POST /documents/read] Raw response:', raw);
+    console.log(
+      '[Documents API · POST /documents/read] Full response JSON:\n' +
+        JSON.stringify(raw, null, 2),
+    );
 
     const normalizeItem = (
       item: any,
@@ -234,12 +292,27 @@ export const documentsServices = {
       ? raw.saveOptions.find((o: any) => o?.option === 'SAVE_TO_VAULT')
       : undefined;
 
+    const doc = raw.document && typeof raw.document === 'object' ? raw.document : {};
+    const str = (v: any) => (typeof v === 'string' && v.trim() ? v.trim() : undefined);
+    const documentInfo: ReadDocumentInfo = {
+      type: str(doc.type),
+      category: str(doc.category),
+      number: str(doc.number),
+      nameOnDocument: str(doc.nameOnDocument),
+      dueOn: str(doc.dueOn),
+      amount: typeof doc.amount === 'number' ? doc.amount : undefined,
+    };
+
     console.log('[Documents API · POST /documents/read] Parsed:', {
       scanId: raw.scanId,
       status: raw.status,
       documentTitle: docTitle,
       pageCount: pages,
       itemCount: items.length,
+      type: documentInfo.type,
+      hasNumber: Boolean(documentInfo.number),
+      hasName: Boolean(documentInfo.nameOnDocument),
+      vaultPrefill: vaultOption?.prefill ?? null,
     });
 
     return {
@@ -258,6 +331,7 @@ export const documentsServices = {
             dueOn: vaultOption.prefill?.dueOn ?? null,
           }
         : undefined,
+      documentInfo,
     };
   },
 
@@ -267,16 +341,27 @@ export const documentsServices = {
   saveDocument: async (
     payload: SaveDocumentPayload,
   ): Promise<SaveDocumentResponse> => {
-    console.log('[Documents API · POST /documents/save] Saving:', payload);
-
-    const response = await apiClient.post<SaveDocumentResponse>(
-      API_ROUTES.DOCUMENTS_SAVE,
-      payload,
+    console.log(
+      '[Documents API · POST /documents/save] Payload JSON:\n' +
+        JSON.stringify(payload, null, 2),
     );
 
-    console.log('[Documents API · POST /documents/save] Success:', {
-      success: response.data?.success,
-    });
+    const saveStartedAt = Date.now();
+    let response: any;
+    try {
+      response = await apiClient.post<SaveDocumentResponse>(
+        API_ROUTES.DOCUMENTS_SAVE,
+        payload,
+      );
+    } catch (err: any) {
+      logDocumentsError('Documents API · POST /documents/save', saveStartedAt, err);
+      throw err;
+    }
+    const saveMs = Date.now() - saveStartedAt;
+    console.log(
+      `[Documents API · POST /documents/save] ✅ HTTP ${response?.status} after ${saveMs} ms. Response JSON:\n` +
+        JSON.stringify(response.data, null, 2),
+    );
 
     return response.data;
   },

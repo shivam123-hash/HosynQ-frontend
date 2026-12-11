@@ -18,6 +18,8 @@ export interface CategoryPriorityModalProps {
   initialPriority?: TaskPriority;
   onClose: () => void;
   onSave: (category: TaskCategory, priority: TaskPriority) => void;
+  /** Show only the category chips, only the priority cards, or both. */
+  mode?: 'category' | 'priority' | 'both';
 }
 
 const CATEGORY_LIST: { id: TaskCategory; label: string; dotColor: string }[] = [
@@ -47,8 +49,17 @@ const CategoryPriorityModal: React.FC<CategoryPriorityModalProps> = ({
   initialPriority = 'medium',
   onClose,
   onSave,
+  mode = 'both',
 }) => {
   const insets = useSafeAreaInsets();
+  const showCategory = mode !== 'priority';
+  const showPriority = mode !== 'category';
+  const sheetTitle =
+    mode === 'category'
+      ? 'Category'
+      : mode === 'priority'
+      ? 'Priority'
+      : 'Category and priority';
   const [selectedCategory, setSelectedCategory] =
     useState<TaskCategory>(initialCategory);
   const [selectedPriority, setSelectedPriority] =
@@ -87,11 +98,13 @@ const CategoryPriorityModal: React.FC<CategoryPriorityModalProps> = ({
           {/* Top Handle */}
           <View style={styles.handle} />
 
-          <Text style={styles.title}>Category and priority</Text>
+          <Text style={styles.title}>{sheetTitle}</Text>
 
           {/* Section: Category */}
-          <Text style={styles.sectionHeader}>CATEGORY</Text>
-          <View style={styles.categoryChipsRow}>
+          {showCategory && (
+          <>
+          {mode === 'both' && <Text style={styles.sectionHeader}>CATEGORY</Text>}
+          <View style={[styles.categoryChipsRow, mode !== 'both' && styles.sectionStandalone]}>
             {CATEGORY_LIST.map((item) => {
               const isSelected = selectedCategory === item.id;
               return (
@@ -122,10 +135,14 @@ const CategoryPriorityModal: React.FC<CategoryPriorityModalProps> = ({
               );
             })}
           </View>
+          </>
+          )}
 
           {/* Section: Priority */}
-          <Text style={styles.sectionHeader}>PRIORITY</Text>
-          <View style={styles.priorityCardsRow}>
+          {showPriority && (
+          <>
+          {mode === 'both' && <Text style={styles.sectionHeader}>PRIORITY</Text>}
+          <View style={[styles.priorityCardsRow, mode !== 'both' && styles.sectionStandalone]}>
             {PRIORITY_CARDS.map((card) => {
               const isSelected = selectedPriority === card.id;
               return (
@@ -150,6 +167,8 @@ const CategoryPriorityModal: React.FC<CategoryPriorityModalProps> = ({
               );
             })}
           </View>
+          </>
+          )}
 
           {/* Done Button */}
           <CommonBtn
@@ -170,6 +189,9 @@ const CategoryPriorityModal: React.FC<CategoryPriorityModalProps> = ({
 export default CategoryPriorityModal;
 
 const styles = StyleSheet.create({
+  sectionStandalone: {
+    marginTop: 20,
+  },
   overlay: {
     flex: 1,
     justifyContent: 'flex-end',

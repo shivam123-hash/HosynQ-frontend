@@ -170,6 +170,18 @@ export const parseCurrencyNumber = (
 };
 
 // 1. PASSPORT Payload Builder
+/**
+ * True for a number the backend sent masked ("XXXXXXXX1234") or the app drew with dots
+ * ("•••• •••• 1234"). Such a value is not the real number: an edit must leave it out, so the
+ * stored number is kept (the backend keeps it when number is not sent) instead of being
+ * overwritten with the mask or cut down to its last four.
+ */
+export const isMaskedDocNumber = (value?: string | null): boolean => {
+  const v = String(value || '').replace(/\s/g, '');
+  if (!v) return false;
+  return /[•*]/.test(v) || /^X{4,}[^X]{0,4}$/i.test(v);
+};
+
 export const buildPassportPayload = (
   data: {
     fullName?: string;
@@ -201,7 +213,7 @@ export const buildPassportPayload = (
     payload.nameOnDocument = data.fullName.trim().toUpperCase();
   }
 
-  if (data.passportNumber?.trim()) {
+  if (data.passportNumber?.trim() && !isMaskedDocNumber(data.passportNumber)) {
     payload.number = data.passportNumber.trim().toUpperCase();
   }
 
@@ -268,7 +280,7 @@ export const buildVisaPayload = (
   payload.visaType = mapVisaType(data.visaType);
   payload.visaEntries = mapVisaEntries(data.entries);
 
-  if (data.visaNumber?.trim()) {
+  if (data.visaNumber?.trim() && !isMaskedDocNumber(data.visaNumber)) {
     payload.number = data.visaNumber.trim().toUpperCase();
   }
 
@@ -329,7 +341,7 @@ export const buildDrivingLicencePayload = (
     payload.scanId = data.scanId.trim();
   }
 
-  if (data.licenceNumber?.trim()) {
+  if (data.licenceNumber?.trim() && !isMaskedDocNumber(data.licenceNumber)) {
     payload.number = data.licenceNumber.trim().toUpperCase();
   }
 
@@ -389,7 +401,7 @@ export const buildAadhaarPayload = (
     payload.scanId = data.scanId.trim();
   }
 
-  if (data.aadhaarNumber?.trim()) {
+  if (data.aadhaarNumber?.trim() && !isMaskedDocNumber(data.aadhaarNumber)) {
     // Strip bullet points or spaces if raw 12 digits
     const digits = data.aadhaarNumber.replace(/[^0-9]/g, '');
     payload.number = digits.length >= 4 ? digits : data.aadhaarNumber.trim();
@@ -433,7 +445,7 @@ export const buildPanPayload = (
 
   const rawPan = data.panNumber || data.number || '';
   const cleanPan = rawPan.replace(/[^A-Za-z0-9]/g, '').trim().toUpperCase();
-  if (cleanPan) {
+  if (cleanPan && !isMaskedDocNumber(rawPan)) {
     payload.number = cleanPan;
   }
 
@@ -489,7 +501,7 @@ export const buildInsurancePayload = (
     payload.planName = data.planName.trim();
   }
 
-  if (data.policyNumber?.trim()) {
+  if (data.policyNumber?.trim() && !isMaskedDocNumber(data.policyNumber)) {
     payload.number = data.policyNumber.trim();
   }
 
@@ -559,7 +571,7 @@ export const buildOtherDocumentPayload = (
     payload.scanId = data.scanId.trim();
   }
 
-  if (data.number?.trim()) {
+  if (data.number?.trim() && !isMaskedDocNumber(data.number)) {
     payload.number = data.number.trim().toUpperCase();
   }
 
@@ -751,7 +763,7 @@ export const mapDocToVisaFormData = (doc: any, allDocs?: any[]) => {
     }
     if (!linkedPassportLabel) {
       const num = doc.linkedDocumentNumber || doc.linkedPassportNumber;
-      const last4 = doc.linkedPassportLast4 || (num && num.length >= 4 ? num.slice(-4) : num);
+      const last4 = doc.linkedPassportLast4 || doc.linkedDocumentLast4 || (num && num.length >= 4 ? num.slice(-4) : num);
       linkedPassportLabel = last4 ? `Passport ending ${last4}` : 'Passport';
     }
   }
@@ -867,3 +879,26 @@ export const mapDocToInsuranceFormData = (doc: any) => {
   };
 };
 
+
+/**
+ * Shows a document number exactly as the backend sent it. The backend masks it
+ * (e.g. "XXXXXXXX1234") when the viewer has "Hide sensitive numbers" on or is not
+ * the owner; then only the visible tail is shown behind dots. The app never hides
+ * a number that the backend sent in full.
+ */
+export const formatDocumentNumberForDisplay = (
+  number?: string | null,
+  last4?: string | null,
+): { text: string; isMasked: boolean } => {
+  const raw = typeof number === 'string' ? number.trim() : '';
+  if (raw) {
+    const maskedMatch = raw.match(/^[X•*\s]+([^X•*\s].*)?$/i);
+    if (maskedMatch) {
+      const tail = (maskedMatch[1] || last4 || '').trim();
+      return { text: tail ? `•••• •••• ${tail}` : '•••• •••• ----', isMasked: true };
+    }
+    return { text: raw, isMasked: false };
+  }
+  const tail = typeof last4 === 'string' ? last4.trim() : '';
+  return { text: tail ? `•••• •••• ${tail}` : '•••• •••• ----', isMasked: true };
+};

@@ -19,24 +19,41 @@ const BriefMonthStatCards: React.FC<BriefMonthStatCardsProps> = ({ stats }) => {
           const isPositive = stat.badgeType === 'positive';
           return (
             <View key={stat.id} style={styles.card}>
-              {/* Stat Big Number */}
-              <Text style={styles.valueText}>{stat.value}</Text>
+              {/* Stat Big Number: shrinks instead of clipping on narrow phones */}
+              <Text
+                style={styles.valueText}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.6}
+                maxFontSizeMultiplier={1.2}
+              >
+                {stat.value}
+              </Text>
 
-              {/* Stat Label */}
-              <Text style={styles.labelText}>{stat.label}</Text>
+              {/* Stat Label: may wrap to two lines ("Due this month") */}
+              <Text
+                style={styles.labelText}
+                numberOfLines={2}
+                textBreakStrategy="simple"
+                maxFontSizeMultiplier={1.2}
+              >
+                {stat.label}
+              </Text>
 
               {/* Subtitle / Comparison */}
-              {stat.badgeText && (
+              {stat.badgeText ? (
                 <Text
                   style={[
                     styles.metaText,
                     isPositive ? styles.positiveText : styles.neutralText,
                   ]}
-                  numberOfLines={1}
+                  numberOfLines={2}
+                  textBreakStrategy="simple"
+                  maxFontSizeMultiplier={1.2}
                 >
                   {stat.badgeText}
                 </Text>
-              )}
+              ) : null}
             </View>
           );
         })}
@@ -53,35 +70,45 @@ const styles = StyleSheet.create({
   },
   row: {
     flexDirection: 'row',
-    gap: 10,
+    // Cards stretch to the tallest one, so all three stay the same height.
+    alignItems: 'stretch',
+    gap: 8,
   },
   card: {
     flex: 1,
-    borderRadius: 18,
+    minWidth: 0,
+    borderRadius: 16,
     borderWidth: 1.5,
     borderColor: '#2A3E5E',
-    padding: 14,
-    gap: 2,
-    height: 105,
+    paddingVertical: 12,
+    paddingHorizontal: 10,
+    // No fixed height: wrapped labels grow the card instead of being cut off.
+    minHeight: 104,
     alignItems: 'flex-start',
     justifyContent: 'flex-start',
   },
   valueText: {
-    fontSize: 28,
-    lineHeight: 34,
+    alignSelf: 'stretch',
+    fontSize: 26,
+    lineHeight: 32,
     fontFamily: 'Roboto-Bold',
     color: '#B6B8B8',
+    includeFontPadding: false,
   },
   labelText: {
-    fontSize: 13,
-    lineHeight: 18,
+    marginTop: 4,
+    fontSize: 12.5,
+    lineHeight: 16,
     fontFamily: 'Roboto-Medium',
     color: '#B6B8B8',
+    includeFontPadding: false,
   },
   metaText: {
-    fontSize: 13,
-    lineHeight: 18,
+    marginTop: 6,
+    fontSize: 11.5,
+    lineHeight: 15,
     fontFamily: 'Roboto-Regular',
+    includeFontPadding: false,
   },
   positiveText: {
     color: '#6FD9A6',

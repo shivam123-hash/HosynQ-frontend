@@ -30,7 +30,12 @@ import {
   fetchLifeProfileSummaryThunk,
 } from '../../../redux/features/lifeProfile/lifeProfileSlice';
 import { getMyMemberId } from '../../../units/AsyncStorageManager';
-import { buildMilestoneItemPayload } from './vaccinationPayloadUtils';
+import {
+  buildMilestoneItemPayload,
+  findDuplicateMilestone,
+  toLocalIsoDate,
+} from './vaccinationPayloadUtils';
+import lifeProfileServices from '../../../services/lifeProfileServices';
 import { appAlert } from '../../../components/AppAlert';
 
 export type MilestoneType =
@@ -102,6 +107,35 @@ const AddMilestoneScreen: React.FC<AddMilestoneScreenProps> = ({
   );
   const [showDatePicker, setShowDatePicker] = useState<boolean>(false);
   const [isSaving, setIsSaving] = useState<boolean>(false);
+  // A second tap can land before isSaving re-renders the button as disabled.
+  const savingRef = useRef(false);
+
+  // This member's saved milestones, to stop the same one being saved twice.
+  const [savedMilestones, setSavedMilestones] = useState<any[]>([]);
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        let targetMemberId = memberId;
+        if (!targetMemberId || targetMemberId === 'me') {
+          targetMemberId = (await getMyMemberId()) || undefined;
+        }
+        if (!targetMemberId) return;
+        const res: any = await lifeProfileServices.getLifeProfile(targetMemberId, {
+          section: 'vaccination',
+          tab: 'milestones',
+        });
+        const list =
+          res?.data?.vaccination?.milestones ?? res?.data?.milestones ?? res?.vaccination?.milestones;
+        if (!cancelled && Array.isArray(list)) setSavedMilestones(list);
+      } catch (e) {
+        console.log('[AddMilestone] Could not load saved milestones:', e);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [memberId]);
 
   const scrollViewRef = useRef<any>(null);
   const [keyboardHeight, setKeyboardHeight] = useState(0);
@@ -181,8 +215,19 @@ const AddMilestoneScreen: React.FC<AddMilestoneScreenProps> = ({
   };
 
   const handleSave = async () => {
+    if (savingRef.current) return;
     if (!title.trim()) {
       appAlert('Required', 'Please describe what milestone happened.');
+      return;
+    }
+    if (
+      findDuplicateMilestone(savedMilestones, {
+        id: initialData?.id,
+        title,
+        achievedOn: toLocalIsoDate(selectedDate),
+      })
+    ) {
+      appAlert('Already saved', 'This milestone has already been saved for this day.');
       return;
     }
 
@@ -195,6 +240,7 @@ const AddMilestoneScreen: React.FC<AddMilestoneScreenProps> = ({
       shareInPulse,
     };
 
+    savingRef.current = true;
     setIsSaving(true);
     let targetMemberId = memberId;
     if (!targetMemberId || targetMemberId === 'me') {
@@ -237,6 +283,7 @@ const AddMilestoneScreen: React.FC<AddMilestoneScreenProps> = ({
               fetchLifeProfileSectionThunk({
                 memberId: targetMemberId,
                 section: 'vaccination',
+                tab: 'milestones',
               }),
             ),
             dispatch(fetchLifeProfileSummaryThunk({ memberId: targetMemberId })),
@@ -246,15 +293,26 @@ const AddMilestoneScreen: React.FC<AddMilestoneScreenProps> = ({
         }
       }
 
-      onSave?.(data);
-      onClose?.();
+      // One way out: onSave when given (it navigates), else close. Calling both pushed
+      // Vaccination and then popped it, leaving this screen on "Saving…" with no feedback.
+      if (onSave) {
+        onSave(data);
+      } else {
+        onClose?.();
+      }
+      appAlert('Milestone saved', `“${data.title}” was added.`);
     } catch (err: any) {
       console.error('[AddMilestone] Save failed:', err);
+      // The thunk rejects with the backend's messages joined into one string.
+      const raw = typeof err === 'string' ? err : err?.message;
       appAlert(
         'Save Failed',
-        err?.message || 'Could not save milestone record. Please try again.',
+        typeof raw === 'string' && raw
+          ? raw.replace(/vaccination\.milestones(\[\d+\]|\.\d+)\.?/g, '')
+          : 'Could not save milestone record. Please try again.',
       );
     } finally {
+      savingRef.current = false;
       setIsSaving(false);
     }
   };
@@ -370,9 +428,9 @@ const AddMilestoneScreen: React.FC<AddMilestoneScreenProps> = ({
             </View>
           </View>
 
-          {/* PHOTOS · OPTIONAL */}
+          {/* PHOTOS */}
           <View style={styles.photosSection}>
-            <Text style={styles.sectionHeading}>PHOTOS · OPTIONAL</Text>
+            <Text style={styles.sectionHeading}>PHOTOS</Text>
             <View style={styles.photosRow}>
               {photos.map((item, idx) => (
                 <View key={idx} style={styles.photoBox}>

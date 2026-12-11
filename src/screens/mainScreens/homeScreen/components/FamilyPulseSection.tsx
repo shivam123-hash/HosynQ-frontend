@@ -108,7 +108,8 @@ const FamilyPulseSection: React.FC<FamilyPulseSectionProps> = ({
             disabled={!onWeatherPress}
           >
             <Text style={styles.metricLabel}>WEATHER</Text>
-            <Text style={styles.metricValue} numberOfLines={1}>
+            {/* Two lines, so "18°C, patchy rain nearby" isn't cut off */}
+            <Text style={styles.metricValue} numberOfLines={2}>
               {weatherText || 'Weather unavailable'}
             </Text>
           </TouchableOpacity>

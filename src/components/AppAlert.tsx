@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import AppDialog, { AppDialogType } from './AppDialog';
 
@@ -13,6 +13,10 @@ import AppDialog, { AppDialogType } from './AppDialog';
  *
  * Mount <AppAlertHost /> once near the root (App.tsx). Alerts raised while one is
  * showing wait their turn.
+ *
+ * Inside a react-native <Modal>, use useLocalAppAlert() instead: the root host is
+ * presented from the app's root view controller, which iOS will not present over
+ * an open Modal, so a global alert raised there would never show.
  */
 
 export interface AppAlertButton {
@@ -49,22 +53,37 @@ const inferType = (title: string, buttons: AppAlertButton[]): AppDialogType => {
   return 'info';
 };
 
-export const appAlert = (
+export type AppAlertFn = (
   title: string,
   message?: string,
   buttons?: AppAlertButton[],
   options?: AppAlertOptions,
-): void => {
+) => void;
+
+const buildRequest = (
+  title: string,
+  message: string | undefined,
+  buttons: AppAlertButton[] | undefined,
+  options: AppAlertOptions | undefined,
+): AlertRequest => {
   const list = buttons && buttons.length > 0 ? buttons : [{ text: 'OK' }];
+  return {
+    id: nextId++,
+    title,
+    message,
+    buttons: list,
+    type: options?.type ?? inferType(title, list),
+  };
+};
+
+export const appAlert: AppAlertFn = (title, message, buttons, options) => {
+  const request = buildRequest(title, message, buttons, options);
   if (!listener) {
     // No host mounted (e.g. a screen rendered on its own in a test): fall back to the system alert.
-    Alert.alert(title, message, list);
+    Alert.alert(title, message, request.buttons);
     return;
   }
-  queue = [
-    ...queue,
-    { id: nextId++, title, message, buttons: list, type: options?.type ?? inferType(title, list) },
-  ];
+  queue = [...queue, request];
   listener(queue);
 };
 
@@ -88,6 +107,56 @@ export const AppAlertHost: React.FC = () => {
     // Run the action after the dialog is gone, so it can open the next one.
     button?.onPress?.();
   };
+
+  return <AlertDialogView request={current} onDismiss={dismiss} inline={false} />;
+};
+
+/**
+ * An alert queue owned by one screen or Modal. Render `alertHost` as the LAST
+ * child of that screen's / Modal's root view: the dialog is drawn there as an
+ * overlay, so it shows above the Modal without opening another native modal.
+ *
+ *   const { alert, alertHost } = useLocalAppAlert();
+ *   alert('Couldn’t save', 'Please try again.');
+ *   return <View style={{ flex: 1 }}>...{alertHost}</View>;
+ */
+export const useLocalAppAlert = (): { alert: AppAlertFn; alertHost: React.ReactNode } => {
+  const [items, setItems] = useState<AlertRequest[]>([]);
+  const mounted = useRef(true);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
+  const alert = useCallback<AppAlertFn>((title, message, buttons, options) => {
+    // Raised after an await on a screen that has closed: nothing left to draw on.
+    if (!mounted.current) return;
+    const request = buildRequest(title, message, buttons, options);
+    setItems((prev) => [...prev, request]);
+  }, []);
+
+  const current = items[0];
+  const alertHost = useMemo(() => {
+    if (!current) return null;
+    const dismiss = (button?: AppAlertButton) => {
+      setItems((prev) => prev.filter((q) => q.id !== current.id));
+      button?.onPress?.();
+    };
+    return <AlertDialogView key={current.id} request={current} onDismiss={dismiss} inline />;
+  }, [current]);
+
+  return { alert, alertHost };
+};
+
+const AlertDialogView: React.FC<{
+  request: AlertRequest;
+  onDismiss: (button?: AppAlertButton) => void;
+  /** true: drawn in place (inside a Modal); false: its own native Modal. */
+  inline: boolean;
+}> = ({ request: current, onDismiss: dismiss, inline }) => {
 
   const cancelButton = current.buttons.find((b) => b.style === 'cancel');
   const actionButtons = current.buttons.filter((b) => b !== cancelButton);
@@ -117,6 +186,7 @@ export const AppAlertHost: React.FC = () => {
       // can be dismissed too; an alert that needs a real choice can't.
       onClose={() => (dismissable ? dismiss(cancelButton) : undefined)}
       closeOnBackdropPress={dismissable}
+      asModal={!inline}
     >
       {asList ? (
         <View style={styles.optionList}>

@@ -92,7 +92,8 @@ export const toIsoDateString = (
     return undefined;
   }
   if (dateVal instanceof Date && !isNaN(dateVal.getTime())) {
-    return dateVal.toISOString().slice(0, 10);
+    // The day on the phone, not in UTC: before 5:30 am in India UTC is still yesterday.
+    return toLocalIsoDate(dateVal);
   }
   return undefined;
 };
@@ -180,10 +181,24 @@ export const mapEnumToMilestoneType = (
   }
 };
 
+/** A Date as YYYY-MM-DD in the phone's own timezone (toISOString would shift it to UTC). */
+export const toLocalIsoDate = (date: Date): string => {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+};
+
 export interface BuildVaccineOptions {
   id?: string;
   certificateScanId?: string;
   remindMemberIds?: string[];
+  /** The exact day picked for "Next due"; the field itself only shows the month. */
+  nextDueOn?: string;
+  /** Editing: the dose the form shows, so the backend edits it instead of adding another. */
+  doseId?: string;
+  /** Editing: send an empty reminder list when "Remind me" is off, so the saved one is cleared. */
+  clearRemindersWhenOff?: boolean;
 }
 
 export const buildVaccineItemPayload = (
@@ -200,13 +215,14 @@ export const buildVaccineItemPayload = (
   options?: BuildVaccineOptions,
 ) => {
   const doseEnum = mapDoseToEnum(data.dose);
-  const givenOn = toIsoDateString(data.dateGiven) || new Date().toISOString().slice(0, 10);
-  const nextDueOn = toIsoDateString(data.nextDue);
+  const givenOn = toIsoDateString(data.dateGiven) || toLocalIsoDate(new Date());
+  const nextDueOn = options?.nextDueOn || toIsoDateString(data.nextDue);
 
   const doseItem: Record<string, any> = {
     dose: doseEnum,
     givenOn,
   };
+  if (options?.doseId && isValidUuid(options.doseId)) doseItem.id = options.doseId;
   if (data.givenAt?.trim()) doseItem.givenAt = data.givenAt.trim();
   if (data.batchNumber?.trim()) doseItem.batchNumber = data.batchNumber.trim();
   if (options?.certificateScanId && isValidUuid(options.certificateScanId)) {
@@ -230,6 +246,8 @@ export const buildVaccineItemPayload = (
     if (options?.remindMemberIds && options.remindMemberIds.length > 0) {
       vaccinePayload.remindMemberIds = options.remindMemberIds;
     }
+  } else if (options?.clearRemindersWhenOff) {
+    vaccinePayload.reminderLeadDays = [];
   }
 
   return vaccinePayload;
@@ -312,3 +330,104 @@ export const normalizeVaccineStatus = (
   return deriveVaccineStatus(nextDueOn);
 };
 
+
+/** The reminder choice the form offers for a saved lead time in days. */
+export const mapDaysToRemindTiming = (days?: number): string => {
+  if (days === 1) return '1 day before';
+  if (days === 7) return '1 week before';
+  if (days === 30) return '1 month before';
+  return '2 weeks before';
+};
+
+/** True for a vaccine as the backend returns it (name, doses[]), not one already in form shape. */
+export const isApiVaccineRecord = (v: any): boolean =>
+  Boolean(v) && v.vaccineName === undefined && (v.name !== undefined || Array.isArray(v.doses));
+
+/**
+ * A saved vaccine, as the backend returns it, turned into what the Add/Edit form shows.
+ * The form edits one dose: the newest, as the dose history lists it first.
+ */
+export const mapApiVaccineToForm = (v: any) => {
+  const doses: any[] = Array.isArray(v?.doses) ? [...v.doses] : [];
+  doses.sort((a, b) => String(b?.givenOn ?? '').localeCompare(String(a?.givenOn ?? '')));
+  const latest = doses[0];
+  const nextDueOn = typeof v?.nextDueOn === 'string' ? v.nextDueOn.slice(0, 10) : undefined;
+  const leadDays: number[] = Array.isArray(v?.reminderLeadDays) ? v.reminderLeadDays : [];
+  let nextDue = '';
+  if (nextDueOn) {
+    const [y, m] = nextDueOn.split('-');
+    const idx = Number(m) - 1;
+    if (idx >= 0 && idx < 12) nextDue = `${MONTH_NAMES[idx]} ${y}`;
+  }
+  return {
+    form: {
+      id: v?.id,
+      vaccineName: v?.name ?? '',
+      dose: mapEnumToDoseLabel(latest?.dose ?? v?.dose),
+      dateGiven: formatDisplayDate(latest?.givenOn) || '',
+      givenAt: latest?.givenAt ?? '',
+      batchNumber: latest?.batchNumber ?? '',
+      certificateName: latest?.certificateFileName ?? null,
+      certificateUri: latest?.certificateUrl ?? null,
+      nextDue,
+      remindMe: leadDays.length > 0,
+      remindTiming: mapDaysToRemindTiming(leadDays[0]),
+      remindMemberIds: Array.isArray(v?.remindMemberIds) ? v.remindMemberIds : [],
+    },
+    doseId: latest?.id as string | undefined,
+    nextDueOn,
+  };
+};
+
+/**
+ * "Last time: …" for the Add measurement screen, from the member's saved growth entries
+ * (newest by measuredOn). Empty when nothing has been measured yet.
+ */
+export const describeLastMeasurement = (
+  growth: any[] | null | undefined,
+  unit: 'metric' | 'imperial' = 'metric',
+): string => {
+  if (!Array.isArray(growth) || growth.length === 0) return '';
+  const latest = [...growth]
+    .filter((g) => g && (g.heightCm != null || g.weightKg != null))
+    .sort((a, b) => String(b.measuredOn ?? '').localeCompare(String(a.measuredOn ?? '')))[0];
+  if (!latest) return '';
+  const parts: string[] = [];
+  if (latest.heightCm != null) {
+    parts.push(
+      unit === 'imperial'
+        ? `${Math.round((Number(latest.heightCm) / 2.54) * 10) / 10} in`
+        : `${Number(latest.heightCm)} cm`,
+    );
+  }
+  if (latest.weightKg != null) {
+    parts.push(
+      unit === 'imperial'
+        ? `${Math.round((Number(latest.weightKg) / 0.453592) * 10) / 10} lb`
+        : `${Number(latest.weightKg)} kg`,
+    );
+  }
+  const on = formatDisplayDate(latest.measuredOn);
+  return `Last time: ${parts.join(' and ')}${on ? ` on ${on}` : ''}.`;
+};
+
+/**
+ * A saved milestone with the same title (ignoring case and spacing) on the same day, other than
+ * the one being edited. The backend adds every new entry it is sent, so the check is made here.
+ */
+export const findDuplicateMilestone = (
+  saved: any[] | null | undefined,
+  candidate: { id?: string; title: string; achievedOn: string },
+) => {
+  if (!Array.isArray(saved)) return undefined;
+  const norm = (t: unknown) => String(t ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
+  const title = norm(candidate.title);
+  const day = candidate.achievedOn.slice(0, 10);
+  return saved.find(
+    (m) =>
+      m &&
+      m.id !== candidate.id &&
+      norm(m.title) === title &&
+      String(m.achievedOn ?? '').slice(0, 10) === day,
+  );
+};

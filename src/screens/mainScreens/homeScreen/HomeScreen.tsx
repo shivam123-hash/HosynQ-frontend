@@ -24,7 +24,6 @@ import { useNavigation } from '@react-navigation/native';
 import { Colors, Fonts } from '../../../units';
 import { useAppDispatch, useAppSelector } from '../../../redux';
 import {
-  fetchTaskDetailThunk,
   completeTask,
   reopenTask,
 } from '../../../redux/features/tasks/tasksSlice';
@@ -1096,9 +1095,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
                       t.id === targetId ||
                       t.title.toLowerCase().includes(item.title.toLowerCase())
                   ) || null;
-                if (isUUID(targetId)) {
-                  dispatch(fetchTaskDetailThunk({ taskId: targetId }));
-                }
+                // Task detail loads the full task itself.
                 const detailTask = toTaskDetailItem(
                   matchedTask || {
                     id: targetId,

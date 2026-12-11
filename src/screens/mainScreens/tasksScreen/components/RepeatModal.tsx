@@ -63,7 +63,8 @@ const isOptionSelected = (
   }
   if (
     itemId === 'monthly' &&
-    (normSelected.includes('month') || normSelected.includes('monthly'))
+    (normSelected.includes('month') || normSelected.includes('monthly')) &&
+    !normSelected.includes('3 month')
   ) {
     return true;
   }

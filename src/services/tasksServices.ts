@@ -95,6 +95,8 @@ export interface CreateTaskPayload {
   dueTime?: string; // HH:mm
   visibility?: string;
   repeat?: string;
+  /** Required by the backend whenever `repeat` is set (TSK-20). */
+  scope?: 'THIS_ONE' | 'THIS_AND_FUTURE';
   repeatDays?: string[];
   repeatEndsOn?: string;
   reminders?: string[];

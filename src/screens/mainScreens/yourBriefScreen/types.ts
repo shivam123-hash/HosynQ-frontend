@@ -26,6 +26,14 @@ export interface BriefWatchOutItem {
   title: string;
   subtitle: string;
   isOverdue?: boolean;
+  /** Where it comes from (GET /home/brief watchOutFor): TASK, REMINDER, VAULT, LIFE_PROFILE, IMPORTANT_DATE. */
+  source?: string;
+  /** The task, reminder, vault item or document id (id is the list key). */
+  rawId?: string;
+  /** Vault category or document type. */
+  group?: string | null;
+  /** Whose it is (a Life Profile document's owner). */
+  memberId?: string | null;
 }
 
 export interface DayWorkload {
@@ -55,6 +63,12 @@ export interface BriefComingUpItem {
   isWarning?: boolean;
   iconBorderColor?: string;
   iconColor?: string;
+  /** TASK, IMPORTANT_DATE, VAULT or LIFE_PROFILE: where a tap opens it. */
+  source?: string;
+  /** The task, vault item or document id (id is the list key). */
+  rawId?: string;
+  group?: string | null;
+  memberId?: string | null;
 }
 
 export interface MonthStatItem {

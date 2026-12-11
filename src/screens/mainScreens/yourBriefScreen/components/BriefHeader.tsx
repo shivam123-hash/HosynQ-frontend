@@ -35,7 +35,16 @@ const BriefHeader: React.FC<BriefHeaderProps> = ({
         accessibilityRole="header"
       >
         <Text style={styles.sparkleIcon}>✦</Text>
-        <Text style={styles.titleText}>Your brief</Text>
+        {/* One line always: on Android the width was measured before Roboto-Bold applied, so
+            "brief" wrapped onto a second line that the 52px header clipped ("Your"). */}
+        <Text
+          style={styles.titleText}
+          numberOfLines={1}
+          textBreakStrategy="simple"
+          maxFontSizeMultiplier={1.3}
+        >
+          Your brief
+        </Text>
       </TouchableOpacity>
 
       {/* Share / Action Button */}
@@ -72,9 +81,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   titleContainer: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     gap: 8,
+    marginHorizontal: 8,
   },
   sparkleIcon: {
     fontSize: 18,
@@ -86,6 +98,8 @@ const styles = StyleSheet.create({
     lineHeight: 24,
     fontFamily: 'Roboto-Bold',
     color: '#B6B8B8',
+    flexShrink: 0,
+    includeFontPadding: false,
   },
 });
 

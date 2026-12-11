@@ -7,7 +7,6 @@ import {
   Modal,
   Switch,
   ScrollView,
-  Alert,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Feather from '@react-native-vector-icons/feather';
@@ -27,6 +26,8 @@ export interface ShareListModalProps {
     memberIds?: string[]
   ) => void;
   onSendToChat?: (list: ListGroup) => void;
+  /** Shows a message in the parent's dialog; this sheet closes right after. */
+  onShowMessage?: (title: string, message?: string) => void;
 }
 
 interface ShareMemberState {
@@ -77,6 +78,7 @@ const ShareListModal: React.FC<ShareListModalProps> = ({
   onClose,
   onUpdateShare,
   onSendToChat,
+  onShowMessage,
 }) => {
   const insets = useSafeAreaInsets();
   const familyMembers = useAppSelector(
@@ -151,7 +153,7 @@ const ShareListModal: React.FC<ShareListModalProps> = ({
     if (onSendToChat) {
       onSendToChat(list);
     } else {
-      Alert.alert('Shared to Family Chat', `"${list.title}" was shared to your Family Chat.`);
+      onShowMessage?.('Shared to Family Chat', `"${list.title}" was shared to your Family Chat.`);
     }
     onClose();
   };

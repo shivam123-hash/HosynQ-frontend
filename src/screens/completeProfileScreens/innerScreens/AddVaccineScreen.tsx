@@ -35,7 +35,13 @@ import {
   fetchLifeProfileSummaryThunk,
 } from '../../../redux/features/lifeProfile/lifeProfileSlice';
 import { getMyMemberId } from '../../../units/AsyncStorageManager';
-import { buildVaccineItemPayload } from './vaccinationPayloadUtils';
+import {
+  buildVaccineItemPayload,
+  isApiVaccineRecord,
+  mapApiVaccineToForm,
+  toIsoDateString,
+  toLocalIsoDate,
+} from './vaccinationPayloadUtils';
 import VisibilityDropdown, {
   getSectionVisibility,
   type Visibility,
@@ -110,9 +116,22 @@ const AddVaccineScreen: React.FC<AddVaccineScreenProps> = ({
     ),
   );
 
-  const [formData, setFormData] = useState<AddVaccineFormData>({
+  // Edit opens with the vaccine as the backend returns it; Add (and older callers) pass form fields.
+  const [editSource] = useState(() =>
+    isApiVaccineRecord(initialData) ? mapApiVaccineToForm(initialData) : null,
+  );
+  const isEditing = Boolean(editSource?.form.id || (initialData as any)?.id);
+
+  const [formData, setFormData] = useState<AddVaccineFormData>(() => ({
     ...DEFAULT_VACCINE_FORM_DATA,
-    ...(initialData || {}),
+    ...(editSource ? editSource.form : initialData || {}),
+  }));
+
+  // "Next due" shows only the month, but the exact day picked is what gets saved: turning
+  // "Dec 2026" into 1 Dec put it before a dose given later that month, and the backend refused it.
+  const [nextDueIso, setNextDueIso] = useState<string | undefined>(() => {
+    const saved = editSource?.nextDueOn ?? (initialData as any)?.nextDueOn;
+    return typeof saved === 'string' && /^\d{4}-\d{2}-\d{2}/.test(saved) ? saved.slice(0, 10) : undefined;
   });
 
   const [showMembersModal, setShowMembersModal] = useState<boolean>(false);
@@ -145,6 +164,19 @@ const AddVaccineScreen: React.FC<AddVaccineScreenProps> = ({
       }
     }
   }, [familyMembers, memberId]);
+
+  // Editing: show the names of whoever the saved reminder goes to, once the family has loaded.
+  React.useEffect(() => {
+    if (formData.whoGetsReminder || !formData.remindMemberIds?.length || familyMembers.length === 0) {
+      return;
+    }
+    const names = familyMembers
+      .filter((m: any) => formData.remindMemberIds!.includes(m.memberId || m.id))
+      .map((m: any) => m.fullName || m.name)
+      .filter(Boolean)
+      .join(', ');
+    if (names) setFormData((prev) => ({ ...prev, whoGetsReminder: names }));
+  }, [familyMembers, formData.remindMemberIds, formData.whoGetsReminder]);
 
   const toggleMemberSelection = (id: string) => {
     setSelectedMemberIds((prev) =>
@@ -213,9 +245,28 @@ const AddVaccineScreen: React.FC<AddVaccineScreenProps> = ({
   const [showImagePicker, setShowImagePicker] = useState<boolean>(false);
   const [isSaving, setIsSaving] = useState<boolean>(false);
 
+  /** The earliest "Next due" allowed: the day after the dose was given (today if none picked). */
+  const dayAfterGiven = (): Date => {
+    const given = toIsoDateString(formData.dateGiven) || toLocalIsoDate(new Date());
+    const [y, m, d] = given.split('-').map(Number);
+    return new Date(y, m - 1, d + 1);
+  };
+
   const handleSave = async () => {
     if (!formData.vaccineName?.trim()) {
       appAlert('Required', 'Please enter a vaccine name.');
+      return;
+    }
+
+    const today = toLocalIsoDate(new Date());
+    const givenOn = toIsoDateString(formData.dateGiven) || today;
+    const nextDueOn = nextDueIso || toIsoDateString(formData.nextDue);
+    if (givenOn > today) {
+      appAlert('Check the date given', 'The date given can’t be in the future.');
+      return;
+    }
+    if (nextDueOn && nextDueOn <= givenOn) {
+      appAlert('Check the next due date', 'The next dose has to be due after the date this one was given.');
       return;
     }
 
@@ -242,6 +293,9 @@ const AddVaccineScreen: React.FC<AddVaccineScreenProps> = ({
       certificateScanId: formData.certificateScanId || undefined,
       remindMemberIds:
         validRemindMemberIds.length > 0 ? validRemindMemberIds : undefined,
+      nextDueOn,
+      doseId: editSource?.doseId,
+      clearRemindersWhenOff: isEditing,
     });
 
     console.log('====================================');
@@ -289,7 +343,12 @@ const AddVaccineScreen: React.FC<AddVaccineScreenProps> = ({
       }
     } catch (err: any) {
       console.warn('[AddVaccine] Failed to save vaccine:', err);
-      const msg = err?.message || err?.error || 'Failed to save vaccine record';
+      // The thunk rejects with the backend's messages joined into one string.
+      const raw = typeof err === 'string' ? err : err?.message ?? err?.error;
+      const text = Array.isArray(raw) ? raw.join(', ') : typeof raw === 'string' ? raw : '';
+      const msg = text
+        ? text.replace(/vaccination\.vaccines(\[\d+\]|\.\d+)\.?/g, '').replace(/, (?=[a-z])/g, '\n')
+        : 'Failed to save vaccine record';
       appAlert('Error', msg);
     } finally {
       setIsSaving(false);
@@ -333,7 +392,7 @@ const AddVaccineScreen: React.FC<AddVaccineScreenProps> = ({
 
       {/* Header */}
       <PersonalInfoHeader
-        title="Add vaccine record"
+        title={isEditing ? 'Edit vaccine' : 'Add vaccine record'}
         subtitle={`${childName} · Section 4 of 5`}
         onBack={onClose}
         icon="close"
@@ -359,9 +418,9 @@ const AddVaccineScreen: React.FC<AddVaccineScreenProps> = ({
           {/* SECTION 1: VACCINE */}
           <Text style={styles.sectionHeader}>VACCINE</Text>
 
-          {/* Vaccine name * */}
+          {/* Vaccine name */}
           <View style={styles.fieldGroup}>
-            <Text style={styles.fieldLabel}>Vaccine name *</Text>
+            <Text style={styles.fieldLabel}>Vaccine name</Text>
             <View style={styles.searchPickerField}>
               <View style={styles.searchPickerLeft}>
                 <Feather
@@ -386,9 +445,9 @@ const AddVaccineScreen: React.FC<AddVaccineScreenProps> = ({
             </Text>
           </View>
 
-          {/* Dose * */}
+          {/* Dose */}
           <View style={styles.fieldGroup}>
-            <Text style={styles.fieldLabel}>Dose *</Text>
+            <Text style={styles.fieldLabel}>Dose</Text>
             <TouchableOpacity
               activeOpacity={0.7}
               style={styles.pickerField}
@@ -407,9 +466,9 @@ const AddVaccineScreen: React.FC<AddVaccineScreenProps> = ({
             GIVEN
           </Text>
 
-          {/* Date given * */}
+          {/* Date given */}
           <View style={styles.fieldGroup}>
-            <Text style={styles.fieldLabel}>Date given *</Text>
+            <Text style={styles.fieldLabel}>Date given</Text>
             <TouchableOpacity
               activeOpacity={0.7}
               style={styles.datePickerCard}
@@ -434,9 +493,9 @@ const AddVaccineScreen: React.FC<AddVaccineScreenProps> = ({
             </TouchableOpacity>
           </View>
 
-          {/* Given at (optional) */}
+          {/* Given at */}
           <View style={styles.fieldGroup}>
-            <Text style={styles.fieldLabel}>Given at (optional)</Text>
+            <Text style={styles.fieldLabel}>Given at</Text>
             <TextInput
               style={styles.textInput}
               value={formData.givenAt}
@@ -448,9 +507,9 @@ const AddVaccineScreen: React.FC<AddVaccineScreenProps> = ({
             />
           </View>
 
-          {/* Batch number (optional) */}
+          {/* Batch number */}
           <View style={styles.fieldGroup}>
-            <Text style={styles.fieldLabel}>Batch number (optional)</Text>
+            <Text style={styles.fieldLabel}>Batch number</Text>
             <TextInput
               style={styles.textInput}
               value={formData.batchNumber}
@@ -648,6 +707,8 @@ const AddVaccineScreen: React.FC<AddVaccineScreenProps> = ({
         visible={pickerConfig.visible}
         mode="date"
         title={pickerConfig.title}
+        maximumDate={pickerConfig.target === 'dateGiven' ? new Date() : undefined}
+        minimumDate={pickerConfig.target === 'nextDue' ? dayAfterGiven() : undefined}
         date={parseDateTimeString(
           pickerConfig.target === 'dateGiven'
             ? formData.dateGiven
@@ -665,6 +726,7 @@ const AddVaccineScreen: React.FC<AddVaccineScreenProps> = ({
               ...prev,
               nextDue: formatDate(selectedDate, pickerConfig.format),
             }));
+            setNextDueIso(toLocalIsoDate(selectedDate));
           }
           setPickerConfig((prev) => ({ ...prev, visible: false }));
         }}

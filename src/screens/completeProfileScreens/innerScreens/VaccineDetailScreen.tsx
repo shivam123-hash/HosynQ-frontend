@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   View,
   Text,
@@ -63,7 +63,10 @@ export interface VaccineDetailScreenProps {
   vaccine?: Partial<VaccineRecord> | any;
   childName?: string;
   onBack?: () => void;
-  onEditVaccine?: () => void;
+  /** Gets the vaccine as last loaded, so Edit opens with what this screen shows. */
+  onEditVaccine?: (record?: any) => void;
+  /** Changes when the screen comes back into view (e.g. after Edit), to load the vaccine again. */
+  reloadKey?: number;
   onBookAppointment?: () => void;
   onSaveDose?: (newDose: VaccineDoseItem) => void;
 }
@@ -124,6 +127,7 @@ const VaccineDetailScreen: React.FC<VaccineDetailScreenProps> = ({
   childName: childNameProp,
   onBack,
   onEditVaccine,
+  reloadKey,
   onBookAppointment,
   onSaveDose,
 }) => {
@@ -196,9 +200,12 @@ const VaccineDetailScreen: React.FC<VaccineDetailScreenProps> = ({
   /**
    * Apply raw vaccine record from backend / props
    */
+  const latestRecordRef = useRef<any>(vaccine);
+
   const applyVaccineRecord = useCallback(
     (v: any) => {
       if (!v) return;
+      latestRecordRef.current = v;
       if (v.name) setVaccineName(v.name);
       if (v.dose) setScheduleLabel(mapEnumToDoseLabel(v.dose));
 
@@ -283,11 +290,11 @@ const VaccineDetailScreen: React.FC<VaccineDetailScreenProps> = ({
           rawGivenDate: d.givenOn,
           clinicOrPlace:
             d.givenAt ||
-            (d.certificateScanId || d.certificateFile || d.fileId
+            (d.certificateUrl || d.certificateFileName || d.certificateScanId || d.certificateFile || d.fileId
               ? 'Certificate attached'
               : 'No certificate'),
           hasCertificate: Boolean(
-            d.certificateScanId || d.certificateFile || d.fileId
+            d.certificateUrl || d.certificateFileName || d.certificateScanId || d.certificateFile || d.fileId
           ),
           batchNumber: d.batchNumber || '',
           scanId: d.certificateScanId || d.fileId || '',
@@ -350,6 +357,17 @@ const VaccineDetailScreen: React.FC<VaccineDetailScreenProps> = ({
     loadVaccineData();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [resolvedVaccineId]);
+
+  // Back from Edit: load the vaccine again so the saved changes show.
+  const firstReload = useRef(true);
+  useEffect(() => {
+    if (firstReload.current) {
+      firstReload.current = false;
+      return;
+    }
+    loadVaccineData();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reloadKey]);
 
   // Handle hardware back press on Android when dose sheet is open
   useEffect(() => {
@@ -896,7 +914,7 @@ const VaccineDetailScreen: React.FC<VaccineDetailScreenProps> = ({
 
         <TouchableOpacity
           activeOpacity={0.7}
-          onPress={onEditVaccine}
+          onPress={() => onEditVaccine?.(latestRecordRef.current ?? vaccine)}
           style={styles.editVaccineBtn}
           accessibilityRole="button"
           accessibilityLabel="Edit vaccine"
@@ -965,8 +983,8 @@ const VaccineDetailScreen: React.FC<VaccineDetailScreenProps> = ({
                   <Feather name="chevron-right" size={18} color="#64748B" />
                 </TouchableOpacity>
 
-                {/* Field 2: Where (optional) */}
-                <Text style={styles.modalSectionLabel}>Where (optional)</Text>
+                {/* Field 2: Where */}
+                <Text style={styles.modalSectionLabel}>Where</Text>
                 <TextInput
                   style={styles.modalTextInput}
                   value={whereClinic}
@@ -975,9 +993,9 @@ const VaccineDetailScreen: React.FC<VaccineDetailScreenProps> = ({
                   placeholderTextColor="#64748B"
                 />
 
-                {/* Field 3: Batch number (optional) */}
+                {/* Field 3: Batch number */}
                 <Text style={styles.modalSectionLabel}>
-                  Batch number (optional)
+                  Batch number
                 </Text>
                 <TextInput
                   style={styles.modalTextInput}

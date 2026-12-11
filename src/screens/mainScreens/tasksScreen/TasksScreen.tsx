@@ -5,7 +5,6 @@ import {
   StatusBar,
   View,
   Text,
-  Alert,
   RefreshControl,
   Animated,
 } from 'react-native';
@@ -43,7 +42,7 @@ import {
 import { getMyFamilyBasicThunk } from '../../../redux/features/family/familySlice';
 import { isCacheFresh } from '../../../redux/cacheFreshness';
 import { store as appStore } from '../../../redux/store';
-import { CreateTaskPayload, TaskItemData } from '../../../services/tasksServices';
+import { CreateTaskPayload } from '../../../services/tasksServices';
 import { mapApiListSummaryToUiList } from './listApiHelpers';
 import {
   TasksHeader,
@@ -81,91 +80,21 @@ import {
   TasksStatusTab,
   TaskFilterState,
   TaskCategory,
-  TaskPriority,
-  TaskDueDateType,
   ListGroup,
   ListType,
   FamilyMemberOption,
 } from './types';
 import {
-  formatTaskDueDate,
-  isTaskOverdue,
   resolveMemberId,
   resolveMemberDisplayName,
   isUUID,
 } from './taskApiHelpers';
+import { useLocalAppAlert } from '../../../components/AppAlert';
+import { mapApiTaskToUiTask } from './taskMappers';
+
+export { mapApiTaskToUiTask };
 import { Typography, Fonts } from '../../../units';
 
-export const mapApiTaskToUiTask = (apiTask: TaskItemData): TaskItem => {
-  const assigneesList = apiTask.assignees || [];
-  const assigneeName =
-    assigneesList.length > 0
-      ? assigneesList.map((a) => a.fullName || 'Member').join(', ')
-      : 'You';
-  const firstAssignee = assigneesList[0];
-  const assigneeInitial = assigneeName ? assigneeName.trim()[0].toUpperCase() : 'P';
-
-  const isCompleted = apiTask.status === 'DONE';
-  const overdue = Boolean(
-    apiTask.isOverdue ||
-    isTaskOverdue({
-      isOverdue: apiTask.isOverdue,
-      isCompleted,
-      dueOn: apiTask.dueOn,
-      dueTime: apiTask.dueTime,
-      dueFormatted: apiTask.dueFormatted,
-    })
-  );
-
-  let dueType: TaskDueDateType = 'later';
-  if (overdue) {
-    dueType = 'overdue';
-  } else if (apiTask.isToday) {
-    dueType = 'today';
-  } else if (apiTask.dueFormatted?.toLowerCase().includes('week') || apiTask.dueOn) {
-    dueType = 'this_week';
-  }
-
-  const categoryLower = (apiTask.category ? apiTask.category.toLowerCase() : 'household') as TaskCategory;
-  const priorityLower = (apiTask.priority ? apiTask.priority.toLowerCase() : 'medium') as TaskPriority;
-
-  const formattedDueDate = formatTaskDueDate(apiTask.dueOn, apiTask.isToday, overdue);
-  const formattedDueWithTime = apiTask.dueTime
-    ? `${formattedDueDate} · by ${apiTask.dueTime}`
-    : formattedDueDate;
-
-  return {
-    id: apiTask.id,
-    title: apiTask.title,
-    dueDate: formattedDueDate,
-    dueTime: apiTask.dueTime || undefined,
-    dueType,
-    dueFormatted: apiTask.dueFormatted || formattedDueWithTime,
-    assignee: assigneeName,
-    assigneeInitial,
-    assigneeAvatarBg: firstAssignee?.avatarColor || Colors.avatarBrown,
-    assigneeAvatarColor: Colors.white,
-    category: categoryLower,
-    categoryLabel: apiTask.category,
-    priority: priorityLower,
-    priorityLabel: apiTask.priority,
-    repeat: apiTask.repeat || 'Doesn’t repeat',
-    reminders: apiTask.reminders?.length ? apiTask.reminders.join(', ') : 'None',
-    viewers:
-      apiTask.visibility === 'EVERYONE'
-        ? 'Everyone in the family'
-        : apiTask.visibility === 'ADULTS_ONLY'
-          ? 'Adults only'
-          : 'Assignees only',
-    notes: apiTask.notes || undefined,
-    createdBy: apiTask.createdBy?.fullName || undefined,
-    isCompleted,
-    completedAt: apiTask.completedAt || undefined,
-    completedBy: apiTask.completedByMemberId || undefined,
-    isOverdue: overdue,
-    overdueDateText: overdue ? 'Overdue' : undefined,
-  };
-};
 
 export interface TasksScreenProps {
   initialMainTab?: TasksMainTab;
@@ -213,6 +142,8 @@ const TasksScreen: React.FC<TasksScreenProps> = ({
   onOpenChat,
 }) => {
   const dispatch = useAppDispatch();
+  // App-styled dialogs; drawn inside Task detail while it is open (see below).
+  const { alert: showAlert, alertHost } = useLocalAppAlert();
   const {
     tasks: apiTasks,
     selectedTask: apiSelectedTask,
@@ -745,12 +676,12 @@ const TasksScreen: React.FC<TasksScreenProps> = ({
       console.log('[TasksScreen] ❌ Complete error:', err);
       fetchTasksByStatus('PENDING', true);
       fetchTasksByStatus('DONE', true);
-      Alert.alert(
-        'Action Failed',
+      showAlert(
+        'Couldn’t complete task',
         typeof err === 'string' ? err : err?.message || 'Failed to complete task. Please try again.'
       );
     }
-  }, [dispatch, fetchTasksByStatus]);
+  }, [dispatch, fetchTasksByStatus, showAlert]);
 
   // Reopen task
   const handleReopenTask = useCallback(async (task: TaskItem) => {
@@ -776,12 +707,12 @@ const TasksScreen: React.FC<TasksScreenProps> = ({
       console.log('[TasksScreen] ❌ Reopen error:', err);
       fetchTasksByStatus('PENDING', true);
       fetchTasksByStatus('DONE', true);
-      Alert.alert(
-        'Action Failed',
+      showAlert(
+        'Couldn’t reopen task',
         typeof err === 'string' ? err : err?.message || 'Failed to reopen task. Please try again.'
       );
     }
-  }, [dispatch, fetchTasksByStatus]);
+  }, [dispatch, fetchTasksByStatus, showAlert]);
 
   // Reassign task
   const handleReassignTask = useCallback(
@@ -802,7 +733,6 @@ const TasksScreen: React.FC<TasksScreenProps> = ({
       setTasks((prev) =>
         prev.map((t) => (t.id === task.id ? updatedTask : t))
       );
-      Alert.alert('Task Reassigned', `Assigned to ${displayName}.`);
 
       if (isUUID(task.id)) {
         const targetMemberId = resolvedId || (isUUID(newAssigneeIdOrName) ? newAssigneeIdOrName : null);
@@ -813,13 +743,21 @@ const TasksScreen: React.FC<TasksScreenProps> = ({
               reassignTask({ taskId: task.id, payload: { memberId: targetMemberId } })
             ).unwrap();
             console.log('[TasksScreen] ✅ Task reassigned:', task.id);
-          } catch (err) {
+          } catch (err: any) {
             console.log('[TasksScreen] ❌ Reassign error:', err);
+            // Put the old assignee back; the change did not reach the server.
+            setTasks((prev) => prev.map((t) => (t.id === task.id ? task : t)));
+            showAlert(
+              'Couldn’t reassign task',
+              typeof err === 'string' ? err : err?.message || 'Please try again.'
+            );
+            return;
           }
         }
       }
+      showAlert('Task reassigned', `Assigned to ${displayName}.`, undefined, { type: 'success' });
     },
-    [dispatch, familyMembers]
+    [dispatch, familyMembers, showAlert]
   );
 
   // Delete task
@@ -833,18 +771,18 @@ const TasksScreen: React.FC<TasksScreenProps> = ({
         await dispatch(deleteTask(task.id)).unwrap();
         console.log('[TasksScreen] ✅ Task deleted:', task.id);
       }
-      Alert.alert('Task Deleted', `"${task.title}" has been deleted.`);
+      showAlert('Task deleted', `"${task.title}" has been deleted.`, undefined, { type: 'success' });
     } catch (err: any) {
       console.log('[TasksScreen] ❌ Delete error:', err);
       setTasks(previousTasks);
       fetchTasksByStatus('PENDING', true);
       fetchTasksByStatus('DONE', true);
-      Alert.alert(
-        'Action Failed',
+      showAlert(
+        'Couldn’t delete task',
         typeof err === 'string' ? err : err?.message || 'Failed to delete task. Please try again.'
       );
     }
-  }, [dispatch, fetchTasksByStatus, tasks]);
+  }, [dispatch, fetchTasksByStatus, tasks, showAlert]);
 
   // Create new task (optimistically adds to UI and refreshes from DB)
   const handleCreateTask = useCallback(
@@ -1348,6 +1286,8 @@ const TasksScreen: React.FC<TasksScreenProps> = ({
       {/* Task Detail Modal */}
       <TaskDetailModal
         visible={!!selectedTask}
+        // This screen's dialogs must sit inside the detail Modal while it is open.
+        parentAlertHost={selectedTask ? alertHost : null}
         task={selectedTask}
         members={memberFilterOptions}
         liveTaskDetail={apiSelectedTask?.id === selectedTask?.id ? apiSelectedTask : null}
@@ -1458,6 +1398,7 @@ const TasksScreen: React.FC<TasksScreenProps> = ({
           setTripPlannerVisible(true);
         }}
       />
+      {!selectedTask && alertHost}
     </InsetsView>
   );
 };

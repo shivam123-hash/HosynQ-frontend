@@ -12,6 +12,7 @@ import {
   AddEditVaultItemModal,
 } from '../familyVault';
 import { VaultCategory, VaultItemApi } from '../../../services/vaultServices';
+import ImportantDocumentsScreen from '../../completeProfileScreens/importantDocmentsScreens/ImportantDocumentsScreen';
 
 export type VaultScreenType =
   | 'vault'
@@ -21,7 +22,8 @@ export type VaultScreenType =
   | 'assets'
   | 'contacts'
   | 'scans'
-  | 'detail';
+  | 'detail'
+  | 'doc-edit';
 
 export interface FamilyVaultModalProps {
   visible: boolean;
@@ -40,6 +42,8 @@ export const FamilyVaultModal: React.FC<FamilyVaultModalProps> = ({
     useState<VaultScreenType>(initialScreen);
   const [history, setHistory] = useState<VaultScreenType[]>([initialScreen]);
   const [selectedItem, setSelectedItem] = useState<VaultItemApi | null>(null);
+  // A Life Profile document being edited from its Vault detail (full document, prefilled).
+  const [docToEdit, setDocToEdit] = useState<{ memberId: string; document: any } | null>(null);
 
   const [addModalVisible, setAddModalVisible] = useState(false);
   const [addInitialCategory, setAddInitialCategory] =
@@ -176,6 +180,21 @@ export const FamilyVaultModal: React.FC<FamilyVaultModalProps> = ({
             onSelectItem={(linked) => openDetail(linked)}
             onDeleted={() => {
               setSelectedItem(null);
+            }}
+            onEditLifeProfileDoc={(args) => {
+              setDocToEdit(args);
+              navigateTo('doc-edit');
+            }}
+          />
+        )}
+
+        {currentScreen === 'doc-edit' && docToEdit && (
+          <ImportantDocumentsScreen
+            memberId={docToEdit.memberId}
+            initialEditDocument={docToEdit.document}
+            onBack={() => {
+              setDocToEdit(null);
+              handleBack();
             }}
           />
         )}
