@@ -216,7 +216,10 @@ const VaccinationScreen: React.FC<VaccinationScreenProps> = ({
             status: normalizeVaccineStatus(v.status, v.nextDueOn),
             hasCertificate: Boolean(
               v.hasCertificate ||
-              (Array.isArray(v.doses) && v.doses.some((d: any) => Boolean(d.fileId || d.certificateScanId))),
+              (Array.isArray(v.doses) &&
+                v.doses.some((d: any) =>
+                  Boolean(d.certificateUrl || d.certificateFileName || d.fileId || d.certificateScanId),
+                )),
             ),
             raw: v,
           };
@@ -349,16 +352,18 @@ const VaccinationScreen: React.FC<VaccinationScreenProps> = ({
                     ))}
                   </View>
 
-                  {/* Certificate Added Legend */}
-                  <View style={styles.legendRow}>
-                    <Feather
-                      name="paperclip"
-                      size={14}
-                      color="#F59E0B"
-                      style={styles.legendIcon}
-                    />
-                    <Text style={styles.legendText}>Certificate added</Text>
-                  </View>
+                  {/* Explains the paperclip, so shown only when a vaccine has a certificate. */}
+                  {dynamicVaccines.some((v) => v.hasCertificate) && (
+                    <View style={styles.legendRow}>
+                      <Feather
+                        name="paperclip"
+                        size={14}
+                        color="#F59E0B"
+                        style={styles.legendIcon}
+                      />
+                      <Text style={styles.legendText}>Certificate added</Text>
+                    </View>
+                  )}
 
                   {/* Helper Advice Note */}
                   <Text style={styles.helperNote}>
@@ -405,7 +410,7 @@ const VaccinationScreen: React.FC<VaccinationScreenProps> = ({
                   </View>
                   <Text style={styles.emptyTitle}>No growth measurements yet</Text>
                   <Text style={styles.emptySubtitle}>
-                    Track your child's height, weight, and annual development over time.
+                    Add a height or weight whenever you like, for anyone in the family, to see how it changes over time.
                   </Text>
                   <TouchableOpacity
                     activeOpacity={0.8}

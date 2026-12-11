@@ -60,8 +60,25 @@ export const formatTimeTo24Hour = (timeStr?: string): string | undefined => {
 };
 
 // 3. Map repeat option to backend enum
+const REPEAT_ENUM_LABELS: Record<string, string> = {
+  DAILY: 'Every day',
+  WEEKLY: 'Every week',
+  MONTHLY: 'Every month',
+  EVERY_3_MONTHS: 'Every 3 months',
+  YEARLY: 'Every year',
+  CUSTOM: 'Custom',
+};
+
+/** Backend repeat enum (e.g. "EVERY_3_MONTHS") -> the Repeat sheet's label. */
+export const mapRepeatFromBackend = (repeat?: string | null): string => {
+  if (!repeat) return 'Doesn’t repeat';
+  return REPEAT_ENUM_LABELS[repeat] || repeat;
+};
+
 export const mapRepeatToBackend = (repeatStr?: string): string | undefined => {
   if (!repeatStr) return undefined;
+  // Already a backend enum (tasks loaded from the API carry these).
+  if (REPEAT_ENUM_LABELS[repeatStr.trim()]) return repeatStr.trim();
   const norm = repeatStr.toLowerCase().replace(/['’]/g, "'").trim();
   if (norm.includes("doesn't") || norm.includes('never') || norm === 'none') {
     return undefined;
@@ -75,13 +92,39 @@ export const mapRepeatToBackend = (repeatStr?: string): string | undefined => {
   return undefined;
 };
 
+const REMINDER_ENUM_LABELS: Record<string, string> = {
+  AT_DUE: 'When it’s due',
+  ONE_HOUR_BEFORE: '1 hour before',
+  MORNING_OF: 'On the morning it’s due (9:00 AM)',
+  ONE_DAY_BEFORE: '1 day before',
+  ONE_WEEK_BEFORE: '1 week before',
+  CUSTOM: 'Custom time',
+};
+
+/** Backend reminder enum (e.g. "ONE_HOUR_BEFORE") -> the Reminders sheet's label. */
+export const mapReminderFromBackend = (reminder: string): string =>
+  REMINDER_ENUM_LABELS[reminder] || reminder;
+
+/** "18:00" -> "6:00 PM". Anything that is not 24-hour HH:mm is returned as is. */
+export const formatTimeTo12Hour = (time?: string | null): string | undefined => {
+  if (!time) return undefined;
+  const match = time.trim().match(/^([01]?\d|2[0-3]):([0-5]\d)$/);
+  if (!match) return time;
+  const hours = Number(match[1]);
+  const suffix = hours >= 12 ? 'PM' : 'AM';
+  const h12 = hours % 12 === 0 ? 12 : hours % 12;
+  return `${h12}:${match[2]} ${suffix}`;
+};
+
 // 4. Map reminder labels to backend enum
 export const mapReminderToBackend = (reminderStr: string): string | null => {
   if (!reminderStr) return null;
+  if (REMINDER_ENUM_LABELS[reminderStr.trim()]) return reminderStr.trim();
   const norm = reminderStr.toLowerCase().replace(/['’]/g, "'").trim();
-  if (norm.includes('due') || norm.includes("it's due")) return 'AT_DUE';
-  if (norm.includes('1 hour') || norm.includes('one hour')) return 'ONE_HOUR_BEFORE';
+  // "On the morning it's due" also contains "due": check it first.
   if (norm.includes('morning')) return 'MORNING_OF';
+  if (norm.includes('1 hour') || norm.includes('one hour')) return 'ONE_HOUR_BEFORE';
+  if (norm.includes('due') || norm.includes("it's due")) return 'AT_DUE';
   if (norm.includes('1 day') || norm.includes('one day')) return 'ONE_DAY_BEFORE';
   if (norm.includes('1 week') || norm.includes('one week')) return 'ONE_WEEK_BEFORE';
   if (norm.includes('custom')) return 'CUSTOM';

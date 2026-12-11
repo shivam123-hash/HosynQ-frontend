@@ -40,7 +40,36 @@ export interface VaultLifeProfileDocSummary {
   daysRemaining?: number | null;
   hasFile?: boolean;
   fileUrl?: string | null;
+  /** Last four digits; the list never carries the whole number. */
+  last4?: string | null;
+  label?: string | null;
+  /** Members an insurance policy covers, besides its owner. */
+  coveredMemberIds?: string[];
 }
+
+/**
+ * GET /vault/life-profile-documents sends the owner as `member: { id, fullName }` and the days
+ * left as `daysLeft`; the screens read memberId, memberName, daysRemaining and isExpired.
+ * Without this the names came out blank ("'s Passports", "Member") and the member chips
+ * matched nothing ("No documents found").
+ */
+export const normalizeLifeProfileDoc = (raw: any): VaultLifeProfileDocSummary => {
+  const daysLeft =
+    typeof raw?.daysRemaining === 'number'
+      ? raw.daysRemaining
+      : typeof raw?.daysLeft === 'number'
+      ? raw.daysLeft
+      : null;
+  return {
+    ...raw,
+    memberId: raw?.memberId ?? raw?.member?.id,
+    memberName: raw?.memberName ?? raw?.member?.fullName ?? raw?.ownerName ?? undefined,
+    daysRemaining: daysLeft,
+    isExpired: raw?.isExpired ?? (daysLeft !== null ? daysLeft < 0 : undefined),
+    last4: raw?.last4 ?? null,
+    coveredMemberIds: Array.isArray(raw?.coveredMemberIds) ? raw.coveredMemberIds : [],
+  };
+};
 
 export interface VaultItemApi {
   id: string;
@@ -251,7 +280,10 @@ const vaultServices = {
         API_ROUTES.VAULT_LIFE_PROFILE_DOCS,
         { params }
       );
-      return res.data;
+      return {
+        ...res.data,
+        documents: (res.data?.documents || []).map(normalizeLifeProfileDoc),
+      };
     }),
 
   /** 3. Scan / upload file (POST /api/v1/family/members/:memberId/documents/scan) */

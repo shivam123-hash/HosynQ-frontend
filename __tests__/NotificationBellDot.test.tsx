@@ -41,20 +41,47 @@ describe('unread notifications for every tab', () => {
     expect(state.unreadCount).toBe(2);
   });
 
-  it('the bell shows no dot unless told there are unread notifications', () => {
-    const dots = (el: React.ReactElement) => {
-      let tree: renderer.ReactTestRenderer;
-      act(() => {
-        tree = renderer.create(el);
-      });
-      return tree!.root.findAll(
-        (n) =>
-          typeof n.type === 'string' &&
-          JSON.stringify(n.props.style || '').includes('"borderRadius":4'),
-      ).length;
-    };
-    const none = dots(<AppTopBar />);
-    const some = dots(<AppTopBar hasUnreadNotifications unreadCount={2} />);
-    expect(some).toBeGreaterThan(none);
+  const render = (el: React.ReactElement) => {
+    let tree: renderer.ReactTestRenderer;
+    act(() => {
+      tree = renderer.create(el);
+    });
+    return tree!;
+  };
+  const badgeText = (tree: renderer.ReactTestRenderer) => {
+    const badge = tree.root.findAll((n) => n.props.testID === 'notification-count-badge');
+    if (!badge.length) return null;
+    return badge[0].findAll((n) => typeof n.props.children === 'string')[0]?.props.children ?? null;
+  };
+  const bell = (tree: renderer.ReactTestRenderer) =>
+    tree.root.findAll((n) => n.props.accessibilityRole === 'button' && /^Notifications/.test(n.props.accessibilityLabel || ''))[0];
+
+  it('the bell shows the unread number instead of a dot', () => {
+    const tree = render(<AppTopBar hasUnreadNotifications unreadCount={3} />);
+    expect(badgeText(tree)).toBe('3');
+    expect(bell(tree).props.accessibilityLabel).toBe('Notifications, 3 unread');
+  });
+
+  it('shows 99+ above 99', () => {
+    expect(badgeText(render(<AppTopBar hasUnreadNotifications unreadCount={140} />))).toBe('99+');
+  });
+
+  it('shows nothing when everything is read', () => {
+    const tree = render(<AppTopBar hasUnreadNotifications={false} unreadCount={0} />);
+    expect(badgeText(tree)).toBeNull();
+    expect(bell(tree).props.accessibilityLabel).toBe('Notifications');
+    const dots = tree.root.findAll(
+      (n) => typeof n.type === 'string' && JSON.stringify(n.props.style || '').includes('"borderRadius":4'),
+    );
+    expect(dots).toHaveLength(0);
+  });
+
+  it('falls back to the dot when a screen gives no count', () => {
+    const none = render(<AppTopBar />);
+    const some = render(<AppTopBar hasUnreadNotifications />);
+    const dots = (t: renderer.ReactTestRenderer) =>
+      t.root.findAll((n) => typeof n.type === 'string' && JSON.stringify(n.props.style || '').includes('"borderRadius":4')).length;
+    expect(dots(some)).toBeGreaterThan(dots(none));
+    expect(badgeText(some)).toBeNull();
   });
 });

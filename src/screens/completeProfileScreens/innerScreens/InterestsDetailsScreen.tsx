@@ -329,15 +329,21 @@ const InterestsDetailsScreen: React.FC<InterestsDetailsScreenProps> = ({
             </Text>
           </View>
 
-          <TouchableOpacity
-            activeOpacity={0.7}
-            onPress={onEditPress}
-            style={styles.headerCircleBtn}
-            accessibilityRole="button"
-            accessibilityLabel="Edit interests"
-          >
-            <Feather name="edit-2" size={18} color="#F0913A" />
-          </TouchableOpacity>
+          {/* Edit appears once something is chosen; until then "Choose favorites" is the way in.
+              The empty slot keeps the title centred. */}
+          {groupedCategories.length > 0 ? (
+            <TouchableOpacity
+              activeOpacity={0.7}
+              onPress={onEditPress}
+              style={styles.headerCircleBtn}
+              accessibilityRole="button"
+              accessibilityLabel="Edit interests"
+            >
+              <Feather name="edit-2" size={18} color="#F0913A" />
+            </TouchableOpacity>
+          ) : (
+            <View style={styles.headerSlot} />
+          )}
         </View>
 
         <ScrollView
@@ -481,6 +487,10 @@ const styles = StyleSheet.create({
     borderColor: '#1E324A',
     justifyContent: 'center',
     alignItems: 'center',
+  },
+  headerSlot: {
+    width: 44,
+    height: 44,
   },
   headerTitleContainer: {
     flex: 1,

@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useEffect } from 'react';
+import React, { useState, useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import {
   StyleSheet,
   ScrollView,
@@ -16,7 +16,6 @@ import {
   BriefDueTasks,
   BriefWatchOutList,
   BriefSmartSuggestion,
-  BriefHowMadeCard,
   BriefWeekDayByDay,
   BriefWhoWorkload,
   BriefComingUpList,
@@ -48,6 +47,15 @@ import {
   shouldFetchBrief,
 } from '../../../redux/features/home/briefSlice';
 import type { BriefPeriod } from '../../../services/homeServices';
+import ReminderDetailModal from '../needsAttentionScreen/ReminderDetailModal';
+import {
+  describeRange,
+  mapComingUp,
+  mapMemberWorkload,
+  mapMonthStats,
+  mapWeekDays,
+  nextMonthTitle,
+} from './briefPayloadMappers';
 import { EMPTY_CHECKLIST } from './mockData';
 
 export interface YourBriefScreenProps {
@@ -62,7 +70,33 @@ export interface YourBriefScreenProps {
   onAddEvent?: () => void;
   onSelectEvent?: (event: CalendarEvent) => void;
   onSelectTask?: (task: TaskItem) => void;
+  /**
+   * Opens a Vault item or Life Profile document from "Watch out for" on its own Vault detail,
+   * e.g. an expired passport. Without it they open the Vault documents list fallback (nothing).
+   */
+  onOpenVaultItem?: (item: { source: 'VAULT' | 'LIFE_PROFILE'; id: string; title: string; group?: string | null; memberId?: string | null }) => void;
 }
+
+const WATCH_OUT_ICON: Record<string, string> = {
+  TASK: 'check-square',
+  REMINDER: 'bell',
+  VAULT: 'file-text',
+  LIFE_PROFILE: 'file-text',
+  IMPORTANT_DATE: 'gift',
+};
+
+/** "Overdue by 3 days", "Today", "Tomorrow", "In 5 days" from the backend's daysLeft. */
+const describeDaysLeft = (daysLeft: unknown, source: string): string => {
+  if (typeof daysLeft !== 'number') return '';
+  const expired = source === 'VAULT' || source === 'LIFE_PROFILE';
+  if (daysLeft < 0) {
+    const n = Math.abs(daysLeft);
+    return `${expired ? 'Expired' : 'Overdue by'} ${n} day${n === 1 ? '' : 's'}${expired ? ' ago' : ''}`;
+  }
+  if (daysLeft === 0) return 'Today';
+  if (daysLeft === 1) return 'Tomorrow';
+  return `In ${daysLeft} days`;
+};
 
 const YourBriefScreen: React.FC<YourBriefScreenProps> = ({
   initialTimeframe = 'today',
@@ -76,6 +110,7 @@ const YourBriefScreen: React.FC<YourBriefScreenProps> = ({
   onAddEvent,
   onSelectEvent,
   onSelectTask,
+  onOpenVaultItem,
 }) => {
   const [selectedTimeframe, setSelectedTimeframe] = useState<BriefTimeframe>(initialTimeframe);
   const [isLoading, setIsLoading] = useState<boolean>(forceLoading);
@@ -100,7 +135,7 @@ const YourBriefScreen: React.FC<YourBriefScreenProps> = ({
   const [monthStats, setMonthStats] = useState<MonthStatItem[]>([]);
   const [monthMembers, setMonthMembers] = useState<MemberWorkload[]>([]);
   const [monthComingUp, setMonthComingUp] = useState<BriefComingUpItem[]>([]);
-  const [basedOn, setBasedOn] = useState<{ events: number; tasks: number }>({ events: 0, tasks: 0 });
+  const [monthComingTitle, setMonthComingTitle] = useState<string>('Coming next month');
   const [dynamicDateRange, setDynamicDateRange] = useState<string>('');
   const [dynamicUpdatedAt, setDynamicUpdatedAt] = useState<string>('');
 
@@ -130,14 +165,6 @@ const YourBriefScreen: React.FC<YourBriefScreenProps> = ({
           else if (timeframe === 'month') setMonthAiText('Nothing is planned or due this month.');
         }
 
-        // basedOn counts
-        if (payload.basedOn) {
-          setBasedOn({
-            events: typeof payload.basedOn.events === 'number' ? payload.basedOn.events : 0,
-            tasks: typeof payload.basedOn.tasks === 'number' ? payload.basedOn.tasks : 0,
-          });
-        }
-
         // Updated at timestamp
         if (payload.updatedAt) {
           try {
@@ -149,8 +176,10 @@ const YourBriefScreen: React.FC<YourBriefScreenProps> = ({
           }
         }
 
-        // Date range
-        if (payload.range?.from) {
+        // Date range: "10 Dec – 16 Dec" for the week, "December 2026" for the month.
+        if (timeframe !== 'today' && payload.range?.from) {
+          setDynamicDateRange(describeRange(timeframe, payload.range));
+        } else if (payload.range?.from) {
           try {
             const d = new Date(payload.range.from);
             const dateStr = d.toLocaleDateString('en-US', {
@@ -201,12 +230,21 @@ const YourBriefScreen: React.FC<YourBriefScreenProps> = ({
         // 3. Watch out for alerts (backend key: 'watchOutFor' or 'watchOut')
         const watchList = payload.watchOutFor ?? payload.watchOut ?? [];
         if (Array.isArray(watchList)) {
-          const wList: BriefWatchOutItem[] = watchList.map((w: any, idx: number) => ({
-            id: w.id || w._id || `watch-${idx}`,
-            title: w.title || w.name || 'Alert',
-            subtitle: w.subtitle || w.description || '',
-            iconName: w.iconName || (w.type === 'BILL' ? 'clock' : 'alert-circle'),
-          }));
+          const wList: BriefWatchOutItem[] = watchList.map((w: any, idx: number) => {
+            const source = String(w.source || '').toUpperCase();
+            return {
+              // key is unique across sources ("TASK:<id>"); id alone can repeat (a vault item's two dates).
+              id: w.key || w.id || w._id || `watch-${idx}`,
+              rawId: w.id || w._id,
+              source,
+              group: w.group ?? null,
+              memberId: w.people?.[0]?.memberId ?? w.memberId ?? null,
+              title: w.title || w.name || 'Alert',
+              subtitle: w.subtitle || w.description || describeDaysLeft(w.daysLeft, source),
+              isOverdue: typeof w.daysLeft === 'number' && w.daysLeft < 0,
+              iconName: w.iconName || WATCH_OUT_ICON[source] || (w.type === 'BILL' ? 'clock' : 'alert-circle'),
+            };
+          });
           setWatchOutList(wList);
         } else {
           setWatchOutList([]);
@@ -232,30 +270,16 @@ const YourBriefScreen: React.FC<YourBriefScreenProps> = ({
           else if (timeframe === 'month') setMonthSuggestion(null);
         }
 
-        // 5. Week & Month specific data
-        if (Array.isArray(payload.days)) {
-          setWeekDays(payload.days);
-        } else {
-          setWeekDays([]);
-        }
-        if (Array.isArray(payload.members)) {
-          if (timeframe === 'week') setWeekMembers(payload.members);
-          else if (timeframe === 'month') setMonthMembers(payload.members);
-        } else {
-          if (timeframe === 'week') setWeekMembers([]);
-          else if (timeframe === 'month') setMonthMembers([]);
-        }
-        if (Array.isArray(payload.comingUp)) {
-          if (timeframe === 'week') setWeekComingUp(payload.comingUp);
-          else if (timeframe === 'month') setMonthComingUp(payload.comingUp);
-        } else {
-          if (timeframe === 'week') setWeekComingUp([]);
-          else if (timeframe === 'month') setMonthComingUp([]);
-        }
-        if (Array.isArray(payload.stats)) {
-          setMonthStats(payload.stats);
-        } else {
-          setMonthStats([]);
+        // 5. Week & Month: the backend's own shapes, mapped for the cards.
+        if (timeframe === 'week') {
+          setWeekDays(mapWeekDays(payload.dayByDay));
+          setWeekMembers(mapMemberWorkload(payload.whoIsDoingWhat, 'week'));
+          setWeekComingUp(mapComingUp(payload.comingUp));
+        } else if (timeframe === 'month') {
+          setMonthStats(mapMonthStats(payload));
+          setMonthMembers(mapMemberWorkload(payload.whoGotThingsDone, 'month'));
+          setMonthComingUp(mapComingUp(payload.nextMonth?.items));
+          setMonthComingTitle(nextMonthTitle(payload.nextMonth));
         }
       }
     }
@@ -274,9 +298,31 @@ const YourBriefScreen: React.FC<YourBriefScreenProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedPeriod, isTest, forceLoading, isEmpty, dispatch]);
 
+  // The other two tabs load in the background once the screen opens, so switching
+  // Today / Week / Month shows data at once instead of a loader (like Tasks).
+  const briefPeriods = useAppSelector((state: any) => state.brief?.periods);
+  useEffect(() => {
+    if (isTest || forceLoading || isEmpty) return;
+    (['TODAY', 'WEEK', 'MONTH'] as BriefPeriod[]).forEach((period) => {
+      if (period !== selectedPeriod && shouldFetchBrief(briefPeriods?.[period])) {
+        dispatch(fetchBriefThunk({ period }));
+      }
+    });
+    // Once, when the screen opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // A new tab starts at its top, like the Tasks tabs.
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  useEffect(() => {
+    scrollRef.current?.scrollTo({ y: 0, animated: false });
+  }, [selectedTimeframe]);
+
   // Show cached data instantly; re-apply only when the data really changed
   // (the slice keeps the same payload object when a refetch returns identical data).
-  useEffect(() => {
+  // Layout effect: the new tab's data is in place before the first frame is drawn,
+  // so the previous tab's date range never flashes.
+  useLayoutEffect(() => {
     if (cachedPayload) {
       applyBriefPayload(selectedTimeframe, cachedPayload);
     }
@@ -341,6 +387,53 @@ const YourBriefScreen: React.FC<YourBriefScreenProps> = ({
       setSelectedEventForDetail(calEvent);
     }
   };
+
+  const [reminderForDetail, setReminderForDetail] = useState<string | null>(null);
+
+  /** Each "Watch out for" item opens where it lives: a task, a reminder, the Vault, or the calendar. */
+  const handleWatchOutPress = (item: BriefWatchOutItem) => {
+    const id = item.rawId || item.id;
+    switch (item.source) {
+      case 'REMINDER':
+        setReminderForDetail(id);
+        return;
+      case 'VAULT':
+      case 'LIFE_PROFILE':
+        onOpenVaultItem?.({
+          source: item.source,
+          id,
+          title: item.title,
+          group: item.group,
+          memberId: item.memberId,
+        });
+        return;
+      case 'IMPORTANT_DATE':
+        // Birthdays and anniversaries live on the calendar.
+        onOpenCalendar?.();
+        return;
+      default:
+        handleOpenTaskDetail({
+          id,
+          title: item.title,
+          dueDate: item.subtitle,
+          isOverdue: item.isOverdue,
+          priority: 'high',
+        });
+    }
+  };
+
+  /** "Coming up" (week and month): a task, a birthday/anniversary, or a Vault date. */
+  const handleComingUpPress = (item: BriefComingUpItem) =>
+    handleWatchOutPress({
+      id: item.id,
+      rawId: item.rawId,
+      source: item.source,
+      group: item.group,
+      memberId: item.memberId,
+      title: item.title,
+      subtitle: item.subtitle,
+      iconName: item.iconName,
+    });
 
   const handleOpenTaskDetail = (task: Partial<BriefTaskItem> & { title: string }) => {
     const taskItem = toTaskItem(task);
@@ -471,6 +564,7 @@ const YourBriefScreen: React.FC<YourBriefScreenProps> = ({
 
       {/* Main Content Area */}
       <ScrollView
+        ref={scrollRef}
         style={styles.scrollArea}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
@@ -515,47 +609,14 @@ const YourBriefScreen: React.FC<YourBriefScreenProps> = ({
               onTaskPress={(task) => handleOpenTaskDetail(task)}
             />
 
-            <BriefWatchOutList
-              items={watchOutList}
-              onItemPress={(item) => {
-                if (
-                  item.title.toLowerCase().includes('event') ||
-                  item.title.toLowerCase().includes('ptm')
-                ) {
-                  handleOpenEventDetail({
-                    title: item.title,
-                    location: item.subtitle,
-                  });
-                } else {
-                  handleOpenTaskDetail({
-                    id: item.id,
-                    title: item.title,
-                    dueDate: item.subtitle,
-                    priority: 'high',
-                  });
-                }
-              }}
-            />
+            <BriefWatchOutList items={watchOutList} onItemPress={handleWatchOutPress} />
 
             {todaySuggestion && (todaySuggestion.text || (todaySuggestion as any).description) ? (
               <BriefSmartSuggestion
                 sectionTitle="Suggested for today"
                 suggestion={todaySuggestion}
-                onConfirm={() => Alert.alert('Confirmed', 'Suggestion confirmed.')}
-                onIgnore={() => Alert.alert('Ignored', 'Suggestion dismissed.')}
               />
             ) : null}
-
-            <BriefHowMadeCard
-              description={`From ${basedOn.tasks} tasks and ${basedOn.events} events in your family’s HosynQ. Nothing from outside the app.`}
-              textColor="#C9D1DC"
-              onFeedback={(useful) =>
-                Alert.alert(
-                  'Thank you',
-                  useful ? 'Glad this was helpful!' : 'Thanks for your feedback.'
-                )
-              }
-            />
           </>
         ) : selectedTimeframe === 'week' ? (
           // ================= Week View (Pic 2) =================
@@ -576,48 +637,15 @@ const YourBriefScreen: React.FC<YourBriefScreenProps> = ({
             <BriefComingUpList
               sectionTitle="Coming up"
               items={weekComingUp}
-              onItemPress={(item) => {
-                if (
-                  item.iconName === 'calendar' ||
-                  item.title.toLowerCase().includes('birthday') ||
-                  item.title.toLowerCase().includes('ptm')
-                ) {
-                  handleOpenEventDetail({
-                    id: item.id,
-                    title: item.title,
-                    location: item.subtitle,
-                  });
-                } else {
-                  handleOpenTaskDetail({
-                    id: item.id,
-                    title: item.title,
-                    dueDate: item.subtitle,
-                    priority: item.isWarning ? 'high' : 'medium',
-                  });
-                }
-              }}
+              onItemPress={handleComingUpPress}
             />
 
             {weekSuggestion && (weekSuggestion.text || (weekSuggestion as any).description) ? (
               <BriefSmartSuggestion
                 sectionTitle="Suggested this week"
                 suggestion={weekSuggestion}
-                onConfirm={() =>
-                  Alert.alert('Confirmed', 'Suggestion confirmed.')
-                }
-                onIgnore={() => Alert.alert('Ignored', 'Suggestion dismissed.')}
               />
             ) : null}
-
-            <BriefHowMadeCard
-              description={`From ${basedOn.tasks} tasks and ${basedOn.events} events planned for this week.`}
-              onFeedback={(useful) =>
-                Alert.alert(
-                  'Thank you',
-                  useful ? 'Glad this was helpful!' : 'Thanks for your feedback.'
-                )
-              }
-            />
           </>
         ) : (
           // ================= Month View (Pic 4) =================
@@ -636,54 +664,34 @@ const YourBriefScreen: React.FC<YourBriefScreenProps> = ({
             />
 
             <BriefComingUpList
-              sectionTitle="Coming in November"
+              sectionTitle={monthComingTitle}
               items={monthComingUp}
-              onItemPress={(item) => {
-                if (
-                  item.iconName === 'calendar' ||
-                  item.title.toLowerCase().includes('birthday') ||
-                  item.title.toLowerCase().includes('ptm')
-                ) {
-                  handleOpenEventDetail({
-                    id: item.id,
-                    title: item.title,
-                    location: item.subtitle,
-                  });
-                } else {
-                  handleOpenTaskDetail({
-                    id: item.id,
-                    title: item.title,
-                    dueDate: item.subtitle,
-                    priority: item.isWarning ? 'high' : 'medium',
-                  });
-                }
-              }}
+              onItemPress={handleComingUpPress}
             />
 
             {monthSuggestion && (monthSuggestion.text || (monthSuggestion as any).description) ? (
               <BriefSmartSuggestion
                 sectionTitle="Suggested this month"
                 suggestion={monthSuggestion}
-                onConfirm={() =>
-                  Alert.alert('Confirmed', 'Suggestion confirmed.')
-                }
-                onIgnore={() => Alert.alert('Ignored', 'Suggestion dismissed.')}
               />
             ) : null}
-
-            <BriefHowMadeCard
-              description={`From ${basedOn.tasks} tasks and ${basedOn.events} events planned for this month.`}
-              textColor="#B6B8B8"
-              onFeedback={(useful) =>
-                Alert.alert(
-                  'Thank you',
-                  useful ? 'Glad this was helpful!' : 'Thanks for your feedback.'
-                )
-              }
-            />
           </>
         )}
       </ScrollView>
+
+      {/* Reminder from "Watch out for" (GET /reminders/:id, PATCH, DELETE) */}
+      {reminderForDetail && (
+        <ReminderDetailModal
+          visible={Boolean(reminderForDetail)}
+          reminderId={reminderForDetail}
+          onClose={() => setReminderForDetail(null)}
+          onUpdated={() => dispatch(fetchBriefThunk({ period: selectedPeriod }))}
+          onDeleted={() => {
+            setReminderForDetail(null);
+            dispatch(fetchBriefThunk({ period: selectedPeriod }));
+          }}
+        />
+      )}
 
       {/* Task Detail Modal */}
       {selectedTaskForDetail && (

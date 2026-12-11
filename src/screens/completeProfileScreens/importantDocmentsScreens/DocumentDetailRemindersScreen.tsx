@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import DocumentVisibilityRow from './DocumentVisibilityRow';
+import type { Visibility } from '../../../components/VisibilityDropdown';
 import {
   View,
   Text,
@@ -20,6 +22,8 @@ import ReminderPillsSelector from '../components/ReminderPillsSelector';
 import { appAlert } from '../../../components/AppAlert';
 
 export interface DocumentDetailRemindersScreenProps {
+  /** Who can see the document, as saved; shown when given. */
+  visibility?: Visibility;
   documentTitle?: string;
   userName?: string;
   fileName?: string;
@@ -28,6 +32,8 @@ export interface DocumentDetailRemindersScreenProps {
   /** Every uploaded page (front, back). Takes precedence over fileUri. */
   pages?: DocumentPage[];
   documentNumber?: string;
+  /** True only when the backend sent the number masked; then a lock is shown. */
+  isNumberMasked?: boolean;
   issuedDate?: string;
   expiryDate?: string;
   selectedReminders?: string[];
@@ -54,6 +60,7 @@ const DocumentDetailRemindersScreen: React.FC<
   fileUri,
   pages: pagesProp,
   documentNumber = '•••• •••• ----',
+  isNumberMasked = true,
   issuedDate = '—',
   expiryDate = '—',
   selectedReminders: initialReminders,
@@ -68,6 +75,7 @@ const DocumentDetailRemindersScreen: React.FC<
   onRemindAssignPress,
   onEditPress,
   onSave,
+  visibility,
 }) => {
   const insets = useSafeAreaInsets();
   const [isImageViewerVisible, setIsImageViewerVisible] = useState(false);
@@ -216,7 +224,7 @@ const DocumentDetailRemindersScreen: React.FC<
               <Text style={styles.detailLabel}>Passport number</Text>
               <Text style={styles.detailValue}>{documentNumber}</Text>
             </View>
-            <Feather name="lock" size={15} color="#64748B" />
+            {isNumberMasked ? <Feather name="lock" size={15} color="#64748B" /> : null}
           </View>
 
           {/* Divider */}
@@ -315,6 +323,7 @@ const DocumentDetailRemindersScreen: React.FC<
             />
           </View>
         </View>
+        <DocumentVisibilityRow visibility={visibility} />
       </ScrollView>
 
       {/* Bottom Action Button (Edit / Save) */}

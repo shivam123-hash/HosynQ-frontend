@@ -8,6 +8,8 @@ export interface DiscardChangesModalProps {
   subtitle?: string;
   onKeepEditing: () => void;
   onDiscard: () => void;
+  /** false renders the dialog as an in-place overlay instead of a native Modal. */
+  asModal?: boolean;
 }
 
 const DiscardChangesModal: React.FC<DiscardChangesModalProps> = ({
@@ -16,6 +18,7 @@ const DiscardChangesModal: React.FC<DiscardChangesModalProps> = ({
   subtitle = 'You haven’t saved it yet. If you leave now, what you typed will be lost.',
   onKeepEditing,
   onDiscard,
+  asModal = true,
 }) => {
   return (
     <AppDialog
@@ -38,6 +41,7 @@ const DiscardChangesModal: React.FC<DiscardChangesModalProps> = ({
       secondaryButtonAccessibilityLabel="Discard"
       onSecondaryPress={onDiscard}
       onClose={onKeepEditing}
+      asModal={asModal}
     />
   );
 };

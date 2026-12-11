@@ -701,10 +701,13 @@ describe('Add Flow Components (ADD-01 to ADD-25)', () => {
           : n.props.children
       );
 
-    expect(texts).toContain('Saved. Nothing to add.');
+    // Nothing is saved by /documents/read, so the screen must not say "Saved".
+    expect(texts).toContain('Nothing to add');
     expect(texts).toContain(
-      'We didn’t find any dates, tasks or reminders in this photo. It’s saved in Family Vault › Photos.'
+      'We didn’t find any dates, tasks or reminders in this photo. It isn’t saved yet. Tap Save to Family Vault to keep it in Documents.'
     );
+    expect(texts).toContain('Photo · Not saved yet');
+    expect(texts).not.toContain('Saved. Nothing to add.');
     expect(texts).toContain('IMG_2041.jpg');
     expect(texts).toContain('Done');
     expect(texts).toContain('Open in Family Vault');
@@ -1189,6 +1192,247 @@ describe('Add Flow Components (ADD-01 to ADD-25)', () => {
 
     await ReactTestRenderer.act(async () => {
       renderer.unmount();
+    });
+  });
+  describe('Scan read outcomes and error handling', () => {
+    const PHOTO = { uri: 'file:///scan.jpg', name: 'scan.jpg', type: 'image/jpeg', size: 400000 };
+    const allTexts = (r: ReactTestRenderer.ReactTestRenderer) =>
+      r.root
+        .findAllByType(Text)
+        .map((n) => (Array.isArray(n.props.children) ? n.props.children.join('') : n.props.children));
+    const pressByLabel = async (r: ReactTestRenderer.ReactTestRenderer, label: string) => {
+      const btn = r.root.findAllByType(TouchableOpacity).find((t) => t.props.accessibilityLabel === label);
+      expect(btn).toBeTruthy();
+      await ReactTestRenderer.act(async () => {
+        btn?.props.onPress();
+        await Promise.resolve();
+      });
+    };
+    const flush = async () => {
+      await ReactTestRenderer.act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+    };
+
+    afterEach(() => jest.restoreAllMocks());
+
+    it('shows "We couldn’t read this" when the server says UNREADABLE, not "Nothing to add"', async () => {
+      jest.spyOn(documentsServices, 'readDocument').mockResolvedValue({
+        success: true, status: 'UNREADABLE', scanId: 'scan-1', documentTitle: 'scan.jpg', items: [],
+      } as any);
+      const r = await renderWithProvider(
+        <ScanDocumentModal visible onClose={jest.fn()} onItemsAdded={jest.fn()} uploadedFile={PHOTO} />,
+      );
+      await flush();
+      const texts = allTexts(r);
+      expect(texts).toContain('We couldn’t read this');
+      expect(texts).not.toContain('Nothing to add');
+      expect(texts).toContain('Scan again');
+      await ReactTestRenderer.act(async () => r.unmount());
+    });
+
+    it('labels a PDF with nothing found as a PDF that is not saved yet', async () => {
+      jest.spyOn(documentsServices, 'readDocument').mockResolvedValue({
+        success: true, status: 'NOTHING_FOUND', scanId: 'scan-2', documentTitle: 'letter.pdf', items: [],
+      } as any);
+      const r = await renderWithProvider(
+        <ScanDocumentModal
+          visible onClose={jest.fn()} onItemsAdded={jest.fn()}
+          uploadedFile={{ uri: 'file:///letter.pdf', name: 'letter.pdf', type: 'application/pdf' }}
+        />,
+      );
+      await flush();
+      const texts = allTexts(r);
+      expect(texts).toContain('Nothing to add');
+      expect(texts).toContain('PDF · Not saved yet');
+      expect(texts).toContain('Save to Family Vault');
+      await ReactTestRenderer.act(async () => r.unmount());
+    });
+
+    it('on a network error shows "Couldn’t connect" (never the raw "Network Error") and Try again resends the same file', async () => {
+      const readSpy = jest
+        .spyOn(documentsServices, 'readDocument')
+        .mockRejectedValueOnce(Object.assign(new Error('Network Error'), { code: 'ERR_NETWORK' }))
+        .mockResolvedValueOnce({
+          success: true, status: 'FOUND', scanId: 'scan-3', documentTitle: 'Bill',
+          items: [{ id: 'i1', kind: 'TASK', title: 'Pay bill', date: '2026-12-28', confidence: 'HIGH' }],
+        } as any);
+      const r = await renderWithProvider(
+        <ScanDocumentModal visible onClose={jest.fn()} onItemsAdded={jest.fn()} uploadedFile={PHOTO} />,
+      );
+      await flush();
+      let texts = allTexts(r);
+      expect(texts).toContain('Couldn’t connect');
+      expect(texts).not.toContain('Network Error');
+      expect(texts).toContain('Try again');
+      expect(texts).not.toContain('Scan again');
+
+      await pressByLabel(r, 'Try again');
+      await flush();
+      expect(readSpy).toHaveBeenCalledTimes(2);
+      expect(readSpy.mock.calls[1][0]).toEqual(PHOTO);
+      texts = allTexts(r);
+      expect(texts).toContain('Pay bill');
+      await ReactTestRenderer.act(async () => r.unmount());
+    });
+
+    it('on a timeout says it took too long and offers Try again', async () => {
+      jest.spyOn(documentsServices, 'readDocument').mockRejectedValue(
+        Object.assign(new Error('timeout of 60000ms exceeded'), { code: 'ECONNABORTED' }),
+      );
+      const r = await renderWithProvider(
+        <ScanDocumentModal visible onClose={jest.fn()} onItemsAdded={jest.fn()} uploadedFile={PHOTO} />,
+      );
+      await flush();
+      const texts = allTexts(r);
+      expect(texts).toContain('This is taking too long');
+      expect(texts).toContain('Try again');
+      expect(texts.join(' ')).not.toMatch(/60000ms/);
+      await ReactTestRenderer.act(async () => r.unmount());
+    });
+
+    it('a file the server refuses shows its message and Scan again (retrying the same file would not help)', async () => {
+      jest.spyOn(documentsServices, 'readDocument').mockRejectedValue({
+        message: 'Request failed with status code 400',
+        response: { status: 400, data: { message: 'That file is larger than 15 MB. Choose a smaller one.' } },
+      });
+      const r = await renderWithProvider(
+        <ScanDocumentModal visible onClose={jest.fn()} onItemsAdded={jest.fn()} uploadedFile={PHOTO} />,
+      );
+      await flush();
+      const texts = allTexts(r);
+      expect(texts).toContain('This file is too big');
+      expect(texts).toContain('That file is larger than 15 MB. Choose a smaller one.');
+      expect(texts).toContain('Scan again');
+      expect(texts).not.toContain('Try again');
+      await ReactTestRenderer.act(async () => r.unmount());
+    });
+
+    // The read response the server sends for an electricity bill with no dates in it.
+    const BILL_READ = {
+      success: true,
+      status: 'NOTHING_FOUND',
+      scanId: 'c4da6b52-43a3-4086-a6b6-6961428383a4',
+      documentTitle: 'TGSPDCL Electricity Bill',
+      pageCount: 1,
+      items: [],
+      vaultPrefill: { recommended: true, title: 'TGSPDCL Electricity Bill', hasExpiry: false, dueOn: null },
+      documentInfo: { type: 'BILL', category: 'OTHER', number: '042827142', nameOnDocument: 'VASEPALLY SRINIVASU REDDY' },
+    };
+
+    it('shows the bill type, its number and the name on it, and says it goes under Bills', async () => {
+      jest.spyOn(documentsServices, 'readDocument').mockResolvedValue(BILL_READ as any);
+      const r = await renderWithProvider(
+        <ScanDocumentModal visible onClose={jest.fn()} onItemsAdded={jest.fn()} uploadedFile={PHOTO} />,
+      );
+      await flush();
+      const texts = allTexts(r);
+      expect(texts).toContain('Nothing to add');
+      expect(texts).toContain('TGSPDCL Electricity Bill');
+      expect(texts).toContain('Bill · Photo · Not saved yet');
+      expect(texts).toContain('No. 042827142');
+      expect(texts).toContain('VASEPALLY SRINIVASU REDDY');
+      expect(texts.some((t) => typeof t === 'string' && t.includes('keep it in Bills & warranties'))).toBe(true);
+      await ReactTestRenderer.act(async () => r.unmount());
+    });
+
+    it('Save to Family Vault files a bill under WARRANTIES_BILLS with its number and name in the notes', async () => {
+      jest.spyOn(documentsServices, 'readDocument').mockResolvedValue(BILL_READ as any);
+      const saveSpy = jest.spyOn(documentsServices, 'saveDocument').mockResolvedValue({ success: true } as any);
+      const r = await renderWithProvider(
+        <ScanDocumentModal visible onClose={jest.fn()} onItemsAdded={jest.fn()} onOpenVault={jest.fn()} uploadedFile={PHOTO} />,
+      );
+      await flush();
+      await pressByLabel(r, 'Open in Family Vault');
+      await flush();
+      expect(saveSpy).toHaveBeenCalledTimes(1);
+      const vault = (saveSpy.mock.calls[0][0] as any).vault;
+      expect((saveSpy.mock.calls[0][0] as any).scanId).toBe(BILL_READ.scanId);
+      expect(vault.category).toBe('WARRANTIES_BILLS');
+      expect(vault.title).toBe('TGSPDCL Electricity Bill');
+      expect(vault.hasExpiry).toBe(false);
+      expect(vault.dueOn).toBeUndefined();
+      expect(vault.notes).toBe('Number: 042827142\nName on document: VASEPALLY SRINIVASU REDDY');
+      await ReactTestRenderer.act(async () => r.unmount());
+    });
+
+    it('Save to Family Vault keeps the due date the server read, with reminders', async () => {
+      jest.spyOn(documentsServices, 'readDocument').mockResolvedValue({
+        ...BILL_READ,
+        vaultPrefill: { recommended: true, title: 'TGSPDCL Electricity Bill', hasExpiry: true, dueOn: '2026-12-28' },
+      } as any);
+      const saveSpy = jest.spyOn(documentsServices, 'saveDocument').mockResolvedValue({ success: true } as any);
+      const r = await renderWithProvider(
+        <ScanDocumentModal visible onClose={jest.fn()} onItemsAdded={jest.fn()} onOpenVault={jest.fn()} uploadedFile={PHOTO} />,
+      );
+      await flush();
+      await pressByLabel(r, 'Open in Family Vault');
+      await flush();
+      const vault = (saveSpy.mock.calls[0][0] as any).vault;
+      expect(vault.hasExpiry).toBe(true);
+      expect(vault.dueOn).toBe('2026-12-28');
+      expect(vault.reminderLeadDays).toEqual([30, 7]);
+      await ReactTestRenderer.act(async () => r.unmount());
+    });
+
+    it('shows only the last 4 digits of an ID number', async () => {
+      jest.spyOn(documentsServices, 'readDocument').mockResolvedValue({
+        ...BILL_READ,
+        documentTitle: 'Aadhaar',
+        documentInfo: { type: 'AADHAAR', number: '123456789012', nameOnDocument: 'ASHA RAO' },
+      } as any);
+      const r = await renderWithProvider(
+        <ScanDocumentModal visible onClose={jest.fn()} onItemsAdded={jest.fn()} uploadedFile={PHOTO} />,
+      );
+      await flush();
+      const texts = allTexts(r);
+      expect(texts).toContain('No. •••• 9012');
+      expect(texts.some((t) => typeof t === 'string' && t.includes('123456789012'))).toBe(false);
+      expect(texts).toContain('Aadhaar · Photo · Not saved yet');
+      await ReactTestRenderer.act(async () => r.unmount());
+    });
+
+    it('when the server says FOUND but sends no items, says the details could not load (not "Nothing to add")', async () => {
+      jest.spyOn(documentsServices, 'readDocument').mockResolvedValue({
+        ...BILL_READ,
+        status: 'FOUND',
+      } as any);
+      jest.spyOn(console, 'warn').mockImplementation(() => {});
+      const r = await renderWithProvider(
+        <ScanDocumentModal visible onClose={jest.fn()} onItemsAdded={jest.fn()} uploadedFile={PHOTO} />,
+      );
+      await flush();
+      const texts = allTexts(r);
+      expect(texts).toContain('Couldn’t load the details');
+      expect(texts).not.toContain('Nothing to add');
+      expect(texts).toContain('Save to Family Vault');
+      expect(texts).toContain('Add a task anyway');
+      await ReactTestRenderer.act(async () => r.unmount());
+    });
+
+    it('lists the Vault’s own categories on the found-items screen and picks Bills for a bill', async () => {
+      jest.spyOn(documentsServices, 'readDocument').mockResolvedValue({
+        ...BILL_READ,
+        status: 'FOUND',
+        items: [{ id: 'i1', kind: 'TASK', title: 'Pay bill', date: '2026-12-28', confidence: 'HIGH' }],
+      } as any);
+      const r = await renderWithProvider(
+        <ScanDocumentModal visible onClose={jest.fn()} onItemsAdded={jest.fn()} uploadedFile={PHOTO} />,
+      );
+      await flush();
+      const chips = r.root
+        .findAllByType(TouchableOpacity)
+        .filter((t) => String(t.props.accessibilityLabel || '').startsWith('Vault category '));
+      expect(chips.map((c) => c.props.accessibilityLabel)).toEqual([
+        'Vault category Documents',
+        'Vault category Insurance',
+        'Vault category Bills & warranties',
+        'Vault category Home assets',
+      ]);
+      const selected = chips.filter((c) => c.props.accessibilityState?.selected);
+      expect(selected.map((c) => c.props.accessibilityLabel)).toEqual(['Vault category Bills & warranties']);
+      await ReactTestRenderer.act(async () => r.unmount());
     });
   });
 });

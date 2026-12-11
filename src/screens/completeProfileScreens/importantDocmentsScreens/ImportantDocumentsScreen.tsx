@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -71,6 +71,7 @@ import {
   formatDisplayDateFromIso,
   getLastFourDigits,
   resolveDocumentFiles,
+  formatDocumentNumberForDisplay,
 } from './documentPayloadUtils';
 import {
   getDocumentVisibility,
@@ -124,7 +125,22 @@ export interface ImportantDocumentsScreenProps {
   onAddDocument?: () => void;
   onContinue?: (data: any) => void;
   onDocumentPress?: (documentId: string) => void;
+  /**
+   * A full document (as GET life-profile?section=documents&documentId= returns it), e.g. from the
+   * Family Vault: the screen opens straight on its edit form, prefilled from it on the first
+   * frame (no loader). Saving or closing the form returns to the opener.
+   */
+  initialEditDocument?: any;
 }
+
+const EDIT_STEP_FOR_TYPE: Record<string, ImportantDocsStep> = {
+  PASSPORT: 'add-passport',
+  VISA: 'add-visa',
+  DRIVING_LICENCE: 'add-driving-licence',
+  AADHAAR: 'add-aadhaar',
+  PAN: 'add-pan',
+  INSURANCE: 'add-insurance',
+};
 
 const ImportantDocumentsScreen: React.FC<ImportantDocumentsScreenProps> = ({
   memberId,
@@ -134,6 +150,7 @@ const ImportantDocumentsScreen: React.FC<ImportantDocumentsScreenProps> = ({
   onAddDocument,
   onContinue,
   onDocumentPress,
+  initialEditDocument,
 }) => {
   const insets = useSafeAreaInsets();
   const dispatch = useAppDispatch();
@@ -178,10 +195,17 @@ const ImportantDocumentsScreen: React.FC<ImportantDocumentsScreenProps> = ({
     }
   }, [dispatch, resolvedMemberId]);
 
-  const [currentStep, setCurrentStep] = useState<ImportantDocsStep>(initialStep);
+  // Opened on one document's edit form (initialEditDocument); leaving it returns to the opener.
+  const directEditStep: ImportantDocsStep | undefined = initialEditDocument
+    ? EDIT_STEP_FOR_TYPE[String(initialEditDocument.type || '').toUpperCase()]
+    : undefined;
+  const [currentStep, setCurrentStep] = useState<ImportantDocsStep>(directEditStep || initialStep);
+  const openedDirectRef = useRef(Boolean(directEditStep));
   const [returnStep, setReturnStep] = useState<ImportantDocsStep>('landing');
   const [isAddModalVisible, setIsAddModalVisible] = useState(false);
-  const [editingDocId, setEditingDocId] = useState<string | undefined>(undefined);
+  const [editingDocId, setEditingDocId] = useState<string | undefined>(
+    directEditStep ? initialEditDocument?.id : undefined
+  );
   const [isSaving, setIsSaving] = useState<boolean>(false);
   const [isDeleting, setIsDeleting] = useState<boolean>(false);
   const [showConsentModal, setShowConsentModal] = useState<boolean>(false);
@@ -257,15 +281,24 @@ const ImportantDocumentsScreen: React.FC<ImportantDocumentsScreenProps> = ({
     setIsAddModalVisible(true);
   };
 
+  // Prefilled from initialEditDocument when the screen opens straight on its edit form.
   const [savedPassport, setSavedPassport] = useState<PassportFormData | null>(
-    null,
+    () => (directEditStep === 'add-passport' ? (withDocumentVisibility(mapDocToPassportFormData(initialEditDocument), initialEditDocument) as any) ?? null : null)
   );
-  const [savedVisa, setSavedVisa] = useState<VisaFormData | null>(null);
-  const [savedDL, setSavedDL] = useState<DrivingLicenceFormData | null>(null);
-  const [savedAadhaar, setSavedAadhaar] = useState<AadhaarFormData | null>(null);
-  const [savedPan, setSavedPan] = useState<PanFormData | null>(null);
+  const [savedVisa, setSavedVisa] = useState<VisaFormData | null>(
+    () => (directEditStep === 'add-visa' ? (withDocumentVisibility(mapDocToVisaFormData(initialEditDocument, []), initialEditDocument) as any) ?? null : null)
+  );
+  const [savedDL, setSavedDL] = useState<DrivingLicenceFormData | null>(
+    () => (directEditStep === 'add-driving-licence' ? (withDocumentVisibility(mapDocToDLFormData(initialEditDocument), initialEditDocument) as any) ?? null : null)
+  );
+  const [savedAadhaar, setSavedAadhaar] = useState<AadhaarFormData | null>(
+    () => (directEditStep === 'add-aadhaar' ? (withDocumentVisibility(mapDocToAadhaarFormData(initialEditDocument), initialEditDocument) as any) ?? null : null)
+  );
+  const [savedPan, setSavedPan] = useState<PanFormData | null>(
+    () => (directEditStep === 'add-pan' ? (withDocumentVisibility(mapDocToPanFormData(initialEditDocument), initialEditDocument) as any) ?? null : null)
+  );
   const [savedInsurance, setSavedInsurance] = useState<InsuranceFormData | null>(
-    null,
+    () => (directEditStep === 'add-insurance' ? (withDocumentVisibility(mapDocToInsuranceFormData(initialEditDocument), initialEditDocument) as any) ?? null : null)
   );
 
   // Extract documents list safely from redux
@@ -439,6 +472,12 @@ const ImportantDocumentsScreen: React.FC<ImportantDocumentsScreenProps> = ({
         ]);
       } catch (fetchErr) {
         console.log('[ImportantDocuments] Error refreshing profile after patch:', fetchErr);
+      }
+
+      // Opened from the Vault straight on the edit form: saving goes back there.
+      if (directEditStep) {
+        setCurrentStep('landing');
+        return;
       }
 
       // Update local state and navigate
@@ -769,6 +808,14 @@ const ImportantDocumentsScreen: React.FC<ImportantDocumentsScreenProps> = ({
   };
 
   // 1. Add Passport Screen
+  // Opened on one document's edit form: leaving it (closed or saved) returns to the opener.
+  useEffect(() => {
+    if (openedDirectRef.current && currentStep === 'landing') {
+      openedDirectRef.current = false;
+      onBack?.();
+    }
+  }, [currentStep, onBack]);
+
   if (currentStep === 'add-passport') {
     const currentDoc = editingDocId ? rawDocs.find((d: any) => d.id === editingDocId) : null;
     const initialFormData = withDocumentVisibility(savedPassport || (currentDoc ? mapDocToPassportFormData(currentDoc) : undefined), currentDoc);
@@ -955,6 +1002,7 @@ const ImportantDocumentsScreen: React.FC<ImportantDocumentsScreenProps> = ({
 
     return (
       <DrivingLicenceDetailScreen
+        visibility={currentDoc ? getDocumentVisibility(currentDoc) : undefined}
         userName={userName}
         licenceNumber={displayDLData?.licenceNumber || '•••• •••• ----'}
         expiryDate={
@@ -1000,10 +1048,11 @@ const ImportantDocumentsScreen: React.FC<ImportantDocumentsScreenProps> = ({
       rawDocs.find((d: any) => d.type === 'PASSPORT');
 
     const displayDocData = savedPassport || (currentDoc ? mapDocToPassportFormData(currentDoc) : null);
-    const docLast4 = displayDocData?.passportNumber
-      ? (displayDocData.passportNumber.length >= 4 ? displayDocData.passportNumber.slice(-4) : displayDocData.passportNumber)
-      : (currentDoc?.last4 || (currentDoc?.number ? currentDoc.number.slice(-4) : ''));
-    const maskedNumber = docLast4 ? `•••• •••• ${docLast4}` : '•••• •••• ----';
+    // Show the number exactly as the backend sent it: full when it is full, masked only when it came masked.
+    const passportNumberDisplay = formatDocumentNumberForDisplay(
+      currentDoc?.number || savedPassport?.passportNumber,
+      currentDoc?.last4,
+    );
 
     const displayIssued = displayDocData?.issueDate
       ? `${displayDocData.issueDate}${displayDocData.placeOfIssue ? ` · ${displayDocData.placeOfIssue}` : ''}`
@@ -1054,12 +1103,14 @@ const ImportantDocumentsScreen: React.FC<ImportantDocumentsScreenProps> = ({
 
     return (
       <DocumentDetailRemindersScreen
+        visibility={currentDoc ? getDocumentVisibility(currentDoc) : undefined}
         documentTitle="Passport"
         userName={docOwnerFirstName}
         fileName={passportFiles.hasFront || passportFiles.hasBack ? displayFileName : 'No passport photo uploaded'}
         pages={passportFiles.pages}
         fileDetails={passportFiles.detailsLabel}
-        documentNumber={maskedNumber}
+        documentNumber={passportNumberDisplay.text}
+        isNumberMasked={passportNumberDisplay.isMasked}
         issuedDate={displayIssued}
         expiryDate={displayExpiry}
         selectedReminders={displayDocData?.reminders}
@@ -1156,6 +1207,7 @@ const ImportantDocumentsScreen: React.FC<ImportantDocumentsScreenProps> = ({
 
     return (
       <VisaDetailScreen
+        visibility={currentDoc ? getDocumentVisibility(currentDoc) : undefined}
         userName={userName}
         country={displayVisaData?.country || 'United States'}
         visaType={displayVisaData?.visaType || 'Tourist or business (B1/B2)'}
@@ -1196,6 +1248,7 @@ const ImportantDocumentsScreen: React.FC<ImportantDocumentsScreenProps> = ({
 
     return (
       <AadhaarDetailScreen
+        visibility={currentDoc ? getDocumentVisibility(currentDoc) : undefined}
         userName={userName}
         aadhaarNumber={
           getLastFourDigits(displayAadhaarData?.aadhaarNumber)
@@ -1203,7 +1256,7 @@ const ImportantDocumentsScreen: React.FC<ImportantDocumentsScreenProps> = ({
             : currentDoc?.last4 || ''
         }
         fullName={displayAadhaarData?.fullName || userName}
-        isMasked={displayAadhaarData?.keepLastFourOnly ?? true}
+        isMasked={false}
         hasFile={aadhaarFiles.hasFront || aadhaarFiles.hasBack}
         fileName={`Aadhaar_${aadhaarOwner.replace(/\s+/g, '_')}`}
         fileDetails={aadhaarFiles.detailsLabel}
@@ -1235,6 +1288,7 @@ const ImportantDocumentsScreen: React.FC<ImportantDocumentsScreenProps> = ({
 
     return (
       <PanDetailScreen
+        visibility={currentDoc ? getDocumentVisibility(currentDoc) : undefined}
         userName={userName}
         hasFile={panFiles.hasFront || panFiles.hasBack}
         fileName={`PAN_${panOwner.replace(/\s+/g, '_')}`}
@@ -1317,6 +1371,7 @@ const ImportantDocumentsScreen: React.FC<ImportantDocumentsScreenProps> = ({
 
     return (
       <InsuranceDetailScreen
+        visibility={currentDoc ? getDocumentVisibility(currentDoc) : undefined}
         type={displayInsuranceData?.type || 'Health'}
         insurer={displayInsuranceData?.insurer || 'Insurance Provider'}
         planName={displayInsuranceData?.planName || 'Insurance Plan'}

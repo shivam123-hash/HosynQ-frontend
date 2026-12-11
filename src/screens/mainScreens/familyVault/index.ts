@@ -10,3 +10,4 @@ export * from './ScansUploadsScreen';
 export * from './AddEditVaultItemModal';
 export * from './VaultDialog';
 export * from './vaultApiHelpers';
+export * from './VaultDocumentDetailScreen';

@@ -99,6 +99,9 @@ export const FamilyVaultScreen: React.FC<FamilyVaultScreenProps> = ({
     [familyState]
   );
 
+  // One fetch when the screen opens. It used to depend on hasLoadedHome and members.length, so the
+  // home was fetched again the moment the first answer (and then the family) arrived: the screen
+  // drew, redrew and redrew within a second, which read as a flicker.
   useEffect(() => {
     if (homeOverride || (isJestTestEnv() && vaultState.hasLoadedHome)) return;
     const cancel = scheduleVaultAfterTransition(() => {
@@ -108,7 +111,8 @@ export const FamilyVaultScreen: React.FC<FamilyVaultScreenProps> = ({
       }
     });
     return cancel;
-  }, [dispatch, homeOverride, members.length, vaultState.hasLoadedHome]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dispatch, homeOverride]);
 
   useEffect(() => {
     if (!searchOpen) return;
@@ -174,12 +178,19 @@ export const FamilyVaultScreen: React.FC<FamilyVaultScreenProps> = ({
       : urgentItem.title;
   }, [urgentItem]);
 
+  // GET /vault sends lifeProfileDocuments as one group per type ({ type, count, withFile, dueCount }),
+  // not one row per document; a row-shaped entry still counts as one.
+  const lifeProfileGroups = (home?.lifeProfileDocuments || []) as any[];
   const docCount =
-    (home?.lifeProfileDocuments?.length || 0) + (categoryCountMap.IDENTITY || 0);
+    lifeProfileGroups.reduce(
+      (sum, g) => sum + (typeof g?.count === 'number' ? g.count : 1),
+      0
+    ) + (categoryCountMap.IDENTITY || 0);
   const docExpiringCount = useMemo(() => {
-    const lpExpiring = (home?.lifeProfileDocuments || []).filter(
-      (d) => d.isExpired || (typeof d.daysRemaining === 'number' && d.daysRemaining <= 90)
-    ).length;
+    const lpExpiring = ((home?.lifeProfileDocuments || []) as any[]).reduce((sum, g) => {
+      if (typeof g?.count === 'number') return sum + (Number(g.dueCount) || 0);
+      return sum + (g?.isExpired || (typeof g?.daysRemaining === 'number' && g.daysRemaining <= 90) ? 1 : 0);
+    }, 0);
     const identityExpiring = [
       ...(home?.overdue || []),
       ...(home?.upcoming || []),
@@ -195,7 +206,10 @@ export const FamilyVaultScreen: React.FC<FamilyVaultScreenProps> = ({
   const contactsCount = categoryCountMap.CONTACTS || 0;
   const uploadedFilesCount = useMemo(() => {
     const recentFiles = (home?.recent || []).filter((i) => i.hasFile).length;
-    const lpFiles = (home?.lifeProfileDocuments || []).filter((d) => d.hasFile).length;
+    const lpFiles = ((home?.lifeProfileDocuments || []) as any[]).reduce(
+      (sum, g) => sum + (typeof g?.withFile === 'number' ? g.withFile : g?.hasFile ? 1 : 0),
+      0
+    );
     return recentFiles + lpFiles;
   }, [home]);
 

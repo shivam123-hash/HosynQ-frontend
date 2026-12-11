@@ -1,7 +1,12 @@
 import React from 'react';
 import { Alert, Text } from 'react-native';
 import ReactTestRenderer, { act } from 'react-test-renderer';
-import { AppAlertHost, appAlert } from '../src/components/AppAlert';
+import {
+  AppAlertHost,
+  appAlert,
+  useLocalAppAlert,
+  AppAlertFn,
+} from '../src/components/AppAlert';
 
 // AppDialog is wrapped in memo, so find it by its own props instead of its type.
 const dialogs = (r: ReactTestRenderer.ReactTestRenderer) =>
@@ -85,5 +90,56 @@ describe('appAlert', () => {
     act(() => dialog(renderer).props.onPrimaryPress());
     expect(dialog(renderer).props.title).toBe('Second');
     act(() => dialog(renderer).props.onPrimaryPress());
+  });
+});
+
+describe('useLocalAppAlert', () => {
+  let raise: AppAlertFn;
+  const Screen = () => {
+    const { alert, alertHost } = useLocalAppAlert();
+    raise = alert;
+    return <>{alertHost}</>;
+  };
+
+  it('draws the dialog in place (no native Modal) and runs the pressed action', () => {
+    const alertSpy = jest.spyOn(Alert, 'alert');
+    const onDelete = jest.fn();
+    let renderer!: ReactTestRenderer.ReactTestRenderer;
+    act(() => {
+      renderer = ReactTestRenderer.create(<Screen />);
+    });
+    expect(dialogs(renderer)).toHaveLength(0);
+
+    act(() =>
+      raise('Delete list?', 'This can’t be undone.', [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Delete', style: 'destructive', onPress: onDelete },
+      ])
+    );
+    expect(dialog(renderer).props.asModal).toBe(false);
+    expect(texts(renderer)).toContain('Delete list?');
+    expect(alertSpy).not.toHaveBeenCalled();
+
+    act(() => dialog(renderer).props.onPrimaryPress());
+    expect(onDelete).toHaveBeenCalledTimes(1);
+    expect(dialogs(renderer)).toHaveLength(0);
+
+    act(() => renderer.unmount());
+    alertSpy.mockRestore();
+  });
+
+  it('shows queued alerts one after another', () => {
+    let renderer!: ReactTestRenderer.ReactTestRenderer;
+    act(() => {
+      renderer = ReactTestRenderer.create(<Screen />);
+    });
+    act(() => {
+      raise('First');
+      raise('Second');
+    });
+    expect(texts(renderer)).toContain('First');
+    act(() => dialog(renderer).props.onPrimaryPress());
+    expect(texts(renderer)).toContain('Second');
+    act(() => renderer.unmount());
   });
 });

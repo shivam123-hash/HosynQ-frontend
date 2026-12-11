@@ -14,6 +14,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Feather from '@react-native-vector-icons/feather';
 import { useAppDispatch, useAppSelector } from '../../../redux';
+import VaultDocumentDetailScreen from './VaultDocumentDetailScreen';
 import { getMyFamilyBasicThunk } from '../../../redux/features/family/familySlice';
 import {
   deleteVaultItemThunk,
@@ -59,9 +60,34 @@ export interface VaultItemDetailScreenProps {
   onRenewNow?: () => void;
   onOpenReminders?: () => void;
   onOpenPermissions?: () => void;
+  /** Opens a Life Profile document's edit form as its own screen. */
+  onEditLifeProfileDoc?: (args: { memberId: string; document: any }) => void;
 }
 
-export const VaultItemDetailScreen: React.FC<VaultItemDetailScreenProps> = ({
+/**
+ * The Vault lists Life Profile documents (passport, Aadhaar, …) next to its own items. They have no
+ * /vault/items/:id, so they open on the Vault's own read-only document screen (photo, number as the
+ * backend sends it, reminders, who can see it, Delete), not on the Life Profile editor.
+ */
+const isLifeProfileDoc = (item: any): boolean =>
+  Boolean(item?.id) && String(item?.source || '').toUpperCase() === 'LIFE_PROFILE';
+
+export const VaultItemDetailScreen: React.FC<VaultItemDetailScreenProps> = (props) => {
+  const item = props.item || props.route?.params?.item;
+  if (isLifeProfileDoc(item)) {
+    return (
+      <VaultDocumentDetailScreen
+        item={item}
+        onBack={props.onBack}
+        onDeleted={props.onDeleted}
+        onEdit={props.onEditLifeProfileDoc}
+      />
+    );
+  }
+  return <VaultItemDetailView {...props} />;
+};
+
+const VaultItemDetailView: React.FC<VaultItemDetailScreenProps> = ({
   item: itemProp,
   itemId: itemIdProp,
   route,

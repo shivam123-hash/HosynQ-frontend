@@ -8,7 +8,9 @@ import {
   TouchableWithoutFeedback,
   TextInput,
   ActivityIndicator,
+  Animated,
 } from 'react-native';
+import { useSwipeDownToClose } from '../../../hooks/useSwipeDownToClose';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Feather from '@react-native-vector-icons/feather';
 import Colors from '../../../units/Colors';
@@ -76,6 +78,8 @@ export const TodayMoodModal: React.FC<TodayMoodModalProps> = ({
   onSelectMood,
 }) => {
   const insets = useSafeAreaInsets();
+  // Swipe the sheet down to close it, as well as tapping outside.
+  const { translateY, panHandlers } = useSwipeDownToClose(onClose);
   const [selectedMood, setSelectedMood] = useState<MoodType>(currentMood);
   const [showNoteInput, setShowNoteInput] = useState(false);
   const [note, setNote] = useState(currentNote || '');
@@ -109,10 +113,12 @@ export const TodayMoodModal: React.FC<TodayMoodModalProps> = ({
       <TouchableWithoutFeedback onPress={onClose}>
         <View style={styles.overlay}>
           <TouchableWithoutFeedback onPress={() => {}}>
-            <View
+            <Animated.View
+              {...panHandlers}
               style={[
                 styles.sheet,
                 { paddingBottom: Math.max(insets.bottom + 16, 28) },
+                { transform: [{ translateY }] },
               ]}
             >
               <View style={styles.dragHandle} />
@@ -145,11 +151,15 @@ export const TodayMoodModal: React.FC<TodayMoodModalProps> = ({
                         color={item.iconColor}
                         style={styles.moodIcon}
                       />
+                      {/* One line, shrinking to fit: "Stressed" broke as "Stresse / d" */}
                       <Text
                         style={[
                           styles.moodLabel,
                           isSelected && styles.moodLabelSelected,
                         ]}
+                        numberOfLines={1}
+                        adjustsFontSizeToFit
+                        minimumFontScale={0.7}
                       >
                         {item.label}
                       </Text>
@@ -222,7 +232,7 @@ export const TodayMoodModal: React.FC<TodayMoodModalProps> = ({
                   </Text>
                 </TouchableOpacity>
               )}
-            </View>
+            </Animated.View>
           </TouchableWithoutFeedback>
         </View>
       </TouchableWithoutFeedback>

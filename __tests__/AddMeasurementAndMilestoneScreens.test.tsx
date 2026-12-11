@@ -65,7 +65,63 @@ describe('AddMeasurementScreen', () => {
         unit: 'metric',
       }),
     );
-    expect(handleClose).toHaveBeenCalled();
+    // Saving leaves through onSave alone; also closing used to undo the navigation.
+    expect(handleClose).not.toHaveBeenCalled();
+  });
+
+  it('lets the value be typed as well as stepped, in either unit', async () => {
+    const handleSave = jest.fn();
+    let renderer: ReactTestRenderer.ReactTestRenderer;
+    ReactTestRenderer.act(() => {
+      renderer = ReactTestRenderer.create(
+        <SafeAreaProvider initialMetrics={safeAreaMetrics}>
+          <AddMeasurementScreen childName="Aarav" onSave={handleSave} />
+        </SafeAreaProvider>,
+      );
+    });
+    const root = renderer!.root;
+    const heightInput = () => root.findByProps({ accessibilityLabel: 'Height in centimetres' });
+    const weightInput = () => root.findByProps({ accessibilityLabel: 'Weight in kilograms' });
+
+    ReactTestRenderer.act(() => {
+      heightInput().props.onFocus();
+      heightInput().props.onChangeText('180');
+      heightInput().props.onBlur();
+      weightInput().props.onFocus();
+      weightInput().props.onChangeText('72.55abc');
+    });
+    expect(weightInput().props.value).toBe('72.5');
+    ReactTestRenderer.act(() => weightInput().props.onBlur());
+    expect(heightInput().props.value).toBe('180');
+
+    // + still works after typing
+    ReactTestRenderer.act(() => {
+      root.findByProps({ accessibilityLabel: 'Increase height' }).props.onPress();
+    });
+    expect(heightInput().props.value).toBe('180.5');
+
+    // Typed in pounds, saved in kilograms
+    ReactTestRenderer.act(() => {
+      const toggles = root.findAll(
+        (n) =>
+          typeof n.props.onPress === 'function' &&
+          n.findAll((c) => c.props.children === 'ft · lb').length > 0,
+      );
+      toggles[toggles.length - 1].props.onPress();
+    });
+    const lbInput = root.findByProps({ accessibilityLabel: 'Weight in pounds' });
+    ReactTestRenderer.act(() => {
+      lbInput.props.onFocus();
+      lbInput.props.onChangeText('220');
+      lbInput.props.onBlur();
+    });
+
+    await ReactTestRenderer.act(async () => {
+      await root.findByProps({ title: 'Save measurement' }).props.onPress();
+    });
+    expect(handleSave).toHaveBeenCalledWith(
+      expect.objectContaining({ height: 180.5, weight: 99.8 }),
+    );
   });
 });
 
@@ -112,6 +168,6 @@ describe('AddMilestoneScreen', () => {
         shareInPulse: true,
       }),
     );
-    expect(handleClose).toHaveBeenCalled();
+    expect(handleClose).not.toHaveBeenCalled(); // onSave alone navigates back
   });
 });

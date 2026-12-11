@@ -357,21 +357,39 @@ const VaccinationWrapper: React.FC<ProfileScreenProps<'Vaccination'>> = ({
 
 const VaccineDetailWrapper: React.FC<
   ProfileScreenProps<'VaccineDetail'>
-> = ({ navigation, route }) => (
-  <VaccineDetailScreen
-    memberId={route.params?.memberId}
-    vaccine={route.params?.vaccine}
-    vaccineId={route.params?.vaccineId || (route.params?.vaccine as any)?.id || (route.params?.vaccine as any)?._id}
-    childName={route.params?.childName}
-    onBack={() => navigation.goBack()}
-    onEditVaccine={() =>
-      navigation.navigate('AddVaccine', {
-        memberId: route.params?.memberId,
-        initialData: route.params?.vaccine,
-      })
-    }
-  />
-);
+> = ({ navigation, route }) => {
+  // Counts returns to this screen, so the detail reloads after Edit saves.
+  const [reloadKey, setReloadKey] = React.useState(0);
+  React.useEffect(() => {
+    let leftScreen = false;
+    const offBlur = navigation.addListener('blur', () => {
+      leftScreen = true;
+    });
+    const offFocus = navigation.addListener('focus', () => {
+      if (leftScreen) setReloadKey((k) => k + 1);
+    });
+    return () => {
+      offBlur();
+      offFocus();
+    };
+  }, [navigation]);
+  return (
+    <VaccineDetailScreen
+      memberId={route.params?.memberId}
+      vaccine={route.params?.vaccine}
+      vaccineId={route.params?.vaccineId || (route.params?.vaccine as any)?.id || (route.params?.vaccine as any)?._id}
+      childName={route.params?.childName}
+      reloadKey={reloadKey}
+      onBack={() => navigation.goBack()}
+      onEditVaccine={(record) =>
+        navigation.navigate('AddVaccine', {
+          memberId: route.params?.memberId,
+          initialData: record ?? route.params?.vaccine,
+        })
+      }
+    />
+  );
+};
 
 const AddVaccineWrapper: React.FC<ProfileScreenProps<'AddVaccine'>> = ({
   navigation,
@@ -407,12 +425,16 @@ const AddMeasurementWrapper: React.FC<
     memberId={route.params?.memberId}
     childName={route.params?.childName}
     onClose={() => navigation.goBack()}
-    onSave={(data) => {
-      console.log('Measurement saved:', data);
-      navigation.navigate('Vaccination', {
-        memberId: route.params?.memberId,
-        initialTab: 'growth',
-      });
+    onSave={() => {
+      // Back to where Add was opened (Growth tab or Child growth); both reload on focus.
+      if (navigation.canGoBack()) {
+        navigation.goBack();
+      } else {
+        navigation.navigate('Vaccination', {
+          memberId: route.params?.memberId,
+          initialTab: 'growth',
+        });
+      }
     }}
   />
 );
@@ -439,12 +461,16 @@ const AddMilestoneWrapper: React.FC<ProfileScreenProps<'AddMilestone'>> = ({
     memberId={route.params?.memberId}
     childName={route.params?.childName}
     onClose={() => navigation.goBack()}
-    onSave={(data) => {
-      console.log('Milestone saved:', data);
-      navigation.navigate('Vaccination', {
-        memberId: route.params?.memberId,
-        initialTab: 'milestones',
-      });
+    onSave={() => {
+      // Back to where Add was opened (Milestones tab or Child milestones); both reload on focus.
+      if (navigation.canGoBack()) {
+        navigation.goBack();
+      } else {
+        navigation.navigate('Vaccination', {
+          memberId: route.params?.memberId,
+          initialTab: 'milestones',
+        });
+      }
     }}
   />
 );

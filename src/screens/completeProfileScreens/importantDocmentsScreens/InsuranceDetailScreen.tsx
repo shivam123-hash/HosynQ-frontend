@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import DocumentVisibilityRow from './DocumentVisibilityRow';
+import type { Visibility } from '../../../components/VisibilityDropdown';
 import {
   View,
   Text,
@@ -17,6 +19,8 @@ import { AppConfirmationModal, ThreeDotsLoader } from '../../../components';
 import ReminderPillsSelector from '../components/ReminderPillsSelector';
 
 export interface InsuranceDetailScreenProps {
+  /** Who can see the document, as saved; shown when given. */
+  visibility?: Visibility;
   type?: string;
   insurer?: string;
   planName?: string;
@@ -82,6 +86,7 @@ const InsuranceDetailScreen: React.FC<InsuranceDetailScreenProps> = ({
   onEditPress,
   onSave,
   onRemindAssignPress,
+  visibility,
 }) => {
   const insets = useSafeAreaInsets();
   const [isDeleteModalVisible, setIsDeleteModalVisible] = useState(false);
@@ -362,6 +367,7 @@ const InsuranceDetailScreen: React.FC<InsuranceDetailScreenProps> = ({
             />
           </View>
         </View>
+        <DocumentVisibilityRow visibility={visibility} />
       </ScrollView>
 
       {/* Bottom Button */}

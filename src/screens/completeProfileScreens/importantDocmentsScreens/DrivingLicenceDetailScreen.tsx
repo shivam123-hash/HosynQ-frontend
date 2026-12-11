@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import DocumentVisibilityRow from './DocumentVisibilityRow';
+import type { Visibility } from '../../../components/VisibilityDropdown';
 import {
   View,
   Text,
@@ -17,6 +19,8 @@ import { AppConfirmationModal, ThreeDotsLoader } from '../../../components';
 import ReminderPillsSelector from '../components/ReminderPillsSelector';
 
 export interface DrivingLicenceDetailScreenProps {
+  /** Who can see the document, as saved; shown when given. */
+  visibility?: Visibility;
   userName?: string;
   licenceNumber?: string;
   expiryDate?: string;
@@ -84,6 +88,7 @@ const DrivingLicenceDetailScreen: React.FC<
   onRenewPress,
   onRemindUserPress,
   onRemindAssignPress,
+  visibility,
 }) => {
   const insets = useSafeAreaInsets();
   const [isDeleteModalVisible, setIsDeleteModalVisible] = useState(false);
@@ -324,6 +329,7 @@ const DrivingLicenceDetailScreen: React.FC<
             <Feather name="chevron-right" size={18} color="#64748B" />
           </TouchableOpacity>
         ) : null}
+        <DocumentVisibilityRow visibility={visibility} />
       </ScrollView>
 
       {/* Bottom Actions */}

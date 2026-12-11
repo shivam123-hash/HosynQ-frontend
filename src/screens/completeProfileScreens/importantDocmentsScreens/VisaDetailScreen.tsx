@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import DocumentVisibilityRow from './DocumentVisibilityRow';
+import type { Visibility } from '../../../components/VisibilityDropdown';
 import {
   View,
   Text,
@@ -21,6 +23,8 @@ import ReminderPillsSelector from '../components/ReminderPillsSelector';
 import { appAlert } from '../../../components/AppAlert';
 
 export interface VisaDetailScreenProps {
+  /** Who can see the document, as saved; shown when given. */
+  visibility?: Visibility;
   country?: string;
   visaType?: string;
   visaNumber?: string;
@@ -70,6 +74,7 @@ const VisaDetailScreen: React.FC<VisaDetailScreenProps> = ({
   onRemindAssignPress,
   onEditPress,
   onSave,
+  visibility,
 }) => {
   const insets = useSafeAreaInsets();
   const [isImageViewerVisible, setIsImageViewerVisible] = useState(false);
@@ -331,6 +336,7 @@ const VisaDetailScreen: React.FC<VisaDetailScreenProps> = ({
             />
           </View>
         </View>
+        <DocumentVisibilityRow visibility={visibility} />
       </ScrollView>
 
       {/* Bottom Save / Edit Button */}

@@ -10,6 +10,7 @@ import NeedsAttentionScreen from '../screens/mainScreens/needsAttentionScreen/Ne
 import { RemindersScreen } from '../screens/mainScreens/remindersScreen';
 import NotificationsScreen from '../screens/mainScreens/notificationsScreen/NotificationsScreen';
 import ComingSoonScreen from '../screens/mainScreens/ComingSoonScreen';
+import ImportantDocumentsScreen from '../screens/completeProfileScreens/importantDocmentsScreens/ImportantDocumentsScreen';
 import MainTabScreen from '../screens/mainScreens/mainTabScreen/MainTabScreen';
 import MembersScreen from '../screens/mainScreens/familyPulse/MembersScreen';
 import FamilyHubScreen from '../screens/mainScreens/familyPulse/FamilyHubScreen';
@@ -131,6 +132,7 @@ const RootNavigator: React.FC<RootNavigatorProps> = ({
         {(props) => (
           <MainTabScreen
             initialTab={props.route.params?.initialTab || 'home'}
+            tabRequestId={props.route.params?.tabRequestId}
             navigation={props.navigation}
             onProfilePress={() =>
               props.navigation.navigate('MyProfile')
@@ -184,11 +186,16 @@ const RootNavigator: React.FC<RootNavigatorProps> = ({
             forceLoading={props.route.params?.forceLoading}
             isEmpty={props.route.params?.isEmpty}
             onBack={() => props.navigation.goBack()}
+            // Back to the app's own Home with the Calendar / Tasks tab open (popTo reuses the
+            // Home already under this screen instead of stacking another copy of it).
             onOpenCalendar={() =>
-              props.navigation.navigate('Home')
+              props.navigation.popTo('Home', { initialTab: 'calendar', tabRequestId: Date.now() })
             }
             onOpenTasks={() =>
-              props.navigation.navigate('Tasks')
+              props.navigation.popTo('Home', { initialTab: 'tasks', tabRequestId: Date.now() })
+            }
+            onOpenVaultItem={(item) =>
+              props.navigation.navigate('VaultItemDetail', { item })
             }
           />
         )}
@@ -668,6 +675,16 @@ const RootNavigator: React.FC<RootNavigatorProps> = ({
             {...props}
             onBack={() => props.navigation.goBack()}
             onSelectItem={(item) => props.navigation.push('VaultItemDetail', { item })}
+            onEditLifeProfileDoc={(args) => props.navigation.navigate('VaultDocumentEdit', args)}
+          />
+        )}
+      </Stack.Screen>
+      <Stack.Screen name="VaultDocumentEdit">
+        {(props) => (
+          <ImportantDocumentsScreen
+            memberId={props.route.params.memberId}
+            initialEditDocument={props.route.params.document}
+            onBack={() => props.navigation.goBack()}
           />
         )}
       </Stack.Screen>

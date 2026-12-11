@@ -14,6 +14,9 @@ import { Colors, Fonts, Typography } from '../../../../units';
 
 export type ViewersOption = 'everyone' | 'adults' | 'assignees';
 
+/** Which part of the sheet to show: only assignees, only viewers, or both. */
+export type AssigneesViewersMode = 'assignees' | 'viewers' | 'both';
+
 export interface AssigneesAndViewersModalProps {
   visible: boolean;
   selectedAssignees: string[]; // names, e.g. ['You'] or ['Priya']
@@ -21,6 +24,7 @@ export interface AssigneesAndViewersModalProps {
   onClose: () => void;
   onSave: (assignees: string[], viewers: ViewersOption, viewersLabel: string) => void;
   members?: { id: string; name: string; initial: string; avatarBg: string; avatarColor: string }[];
+  mode?: AssigneesViewersMode;
 }
 
 const VIEWERS_CONFIG: {
@@ -56,7 +60,10 @@ const AssigneesAndViewersModal: React.FC<AssigneesAndViewersModalProps> = ({
   onClose,
   onSave,
   members: propMembers,
+  mode = 'both',
 }) => {
+  const showAssignees = mode !== 'viewers';
+  const showViewers = mode !== 'assignees';
   const insets = useSafeAreaInsets();
   const currentUser = useAppSelector((state) => state.auth?.user);
   const myMemberId = useAppSelector(
@@ -119,8 +126,9 @@ const AssigneesAndViewersModal: React.FC<AssigneesAndViewersModalProps> = ({
 
   // Normalize initial selection to match member names or 'You'
   const [currentAssignees, setCurrentAssignees] = useState<string[]>(() => {
-    if (!selectedAssignees || selectedAssignees.length === 0) return ['You'];
-    return selectedAssignees;
+    if (selectedAssignees && selectedAssignees.length > 0) return selectedAssignees;
+    // The combined sheet always had someone assigned; the assignee-only sheet starts empty.
+    return mode === 'both' ? ['You'] : [];
   });
 
   const [currentViewers, setCurrentViewers] =
@@ -129,17 +137,19 @@ const AssigneesAndViewersModal: React.FC<AssigneesAndViewersModalProps> = ({
   React.useEffect(() => {
     if (selectedAssignees && selectedAssignees.length > 0) {
       setCurrentAssignees(selectedAssignees);
+    } else if (mode !== 'both') {
+      setCurrentAssignees([]);
     }
     if (selectedViewers) {
       setCurrentViewers(selectedViewers);
     }
-  }, [selectedAssignees, selectedViewers, visible]);
+  }, [selectedAssignees, selectedViewers, visible, mode]);
 
   const toggleAssignee = (memberName: string) => {
     setCurrentAssignees((prev) => {
       if (prev.includes(memberName)) {
-        // Keep at least one assignee
-        if (prev.length === 1) return prev;
+        // The combined sheet keeps at least one assignee
+        if (mode === 'both' && prev.length === 1) return prev;
         return prev.filter((n) => n !== memberName);
       }
       return [...prev, memberName];
@@ -176,10 +186,17 @@ const AssigneesAndViewersModal: React.FC<AssigneesAndViewersModalProps> = ({
           {/* Top Handle */}
           <View style={styles.handle} />
 
-          <Text style={styles.title}>Who’s doing it?</Text>
-          <Text style={styles.subtitle}>Pick one or more people</Text>
+          <Text style={styles.title}>
+            {showAssignees ? 'Who’s doing it?' : 'Who can see it?'}
+          </Text>
+          <Text style={styles.subtitle}>
+            {showAssignees
+              ? 'Pick one or more people'
+              : 'Choose who this task is visible to'}
+          </Text>
 
           {/* Members Avatars Row */}
+          {showAssignees && (
           <View style={styles.membersRow}>
             {members.map((m) => {
               const displayName = m.name === 'Priya' ? 'You' : m.name;
@@ -234,11 +251,15 @@ const AssigneesAndViewersModal: React.FC<AssigneesAndViewersModalProps> = ({
               );
             })}
           </View>
+          )}
 
           {/* Section: Who can see it */}
-          <Text style={styles.sectionHeader}>WHO CAN SEE IT</Text>
+          {showViewers && mode === 'both' && (
+            <Text style={styles.sectionHeader}>WHO CAN SEE IT</Text>
+          )}
 
-          <View style={styles.viewersCard}>
+          {showViewers && (
+          <View style={[styles.viewersCard, mode === 'viewers' && styles.viewersCardStandalone]}>
             {VIEWERS_CONFIG.map((option, index) => {
               const isSelected = currentViewers === option.id;
               const isLast = index === VIEWERS_CONFIG.length - 1;
@@ -272,6 +293,7 @@ const AssigneesAndViewersModal: React.FC<AssigneesAndViewersModalProps> = ({
               );
             })}
           </View>
+          )}
 
           {/* Done Button */}
           <CommonBtn
@@ -292,6 +314,9 @@ const AssigneesAndViewersModal: React.FC<AssigneesAndViewersModalProps> = ({
 export default AssigneesAndViewersModal;
 
 const styles = StyleSheet.create({
+  viewersCardStandalone: {
+    marginTop: 20,
+  },
   overlay: {
     flex: 1,
     justifyContent: 'flex-end',

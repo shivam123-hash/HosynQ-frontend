@@ -18,6 +18,7 @@ import { isUUID } from '../taskApiHelpers';
 import { ListGroup } from '../types';
 
 import { Colors, Fonts, Typography } from '../../../../units';
+import { useLocalAppAlert } from '../../../../components/AppAlert';
 
 export interface ListOptionsModalProps {
   visible: boolean;
@@ -166,10 +167,10 @@ const ListOptionsModal: React.FC<ListOptionsModalProps> = ({
 
   const handleClearDone = () => {
     if (doneCount === 0) {
-      Alert.alert('No items to clear', 'There are no completed items on this list.');
+      showAlert('No items to clear', 'There are no completed items on this list.');
       return;
     }
-    Alert.alert(
+    showAlert(
       'Clear done items?',
       `Are you sure you want to remove ${doneCount} completed items?`,
       [
@@ -207,7 +208,7 @@ const ListOptionsModal: React.FC<ListOptionsModalProps> = ({
   };
 
   const handleDelete = () => {
-    Alert.alert(
+    showAlert(
       'Delete list?',
       `"${list.title}" will be permanently deleted for all family members.`,
       [
@@ -419,6 +420,7 @@ const ListOptionsModal: React.FC<ListOptionsModalProps> = ({
             <Text style={styles.saveBtnText}>Save changes</Text>
           </TouchableOpacity>
         </View>
+        {alertHost}
       </View>
     </Modal>
   );

@@ -83,9 +83,9 @@ describe('VaccineDetailScreen', () => {
       markButton.props.onPress();
     });
 
-    expect(root.findByProps({ children: 'Where (optional)' })).toBeTruthy();
+    expect(root.findByProps({ children: 'Where' })).toBeTruthy();
     expect(
-      root.findByProps({ children: 'Batch number (optional)' }),
+      root.findByProps({ children: 'Batch number' }),
     ).toBeTruthy();
     expect(root.findByProps({ children: 'Next due · suggested' })).toBeTruthy();
 

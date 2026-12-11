@@ -10,6 +10,7 @@ import {
   Platform,
   Animated,
   Easing,
+  TextInput,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useMemberName } from '../../../hooks/useMemberName';
@@ -26,7 +27,8 @@ import {
   fetchLifeProfileSummaryThunk,
 } from '../../../redux/features/lifeProfile/lifeProfileSlice';
 import { getMyMemberId } from '../../../units/AsyncStorageManager';
-import { buildGrowthItemPayload } from './vaccinationPayloadUtils';
+import { buildGrowthItemPayload, describeLastMeasurement } from './vaccinationPayloadUtils';
+import lifeProfileServices from '../../../services/lifeProfileServices';
 import { appAlert } from '../../../components/AppAlert';
 
 export interface MeasurementData {
@@ -78,12 +80,48 @@ const AddMeasurementScreen: React.FC<AddMeasurementScreenProps> = ({
   );
   const [height, setHeight] = useState<number>(initialData?.height ?? 0);
   const [weight, setWeight] = useState<number>(initialData?.weight ?? 0);
+  // What the person is typing, in the unit on screen; null when the field isn't being edited.
+  // height and weight themselves stay in cm and kg.
+  const [heightDraft, setHeightDraft] = useState<string | null>(null);
+  const [weightDraft, setWeightDraft] = useState<string | null>(null);
   const [remindMe, setRemindMe] = useState<boolean>(
     initialData?.remindMe ?? true,
   );
   const [showDatePicker, setShowDatePicker] = useState<boolean>(false);
   const [activeCard, setActiveCard] = useState<'height' | 'weight'>('height');
   const [isSaving, setIsSaving] = useState<boolean>(false);
+
+  // This member's saved measurements, loaded here (the store may hold another member's), so
+  // "Last time" shows only once something has been measured, and shows the real last entry.
+  const [savedGrowth, setSavedGrowth] = useState<any[]>([]);
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        let targetMemberId = memberId;
+        if (!targetMemberId || targetMemberId === 'me') {
+          targetMemberId = (await getMyMemberId()) || undefined;
+        }
+        if (!targetMemberId) return;
+        const res: any = await lifeProfileServices.getLifeProfile(targetMemberId, {
+          section: 'vaccination',
+          tab: 'growth',
+        });
+        const growth =
+          res?.data?.vaccination?.growth ?? res?.data?.growth ?? res?.vaccination?.growth;
+        if (!cancelled && Array.isArray(growth)) {
+          // Editing an entry: "last time" means the one before it, not itself.
+          setSavedGrowth(growth.filter((g: any) => g?.id !== initialData?.id));
+        }
+      } catch (e) {
+        console.log('[AddMeasurement] Could not load past measurements:', e);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [memberId, initialData?.id]);
+  const lastMeasurementText = describeLastMeasurement(savedGrowth, unit);
 
   // Smooth hover / active transition animation values
   const heightAnim = useRef(new Animated.Value(1)).current; // 1 = active, 0 = inactive
@@ -142,9 +180,39 @@ const AddMeasurementScreen: React.FC<AddMeasurementScreenProps> = ({
     outputRange: ['#0E1B2C', '#0F1F33'],
   });
 
+  const CM_PER_IN = 2.54;
+  const LB_PER_KG = 2.20462;
+  const shownHeight = (cm: number) =>
+    cm === 0 ? '' : (unit === 'metric' ? cm : cm / CM_PER_IN).toFixed(1).replace(/\.0$/, '');
+  const shownWeight = (kg: number) =>
+    kg === 0 ? '' : (unit === 'metric' ? kg : kg * LB_PER_KG).toFixed(1).replace(/\.0$/, '');
+
+  /** Keeps digits and one decimal point, at most one decimal place. */
+  const cleanNumberText = (text: string) => {
+    const [whole, ...rest] = text.replace(/,/g, '.').replace(/[^0-9.]/g, '').split('.');
+    return rest.length ? `${whole}.${rest.join('').slice(0, 1)}` : whole;
+  };
+
+  const handleHeightTyped = (text: string) => {
+    const clean = cleanNumberText(text);
+    setHeightDraft(clean);
+    const n = parseFloat(clean);
+    const cm = isNaN(n) ? 0 : unit === 'metric' ? n : n * CM_PER_IN;
+    setHeight(Math.round(cm * 10) / 10);
+  };
+
+  const handleWeightTyped = (text: string) => {
+    const clean = cleanNumberText(text);
+    setWeightDraft(clean);
+    const n = parseFloat(clean);
+    const kg = isNaN(n) ? 0 : unit === 'metric' ? n : n / LB_PER_KG;
+    setWeight(Math.round(kg * 10) / 10);
+  };
+
   // Stepper handlers
   const handleHeightStep = (delta: number) => {
     setActiveCard('height');
+    setHeightDraft(null);
     setHeight((prev) => {
       if (prev === 0 && delta > 0) return 100;
       return Math.max(0, Math.round((prev + delta) * 10) / 10);
@@ -153,6 +221,7 @@ const AddMeasurementScreen: React.FC<AddMeasurementScreenProps> = ({
 
   const handleWeightStep = (delta: number) => {
     setActiveCard('weight');
+    setWeightDraft(null);
     setWeight((prev) => {
       if (prev === 0 && delta > 0) return 20;
       return Math.max(0, Math.round((prev + delta) * 10) / 10);
@@ -162,6 +231,14 @@ const AddMeasurementScreen: React.FC<AddMeasurementScreenProps> = ({
   const handleSave = async () => {
     if (height <= 0 && weight <= 0) {
       appAlert('Required', 'Please enter height or weight measurement.');
+      return;
+    }
+    if (height > 300) {
+      appAlert('Check the height', unit === 'metric' ? 'Height can be at most 300 cm.' : 'Height can be at most 118 in.');
+      return;
+    }
+    if (weight > 500) {
+      appAlert('Check the weight', unit === 'metric' ? 'Weight can be at most 500 kg.' : 'Weight can be at most 1,102 lb.');
       return;
     }
 
@@ -185,9 +262,10 @@ const AddMeasurementScreen: React.FC<AddMeasurementScreenProps> = ({
 
     const growthPayload = buildGrowthItemPayload({
       id: initialData?.id,
-      heightCm: unit === 'imperial' ? Math.round(height * 2.54 * 10) / 10 : height,
-      weightKg:
-        unit === 'imperial' ? Math.round(weight * 0.453592 * 10) / 10 : weight,
+      // height and weight are held in cm and kg whatever the unit; ft · lb only changes how
+      // they are shown. Converting again here sent 120 cm as 304.8 and the backend refused it.
+      heightCm: height,
+      weightKg: weight,
       measuredOn: measuredDate,
       remindMe,
     });
@@ -219,6 +297,7 @@ const AddMeasurementScreen: React.FC<AddMeasurementScreenProps> = ({
               fetchLifeProfileSectionThunk({
                 memberId: targetMemberId,
                 section: 'vaccination',
+                tab: 'growth',
               }),
             ),
             dispatch(fetchLifeProfileSummaryThunk({ memberId: targetMemberId })),
@@ -228,11 +307,21 @@ const AddMeasurementScreen: React.FC<AddMeasurementScreenProps> = ({
         }
       }
 
-      onSave?.(data);
-      onClose?.();
+      // One way out: onSave when given (it navigates), else close. Calling both pushed
+      // Vaccination and then popped it, leaving this screen in place after a save.
+      if (onSave) {
+        onSave(data);
+      } else {
+        onClose?.();
+      }
     } catch (err: any) {
       console.warn('[AddMeasurement] Failed to save growth measurement:', err);
-      const msg = err?.message || err?.error || 'Failed to save measurement';
+      // The thunk rejects with the backend's messages joined into one string.
+      const raw = typeof err === 'string' ? err : err?.message ?? err?.error;
+      const msg =
+        typeof raw === 'string' && raw
+          ? raw.replace(/vaccination\.growth(\[\d+\]|\.\d+)\.?/g, '')
+          : 'Failed to save measurement';
       appAlert('Error', msg);
     } finally {
       setIsSaving(false);
@@ -262,6 +351,8 @@ const AddMeasurementScreen: React.FC<AddMeasurementScreenProps> = ({
         style={styles.scrollContainer}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
       >
         {/* Measured On Card */}
         <TouchableOpacity
@@ -361,22 +452,29 @@ const AddMeasurementScreen: React.FC<AddMeasurementScreenProps> = ({
               <Feather name="minus" size={16} color="#FFFFFF" />
             </TouchableOpacity>
 
-            <TouchableOpacity
-              activeOpacity={0.8}
-              onPress={() => setActiveCard('height')}
-              style={styles.valueRow}
-            >
-              <Text style={styles.stepperValueText}>
-                {height === 0
-                  ? '--'
-                  : unit === 'metric'
-                  ? height.toFixed(1)
-                  : (height / 2.54).toFixed(1)}
-              </Text>
+            {/* Type the value, or use − / + to adjust it */}
+            <View style={styles.valueRow}>
+              <TextInput
+                style={styles.stepperValueInput}
+                value={heightDraft ?? shownHeight(height)}
+                placeholder="--"
+                placeholderTextColor="#FFFFFF"
+                keyboardType="decimal-pad"
+                returnKeyType="done"
+                maxLength={5}
+                selectTextOnFocus
+                onFocus={() => {
+                  setActiveCard('height');
+                  setHeightDraft(shownHeight(height));
+                }}
+                onBlur={() => setHeightDraft(null)}
+                onChangeText={handleHeightTyped}
+                accessibilityLabel={`Height in ${unit === 'metric' ? 'centimetres' : 'inches'}`}
+              />
               <Text style={styles.stepperUnitText}>
                 {unit === 'metric' ? 'cm' : 'in'}
               </Text>
-            </TouchableOpacity>
+            </View>
 
             <TouchableOpacity
               activeOpacity={0.7}
@@ -429,22 +527,29 @@ const AddMeasurementScreen: React.FC<AddMeasurementScreenProps> = ({
               <Feather name="minus" size={16} color="#FFFFFF" />
             </TouchableOpacity>
 
-            <TouchableOpacity
-              activeOpacity={0.8}
-              onPress={() => setActiveCard('weight')}
-              style={styles.valueRow}
-            >
-              <Text style={styles.stepperValueText}>
-                {weight === 0
-                  ? '--'
-                  : unit === 'metric'
-                  ? weight.toFixed(1)
-                  : (weight * 2.20462).toFixed(1)}
-              </Text>
+            {/* Type the value, or use − / + to adjust it */}
+            <View style={styles.valueRow}>
+              <TextInput
+                style={styles.stepperValueInput}
+                value={weightDraft ?? shownWeight(weight)}
+                placeholder="--"
+                placeholderTextColor="#FFFFFF"
+                keyboardType="decimal-pad"
+                returnKeyType="done"
+                maxLength={5}
+                selectTextOnFocus
+                onFocus={() => {
+                  setActiveCard('weight');
+                  setWeightDraft(shownWeight(weight));
+                }}
+                onBlur={() => setWeightDraft(null)}
+                onChangeText={handleWeightTyped}
+                accessibilityLabel={`Weight in ${unit === 'metric' ? 'kilograms' : 'pounds'}`}
+              />
               <Text style={styles.stepperUnitText}>
                 {unit === 'metric' ? 'kg' : 'lb'}
               </Text>
-            </TouchableOpacity>
+            </View>
 
             <TouchableOpacity
               activeOpacity={0.7}
@@ -468,10 +573,10 @@ const AddMeasurementScreen: React.FC<AddMeasurementScreenProps> = ({
           </View>
         </View>
 
-        {/* Last measurement historical note */}
-        <Text style={styles.historyNoteText}>
-          Last time: 132 cm and 28 kg on 12 Oct 2026.
-        </Text>
+        {/* The member's previous measurement; hidden on their first one */}
+        {lastMeasurementText ? (
+          <Text style={styles.historyNoteText}>{lastMeasurementText}</Text>
+        ) : null}
 
         {/* Remind me to measure Toggle Card */}
         <View style={styles.reminderCard}>
@@ -629,13 +734,18 @@ const styles = StyleSheet.create({
   },
   valueRow: {
     flexDirection: 'row',
-    alignItems: 'baseline',
+    alignItems: 'center',
     marginHorizontal: 14,
   },
-  stepperValueText: {
+  stepperValueInput: {
     fontSize: RFValue(24),
     fontFamily: 'Roboto-Bold',
     color: '#FFFFFF',
+    minWidth: 44,
+    maxWidth: 84,
+    textAlign: 'right',
+    padding: 0,
+    margin: 0,
   },
   stepperUnitText: {
     fontSize: RFValue(13.5),

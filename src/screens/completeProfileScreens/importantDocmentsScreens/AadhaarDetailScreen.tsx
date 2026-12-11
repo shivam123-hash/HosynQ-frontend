@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import DocumentVisibilityRow from './DocumentVisibilityRow';
+import type { Visibility } from '../../../components/VisibilityDropdown';
 import {
   View,
   Text,
@@ -19,6 +21,8 @@ import { formatAadhaarForDisplay } from './documentPayloadUtils';
 import { appAlert } from '../../../components/AppAlert';
 
 export interface AadhaarDetailScreenProps {
+  /** Who can see the document, as saved; shown when given. */
+  visibility?: Visibility;
   userName?: string;
   aadhaarNumber?: string;
   fullName?: string;
@@ -54,6 +58,7 @@ const AadhaarDetailScreen: React.FC<AadhaarDetailScreenProps> = ({
   onDeletePress,
   onViewFile,
   onEditPress,
+  visibility,
 }) => {
   const insets = useSafeAreaInsets();
   const [isDeleteModalVisible, setIsDeleteModalVisible] = useState(false);
@@ -242,6 +247,7 @@ const AadhaarDetailScreen: React.FC<AadhaarDetailScreenProps> = ({
             />
           </View>
         </View>
+        <DocumentVisibilityRow visibility={visibility} />
       </ScrollView>
 
       {/* Bottom Button */}

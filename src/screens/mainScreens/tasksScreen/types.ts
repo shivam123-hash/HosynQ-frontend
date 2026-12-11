@@ -30,6 +30,8 @@ export interface TaskItem {
   dueTime?: string;
   dueType: TaskDueDateType;
   dueFormatted?: string; // e.g. "Sat, 31 Oct · by 8:00 PM"
+  /** The due date as YYYY-MM-DD, when known (tasks loaded from the API). */
+  dueOn?: string;
   assignee: string;
   assigneeInitial: string;
   assigneeAvatarBg?: string;
