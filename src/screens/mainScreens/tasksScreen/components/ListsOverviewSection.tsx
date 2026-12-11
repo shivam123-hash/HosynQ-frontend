@@ -251,6 +251,8 @@ const ListsOverviewSection: React.FC<ListsOverviewSectionProps> = ({
       <View style={styles.gridContainer}>
         {lists.map((list) => {
           const config = LIST_TYPE_CONFIG[list.type] || LIST_TYPE_CONFIG.custom;
+          const isArchived = Boolean(list.isArchived);
+          const accentColor = isArchived ? Colors.textSecondaryMuted : config.color;
           const totalItems = list.items.length;
           const doneItems = list.items.filter((i) => i.isCompleted).length;
           const leftItems = totalItems - doneItems;
@@ -260,16 +262,16 @@ const ListsOverviewSection: React.FC<ListsOverviewSectionProps> = ({
           return (
             <TouchableOpacity
               key={list.id}
-              style={styles.listCard}
+              style={[styles.listCard, isArchived && styles.listCardArchived]}
               onPress={() => onSelectList(list)}
               activeOpacity={0.7}
               accessibilityRole="button"
-              accessibilityLabel={`${list.title}, ${leftItems} of ${totalItems} left`}
+              accessibilityLabel={`${list.title}, ${leftItems} of ${totalItems} left${isArchived ? ', archived' : ''}`}
             >
               {/* Card Header Row: Icon & Avatars Cluster */}
               <View style={styles.cardHeaderRow}>
-                <View style={[styles.typeIconCircle, { borderColor: config.color }]}>
-                  {renderTypeIcon(list.type, config.color)}
+                <View style={[styles.typeIconCircle, { borderColor: accentColor }]}>
+                  {renderTypeIcon(list.type, accentColor)}
                 </View>
 
                 {/* Avatar Cluster */}
@@ -294,8 +296,18 @@ const ListsOverviewSection: React.FC<ListsOverviewSectionProps> = ({
                 </View>
               </View>
 
+              {isArchived && (
+                <View style={styles.archivedBadge}>
+                  <Ionicons name="archive-outline" size={11} color={Colors.textSecondaryMuted} />
+                  <Text style={styles.archivedBadgeText}>Archived</Text>
+                </View>
+              )}
+
               {/* Title */}
-              <Text style={styles.listCardTitle} numberOfLines={2}>
+              <Text
+                style={[styles.listCardTitle, isArchived && styles.listCardTitleArchived]}
+                numberOfLines={2}
+              >
                 {list.title}
               </Text>
 
@@ -313,7 +325,7 @@ const ListsOverviewSection: React.FC<ListsOverviewSectionProps> = ({
                     styles.progressFill,
                     {
                       width: `${Math.min(Math.max(progressPercent, 6), 100)}%`,
-                      backgroundColor: config.color,
+                      backgroundColor: accentColor,
                     },
                   ]}
                 />
@@ -444,6 +456,30 @@ const styles = StyleSheet.create({
     minHeight: 156,
     justifyContent: 'space-between',
   },
+  listCardArchived: {
+    backgroundColor: Colors.surfaceSubtle,
+    borderStyle: 'dashed',
+    borderColor: Colors.borderLight,
+    opacity: 0.85,
+  },
+  archivedBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 4,
+    marginTop: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 10,
+    backgroundColor: Colors.surfaceNavyAlt,
+    borderWidth: 1,
+    borderColor: Colors.borderMutedAlt,
+  },
+  archivedBadgeText: {
+    fontSize: Typography.size.micro,
+    fontFamily: Fonts.semiBold,
+    color: Colors.textSecondaryMuted,
+  },
   cardHeaderRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -482,6 +518,10 @@ const styles = StyleSheet.create({
     color: Colors.white,
     marginTop: 10,
     lineHeight: 20,
+  },
+  listCardTitleArchived: {
+    color: Colors.textLightMuted,
+    marginTop: 6,
   },
   listCardSubtitle: {
     fontSize: Typography.size.bodySmall,

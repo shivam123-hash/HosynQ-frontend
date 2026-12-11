@@ -12,6 +12,7 @@ import listsServices, {
 
 export interface ListsState {
   lists: ListSummaryData[];
+  archivedLists: ListSummaryData[];
   selectedList: ListDetailData | null;
   suggestions: ListSuggestionItem[];
   loading: boolean;
@@ -20,6 +21,8 @@ export interface ListsState {
   error: string | null;
   /** When the active (non-archived) lists were last loaded. */
   listsFetchedAt: number | null;
+  /** When the archived lists were last loaded. */
+  archivedListsFetchedAt: number | null;
   /** A list was changed since then; re-check on the next visit. */
   listsStale: boolean;
 }
@@ -33,6 +36,7 @@ export const isUUID = (id?: string | null): boolean => {
 
 const initialState: ListsState = {
   lists: [],
+  archivedLists: [],
   selectedList: null,
   suggestions: [],
   loading: false,
@@ -40,6 +44,7 @@ const initialState: ListsState = {
   actionLoading: false,
   error: null,
   listsFetchedAt: null,
+  archivedListsFetchedAt: null,
   listsStale: false,
 };
 
@@ -138,7 +143,11 @@ export const updateListThunk = createAsyncThunk<
     console.log('[updateList API] Updating list:', listId, 'payload:', payload);
     const res = await listsServices.updateList(listId, payload);
     console.log('[updateList API] Success Response:', res);
+    dispatch(fetchListDetailThunk({ listId }));
     dispatch(fetchListsThunk());
+    if (payload.archived !== undefined) {
+      dispatch(fetchListsThunk(true));
+    }
     return res.list;
   } catch (err: any) {
     const errorMsg =
@@ -400,10 +409,15 @@ const listsSlice = createSlice({
       })
       .addCase(fetchListsThunk.fulfilled, (state, action) => {
         state.loading = false;
-        state.lists = action.payload;
-        // Archived lists replace `lists`, so they don't count as the cached active lists.
-        state.listsFetchedAt = action.meta?.arg ? null : Date.now();
-        state.listsStale = false;
+        const isArchivedQuery = Boolean(action.meta?.arg);
+        if (isArchivedQuery) {
+          state.archivedLists = action.payload;
+          state.archivedListsFetchedAt = Date.now();
+        } else {
+          state.lists = action.payload;
+          state.listsFetchedAt = Date.now();
+          state.listsStale = false;
+        }
       })
       .addCase(fetchListsThunk.rejected, (state, action) => {
         state.loading = false;
@@ -449,6 +463,7 @@ const listsSlice = createSlice({
     builder
       .addCase(deleteListThunk.fulfilled, (state, action) => {
         state.lists = state.lists.filter((l) => l.id !== action.payload);
+        state.archivedLists = state.archivedLists.filter((l) => l.id !== action.payload);
         if (state.selectedList?.id === action.payload) {
           state.selectedList = null;
         }

@@ -28,6 +28,8 @@ export interface AssignListItemModalProps {
   ) => void;
 }
 
+const EMPTY_MEMBERS: any[] = [];
+
 interface AssigneeChoice {
   id: string;
   name: string;
@@ -78,7 +80,9 @@ const AssignListItemModal: React.FC<AssignListItemModalProps> = ({
     (state) =>
       ((state.family.myFamilyData?.family as any)?.members as any[]) ||
       ((state.family.myFamilyData as any)?.members as any[]) ||
-      []
+      ((state.family.basicFamilyData?.family as any)?.members as any[]) ||
+      ((state.family.basicFamilyData as any)?.members as any[]) ||
+      EMPTY_MEMBERS
   );
 
   const members: AssigneeChoice[] = useMemo(() => {
@@ -174,7 +178,7 @@ const AssignListItemModal: React.FC<AssignListItemModalProps> = ({
             {/* Members Card */}
             <View style={styles.membersCard}>
               {members.map((member, idx) => {
-                const isSelected = !anyoneCanPick && selectedId === member.id;
+                const isSelected = anyoneCanPick || selectedId === member.id;
 
                 return (
                   <TouchableOpacity
@@ -185,11 +189,14 @@ const AssignListItemModal: React.FC<AssignListItemModalProps> = ({
                       isSelected && styles.memberRowSelected,
                     ]}
                     onPress={() => {
-                      setSelectedId(member.id);
-                      setAnyoneCanPick(false);
+                      if (!anyoneCanPick) {
+                        setSelectedId(member.id);
+                      }
                     }}
-                    activeOpacity={0.7}
+                    disabled={anyoneCanPick}
+                    activeOpacity={anyoneCanPick ? 1 : 0.7}
                     accessibilityRole="radio"
+                    accessibilityState={{ selected: isSelected, disabled: anyoneCanPick }}
                     accessibilityLabel={member.name}
                   >
                     {/* Avatar Initial Circle */}
@@ -238,11 +245,7 @@ const AssignListItemModal: React.FC<AssignListItemModalProps> = ({
 
           {/* Action Button */}
           <CommonBtn
-            title={
-              anyoneCanPick
-                ? 'Save as unassigned'
-                : `Give to ${selectedMember?.name.replace(' (you)', '') || 'Priya'}`
-            }
+            title="Save"
             onPress={handleConfirm}
             backgroundColor={Colors.primary}
             height={52}

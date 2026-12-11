@@ -773,6 +773,32 @@ export const VaultDetailSkeleton: React.FC = () => {
   );
 };
 
+/** Skeleton for List Detail Items (ListDetailModal) */
+export const ListDetailItemsSkeleton: React.FC = () => {
+  return (
+    <View style={{ marginBottom: 24 }}>
+      <SkeletonBox width={92} height={12} borderRadius={4} style={{ marginBottom: 12 }} />
+      <View style={styles.tripGroupSkeleton}>
+        {[1, 2, 3, 4].map((row) => (
+          <View key={row} style={styles.tripRowSkeleton}>
+            <SkeletonBox width={22} height={22} borderRadius={11} style={{ marginRight: 14 }} />
+            <View style={{ flex: 1 }}>
+              <SkeletonBox
+                width={row % 2 === 0 ? '52%' : '68%'}
+                height={15}
+                borderRadius={4}
+                style={{ marginBottom: row % 2 === 1 ? 6 : 0 }}
+              />
+              {row % 2 === 1 && <SkeletonBox width="38%" height={11} borderRadius={4} />}
+            </View>
+            <SkeletonBox width={28} height={28} borderRadius={14} style={{ marginLeft: 12 }} />
+          </View>
+        ))}
+      </View>
+    </View>
+  );
+};
+
 /** Skeleton for Home Needs Attention Section */
 export const NeedsAttentionSectionSkeleton: React.FC = () => {
   return (

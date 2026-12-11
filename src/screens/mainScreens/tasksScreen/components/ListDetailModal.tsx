@@ -7,11 +7,13 @@ import {
   Modal,
   ScrollView,
   StatusBar,
+  Alert,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Feather from '@react-native-vector-icons/feather';
 import Ionicons from '@react-native-vector-icons/ionicons';
 import { useAppDispatch, useAppSelector } from '../../../../redux';
+import { ListDetailItemsSkeleton } from '../../../../components/SkeletonLoader';
 import {
   fetchListDetail,
   toggleItemDone,
@@ -22,10 +24,19 @@ import {
   clearDone,
   deleteList,
 } from '../../../../redux/features/lists/listsSlice';
+import { UpdateListPayload } from '../../../../services/listsServices';
 import { ListGroup, ListItemEntry, ListType } from '../types';
 import { LIST_TYPE_CONFIG } from '../constants';
 import { isUUID } from '../taskApiHelpers';
 import { mapApiListDetailToUiList } from '../listApiHelpers';
+
+const showApiError = (title: string, err: unknown, fallback: string) => {
+  const message =
+    typeof err === 'string' && err.trim()
+      ? err
+      : (err as any)?.message || fallback;
+  Alert.alert(title, message);
+};
 
 const renderTypeIcon = (type: ListType, color: string) => {
   switch (type) {
@@ -66,6 +77,7 @@ const ListDetailModal: React.FC<ListDetailModalProps> = ({
   const insets = useSafeAreaInsets();
   const dispatch = useAppDispatch();
   const apiSelectedList = useAppSelector((state) => state.lists.selectedList);
+  const detailLoading = useAppSelector((state) => state.lists.detailLoading);
 
   const [showAddItems, setShowAddItems] = useState(false);
   const [selectedItemForAssign, setSelectedItemForAssign] =
@@ -90,6 +102,11 @@ const ListDetailModal: React.FC<ListDetailModalProps> = ({
   if (!list) return null;
 
   const config = LIST_TYPE_CONFIG[list.type] || LIST_TYPE_CONFIG.custom;
+  const hasSynthItems = list.items.some((i) => i.id.startsWith('synth-'));
+  const showItemsSkeleton =
+    detailLoading &&
+    isUUID(list.id) &&
+    (!apiSelectedList || apiSelectedList.id !== list.id || hasSynthItems);
   const totalCount = list.items.length;
   const doneItems = list.items.filter((i) => i.isCompleted);
   const pendingItems = list.items.filter((i) => !i.isCompleted);
@@ -105,15 +122,19 @@ const ListDetailModal: React.FC<ListDetailModalProps> = ({
       i.id === itemId ? { ...i, isCompleted: newDone } : i
     );
     const updated: ListGroup = { ...list, items: updatedItems };
-    onUpdateList(updated);
 
     if (isUUID(list.id) && isUUID(itemId)) {
       try {
         await dispatch(toggleItemDone({ listId: list.id, itemId, done: newDone })).unwrap();
+        onUpdateList(updated);
       } catch (e) {
         console.log('[ListDetailModal] Failed to toggle item via API:', e);
+        showApiError('Could not update item', e, 'Failed to update item.');
       }
+      return;
     }
+
+    onUpdateList(updated);
   };
 
   // Add items callback
@@ -123,7 +144,6 @@ const ListDetailModal: React.FC<ListDetailModalProps> = ({
       ...list,
       items: [...list.items, ...newEntries],
     };
-    onUpdateList(updated);
 
     if (isUUID(list.id)) {
       try {
@@ -138,10 +158,15 @@ const ListDetailModal: React.FC<ListDetailModalProps> = ({
             },
           })
         ).unwrap();
+        onUpdateList(updated);
       } catch (e) {
         console.log('[ListDetailModal] Failed to add items via API:', e);
+        showApiError('Could not add items', e, 'Failed to add items.');
       }
+      return;
     }
+
+    onUpdateList(updated);
   };
 
   // Assign item callback
@@ -163,7 +188,6 @@ const ListDetailModal: React.FC<ListDetailModalProps> = ({
         : i
     );
     const updated: ListGroup = { ...list, items: updatedItems };
-    onUpdateList(updated);
 
     if (isUUID(list.id) && isUUID(itemId)) {
       try {
@@ -174,10 +198,15 @@ const ListDetailModal: React.FC<ListDetailModalProps> = ({
             payload: { assignedMemberId: memberId || null },
           })
         ).unwrap();
+        onUpdateList(updated);
       } catch (e) {
         console.log('[ListDetailModal] Failed to assign item via API:', e);
+        showApiError('Could not assign item', e, 'Failed to assign item.');
       }
+      return;
     }
+
+    onUpdateList(updated);
   };
 
   // Share list update callback
@@ -192,37 +221,74 @@ const ListDetailModal: React.FC<ListDetailModalProps> = ({
       sharedWith,
       isSharedWithAll: isSharedAll,
     };
-    onUpdateList(updated);
 
     if (isUUID(listId)) {
       try {
-        await dispatch(
+        const res = await dispatch(
           updateList({
             listId,
-            payload: {
-              sharedWithAll: isSharedAll,
-              memberIds: isSharedAll ? undefined : memberIds,
-            },
+            payload: isSharedAll
+              ? { sharedWithAll: true }
+              : { sharedWithAll: false, memberIds: memberIds || [] },
           })
         ).unwrap();
+        onUpdateList(mapApiListDetailToUiList(res));
       } catch (e) {
         console.log('[ListDetailModal] Failed to update share via API:', e);
+        showApiError('Could not update sharing', e, 'Failed to update list sharing.');
       }
+      return;
     }
+
+    onUpdateList(updated);
   };
 
   // Rename list callback
   const handleRenameList = async (listId: string, newTitle: string) => {
     const updated: ListGroup = { ...list, title: newTitle };
-    onUpdateList(updated);
 
     if (isUUID(listId)) {
       try {
-        await dispatch(updateList({ listId, payload: { name: newTitle } })).unwrap();
+        const res = await dispatch(updateList({ listId, payload: { name: newTitle } })).unwrap();
+        onUpdateList(mapApiListDetailToUiList(res));
       } catch (e) {
         console.log('[ListDetailModal] Failed to rename list via API:', e);
+        showApiError('Could not rename list', e, 'Failed to rename list.');
       }
+      return;
     }
+
+    onUpdateList(updated);
+  };
+
+  // Full list update callback (name, archived, sharedWithAll, memberIds)
+  const handleUpdateListOptions = async (
+    listId: string,
+    payload: UpdateListPayload,
+    sharedWithNames?: string[]
+  ) => {
+    const updated: ListGroup = {
+      ...list,
+      ...(payload.name !== undefined ? { title: payload.name } : {}),
+      ...(payload.archived !== undefined ? { isArchived: payload.archived } : {}),
+      ...(payload.sharedWithAll !== undefined
+        ? { isSharedWithAll: payload.sharedWithAll }
+        : {}),
+      ...(sharedWithNames !== undefined ? { sharedWith: sharedWithNames } : {}),
+    };
+
+    if (isUUID(listId)) {
+      try {
+        const res = await dispatch(updateList({ listId, payload })).unwrap();
+        onUpdateList(mapApiListDetailToUiList(res));
+      } catch (e) {
+        console.log('[ListDetailModal] Failed to update list via API:', e);
+        showApiError('Could not update list', e, 'Failed to update list.');
+      }
+      return;
+    }
+
+    onUpdateList(updated);
   };
 
   // Duplicate list callback
@@ -239,6 +305,8 @@ const ListDetailModal: React.FC<ListDetailModalProps> = ({
         return;
       } catch (e) {
         console.log('[ListDetailModal] Failed to duplicate list via API:', e);
+        showApiError('Could not duplicate list', e, 'Failed to duplicate list.');
+        return;
       }
     }
     const duplicated: ListGroup = {
@@ -260,44 +328,57 @@ const ListDetailModal: React.FC<ListDetailModalProps> = ({
       ...list,
       items: list.items.filter((i) => !i.isCompleted),
     };
-    onUpdateList(updated);
 
     if (isUUID(listId)) {
       try {
         await dispatch(clearDone(listId)).unwrap();
+        onUpdateList(updated);
       } catch (e) {
         console.log('[ListDetailModal] Failed to clear done items via API:', e);
+        showApiError('Could not clear done items', e, 'Failed to clear done items.');
       }
+      return;
     }
+
+    onUpdateList(updated);
   };
 
-  // Archive list
-  const handleArchiveList = async (listId: string) => {
-    const updated: ListGroup = { ...list, isArchived: true };
-    onUpdateList(updated);
-    onClose();
+  // Archive / Unarchive list
+  const handleArchiveList = async (listId: string, archived = true) => {
+    const updated: ListGroup = { ...list, isArchived: archived };
 
     if (isUUID(listId)) {
       try {
-        await dispatch(updateList({ listId, payload: { archived: true } })).unwrap();
+        const res = await dispatch(updateList({ listId, payload: { archived } })).unwrap();
+        onUpdateList(mapApiListDetailToUiList(res));
+        onClose();
       } catch (e) {
-        console.log('[ListDetailModal] Failed to archive list via API:', e);
+        console.log('[ListDetailModal] Failed to update archive status via API:', e);
+        showApiError('Could not update archive status', e, 'Failed to update archive status.');
       }
+      return;
     }
+
+    onUpdateList(updated);
+    onClose();
   };
 
   // Delete list
   const handleDeleteListConfirmed = async (listId: string) => {
-    onDeleteList(list.id);
-    onClose();
-
     if (isUUID(listId)) {
       try {
         await dispatch(deleteList(listId)).unwrap();
+        onDeleteList(list.id);
+        onClose();
       } catch (e) {
         console.log('[ListDetailModal] Failed to delete list via API:', e);
+        showApiError('Could not delete list', e, 'Failed to delete list.');
       }
+      return;
     }
+
+    onDeleteList(list.id);
+    onClose();
   };
 
   const getSectionTitle = () => {
@@ -351,12 +432,20 @@ const ListDetailModal: React.FC<ListDetailModalProps> = ({
             isAllDone && { paddingBottom: 100 + insets.bottom },
           ]}
         >
-          {/* Category Pill */}
-          <View style={[styles.categoryPill, { borderColor: config.color }]}>
-            {renderTypeIcon(list.type, config.color)}
-            <Text style={[styles.categoryPillText, { color: config.color }]}>
-              {config.label}
-            </Text>
+          {/* Category Pill & Archived Pill */}
+          <View style={styles.pillsRow}>
+            <View style={[styles.categoryPill, { borderColor: config.color }]}>
+              {renderTypeIcon(list.type, config.color)}
+              <Text style={[styles.categoryPillText, { color: config.color }]}>
+                {config.label}
+              </Text>
+            </View>
+            {list.isArchived && (
+              <View style={styles.archivedPill}>
+                <Feather name="archive" size={13} color={Colors.textSecondaryMuted} />
+                <Text style={styles.archivedPillText}>Archived</Text>
+              </View>
+            )}
           </View>
 
           {/* List Title */}
@@ -399,7 +488,7 @@ const ListDetailModal: React.FC<ListDetailModalProps> = ({
             <Text style={styles.sharedText}>
               {list.isSharedWithAll
                 ? 'Shared with everyone'
-                : `Shared with ${list.sharedWith.length} members`}
+                : `Shared with ${list.sharedWith.length} ${list.sharedWith.length === 1 ? 'member' : 'members'}`}
             </Text>
           </TouchableOpacity>
 
@@ -459,8 +548,13 @@ const ListDetailModal: React.FC<ListDetailModalProps> = ({
             </TouchableOpacity>
           )}
 
-          {/* Pending Items List */}
-          {pendingItems.length > 0 && (
+          {/* Items Skeleton / Pending & Completed Items */}
+          {showItemsSkeleton ? (
+            <ListDetailItemsSkeleton />
+          ) : (
+            <>
+              {/* Pending Items List */}
+              {pendingItems.length > 0 && (
             <View style={styles.itemsSection}>
               <Text style={styles.sectionHeader}>{getSectionTitle()}</Text>
 
@@ -523,8 +617,8 @@ const ListDetailModal: React.FC<ListDetailModalProps> = ({
                             </Text>
                           </View>
                         ) : (
-                          <View style={styles.unassignedBadge}>
-                            <Feather name="plus" size={14} color={Colors.textSecondaryMuted} />
+                          <View style={[styles.assignedBadge, styles.everyoneBadge]}>
+                            <Text style={styles.assignedInitial}>E</Text>
                           </View>
                         )}
                       </TouchableOpacity>
@@ -624,41 +718,47 @@ const ListDetailModal: React.FC<ListDetailModalProps> = ({
               )}
             </View>
           )}
+            </>
+          )}
 
         </ScrollView>
 
-        {/* Bottom Action buttons on All Done (LST-09) */}
-        {isAllDone && (
+        {/* Bottom Action buttons on All Done or Archived */}
+        {(isAllDone || list.isArchived) && (
           <View
             style={[
               styles.allDoneBottomBar,
               { paddingBottom: Math.max(insets.bottom, 16) },
             ]}
           >
-            <TouchableOpacity
-              style={styles.clearListBtn}
-              onPress={() => handleClearDoneItems(list.id)}
-              activeOpacity={0.8}
-              accessibilityRole="button"
-              accessibilityLabel="Clear list"
-            >
-              <Text style={styles.clearListText}>Clear list</Text>
-            </TouchableOpacity>
+            {isAllDone && (
+              <TouchableOpacity
+                style={styles.clearListBtn}
+                onPress={() => handleClearDoneItems(list.id)}
+                activeOpacity={0.8}
+                accessibilityRole="button"
+                accessibilityLabel="Clear list"
+              >
+                <Text style={styles.clearListText}>Clear list</Text>
+              </TouchableOpacity>
+            )}
 
             <TouchableOpacity
               style={styles.archiveListBtn}
-              onPress={() => handleArchiveList(list.id)}
+              onPress={() => handleArchiveList(list.id, !list.isArchived)}
               activeOpacity={0.8}
               accessibilityRole="button"
-              accessibilityLabel="Archive list"
+              accessibilityLabel={list.isArchived ? 'Unarchive list' : 'Archive list'}
             >
               <Feather
-                name="archive"
+                name={list.isArchived ? 'rotate-ccw' : 'archive'}
                 size={18}
                 color={Colors.white}
                 style={styles.archiveBtnIcon}
               />
-              <Text style={styles.archiveListText}>Archive list</Text>
+              <Text style={styles.archiveListText}>
+                {list.isArchived ? 'Unarchive list' : 'Archive list'}
+              </Text>
             </TouchableOpacity>
           </View>
         )}
@@ -690,6 +790,7 @@ const ListDetailModal: React.FC<ListDetailModalProps> = ({
           list={list}
           onClose={() => setShowOptionsModal(false)}
           onRenameList={handleRenameList}
+          onUpdateList={handleUpdateListOptions}
           onDuplicateList={handleDuplicateList}
           onClearDoneItems={handleClearDoneItems}
           onArchiveList={handleArchiveList}
@@ -729,6 +830,12 @@ const styles = StyleSheet.create({
     paddingTop: 10,
     paddingBottom: 40,
   },
+  pillsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 10,
+  },
   categoryPill: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -737,7 +844,22 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     borderRadius: 8,
     borderWidth: 1.5,
-    marginBottom: 10,
+  },
+  archivedPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+    backgroundColor: Colors.surfaceNavyAlt,
+    borderWidth: 1,
+    borderColor: Colors.borderMutedAlt,
+  },
+  archivedPillText: {
+    fontSize: Typography.size.bodySmall,
+    fontFamily: Fonts.semiBold,
+    color: Colors.textSecondaryMuted,
   },
   pillIcon: {
     marginRight: 6,
@@ -928,7 +1050,9 @@ const styles = StyleSheet.create({
   },
   itemSubtitle: {
     fontSize: Typography.size.bodySmall,
-    color: Colors.textSecondaryMuted,
+    fontFamily: Fonts.medium,
+    color: Colors.textLightMuted,
+    marginTop: 2,
   },
   assigneeBtn: {
     paddingLeft: 8,
@@ -939,6 +1063,11 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     justifyContent: 'center',
     alignItems: 'center',
+  },
+  everyoneBadge: {
+    backgroundColor: Colors.surfaceNavyAlt,
+    borderWidth: 1,
+    borderColor: Colors.borderLight,
   },
   assignedInitial: {
     fontSize: Typography.size.caption,

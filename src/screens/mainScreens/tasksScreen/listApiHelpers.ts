@@ -77,13 +77,15 @@ export const mapApiListSummaryToUiList = (
     items = synth;
   }
 
+  const rawMembers = summary.sharedWith || summary.members || [];
+
   return {
     id: summary.id,
     title: summary.name,
     type: uiType,
     typeLabel: config.label,
     items,
-    sharedWith: (summary.members || []).map((m) => m.fullName || 'Member'),
+    sharedWith: rawMembers.map((m) => m.fullName || 'Member'),
     isSharedWithAll: summary.sharedWithAll ?? true,
     isArchived: Boolean(summary.archivedAt),
   };
@@ -95,13 +97,15 @@ export const mapApiListDetailToUiList = (detail: ListDetailData): ListGroup => {
   const uiType = mapBackendListTypeToUi(detail.type);
   const config = LIST_TYPE_CONFIG[uiType] || LIST_TYPE_CONFIG.custom;
 
+  const rawMembers = detail.sharedWith || detail.members || [];
+
   return {
     id: detail.id,
     title: detail.name,
     type: uiType,
     typeLabel: config.label,
     items: [...toBuyEntries, ...doneEntries],
-    sharedWith: (detail.members || []).map((m) => m.fullName || 'Member'),
+    sharedWith: rawMembers.map((m) => m.fullName || 'Member'),
     isSharedWithAll: detail.sharedWithAll ?? true,
     isArchived: Boolean(detail.archivedAt),
   };

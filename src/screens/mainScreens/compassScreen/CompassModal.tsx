@@ -30,6 +30,7 @@ import {
   INITIAL_SHORTCUTS,
 } from './mockData';
 import { MapCanvas } from './components/MapCanvas';
+import ComingSoonScreen from '../ComingSoonScreen';
 
 export interface CompassModalProps {
   visible: boolean;
@@ -134,6 +135,26 @@ export const CompassModal: React.FC<CompassModalProps> = ({
         return <Feather name="map-pin" size={18} color="#CAD4DF" />;
     }
   };
+
+  const showComingSoon = true;
+  if (showComingSoon) {
+    return (
+      <Modal
+        visible={visible}
+        animationType="slide"
+        transparent={false}
+        onRequestClose={onClose}
+      >
+        <ComingSoonScreen
+          title="Compass"
+          featureName="Compass"
+          description="Live family location sharing, saved places, and arrival alerts are coming soon."
+          icon="compass"
+          onBack={onClose}
+        />
+      </Modal>
+    );
+  }
 
   return (
     <Modal

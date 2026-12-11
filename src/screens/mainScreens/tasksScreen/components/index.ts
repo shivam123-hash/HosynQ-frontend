@@ -94,6 +94,9 @@ export type { ShareListModalProps } from './ShareListModal';
 export { default as ListOptionsModal } from './ListOptionsModal';
 export type { ListOptionsModalProps } from './ListOptionsModal';
 
+export { default as FilterListsModal } from './FilterListsModal';
+export type { FilterListsModalProps, ListFilterState } from './FilterListsModal';
+
 export * from './tripPlanner';
 
 

@@ -55,6 +55,8 @@ import {
   CompletedTasksList,
   NoTasksEmptyState,
   FilterTasksModal,
+  FilterListsModal,
+  ListFilterState,
   NoMatchingTasksState,
   TaskDetailModal,
   CreateTaskModal,
@@ -223,7 +225,11 @@ const TasksScreen: React.FC<TasksScreenProps> = ({
     byStatus: tasksByStatus,
     byStatusFailed: tasksByStatusFailed,
   } = useAppSelector((state) => state.tasks);
-  const { lists: apiLists, loading: listsLoading } = useAppSelector((state) => state.lists);
+  const {
+    lists: apiLists,
+    archivedLists: apiArchivedLists,
+    loading: listsLoading,
+  } = useAppSelector((state) => state.lists);
   const unreadNotifications = useAppSelector(
     (state) => state.notifications?.unreadCount || 0
   );
@@ -379,6 +385,14 @@ const TasksScreen: React.FC<TasksScreenProps> = ({
     priority: 'all',
     category: 'all',
     due: 'any',
+  });
+
+  const [listSearchQuery, setListSearchQuery] = useState<string>('');
+  const [listFilterModalVisible, setListFilterModalVisible] = useState(false);
+  const [listFilters, setListFilters] = useState<ListFilterState>({
+    type: 'all',
+    status: 'all',
+    sharedWith: 'everyone',
   });
 
   const [expandedCategories, setExpandedCategories] = useState<
@@ -552,8 +566,18 @@ const TasksScreen: React.FC<TasksScreenProps> = ({
   }, [pendingItems, doneItems]);
 
   const loadLists = useCallback(() => {
-    dispatch(fetchLists());
-  }, [dispatch]);
+    dispatch(fetchLists(false));
+    if (listFilters.status === 'archived' || listFilters.status === 'all') {
+      dispatch(fetchLists(true));
+    }
+  }, [dispatch, listFilters.status]);
+
+  useEffect(() => {
+    if (isTestEnv || forceEmpty) return;
+    if (mainTab === 'lists' && (listFilters.status === 'archived' || listFilters.status === 'all')) {
+      dispatch(fetchLists(true));
+    }
+  }, [mainTab, listFilters.status, dispatch, isTestEnv, forceEmpty]);
 
   const loadTrips = useCallback(() => {
     dispatch(fetchTripsThunk({ tab: 'UPCOMING', page: 1, limit: 20 }));
@@ -678,9 +702,13 @@ const TasksScreen: React.FC<TasksScreenProps> = ({
   }, [loadLists]);
 
   const handleUpdateList = useCallback((updatedList: ListGroup) => {
-    setLists((prev) =>
-      prev.map((l) => (l.id === updatedList.id ? updatedList : l))
-    );
+    setLists((prev) => {
+      const exists = prev.some((l) => l.id === updatedList.id);
+      if (exists) {
+        return prev.map((l) => (l.id === updatedList.id ? updatedList : l));
+      }
+      return updatedList.isArchived ? prev : [updatedList, ...prev];
+    });
     setSelectedList(updatedList);
   }, []);
 
@@ -1098,11 +1126,66 @@ const TasksScreen: React.FC<TasksScreenProps> = ({
     filters.category === 'all' &&
     searchQuery.trim().length === 0;
 
+  const isListFilterActive =
+    listFilters.type !== 'all' ||
+    listFilters.status !== 'all' ||
+    listFilters.sharedWith !== 'everyone';
+
+  const archivedLists = useMemo<ListGroup[]>(() => {
+    if (forceEmpty || !apiArchivedLists) return [];
+    return apiArchivedLists.map((l) => ({
+      ...mapApiListSummaryToUiList(l),
+      isArchived: true,
+    }));
+  }, [apiArchivedLists, forceEmpty]);
+
+  const filteredLists = useMemo(() => {
+    const combined = [...lists];
+    archivedLists.forEach((al) => {
+      if (!combined.some((l) => l.id === al.id)) {
+        combined.push(al);
+      }
+    });
+
+    return combined.filter((list) => {
+      if (listFilters.status === 'active' && list.isArchived) return false;
+      if (listFilters.status === 'archived' && !list.isArchived) return false;
+      if (listFilters.type !== 'all' && list.type !== listFilters.type) {
+        return false;
+      }
+      if (listFilters.sharedWith === 'all_family' && !list.isSharedWithAll) {
+        return false;
+      }
+      if (
+        listFilters.sharedWith !== 'everyone' &&
+        listFilters.sharedWith !== 'all_family'
+      ) {
+        const target = listFilters.sharedWith.toLowerCase();
+        const matchesMember =
+          list.isSharedWithAll ||
+          (list.sharedWith || []).some((m) => m.toLowerCase() === target);
+        if (!matchesMember) return false;
+      }
+      if (listSearchQuery.trim().length > 0) {
+        const q = listSearchQuery.toLowerCase();
+        const inTitle = list.title.toLowerCase().includes(q);
+        const inType = (list.typeLabel || '').toLowerCase().includes(q);
+        const inItems = (list.items || []).some((it) =>
+          it.title.toLowerCase().includes(q),
+        );
+        if (!inTitle && !inType && !inItems) return false;
+      }
+      return true;
+    });
+  }, [lists, archivedLists, listFilters, listSearchQuery]);
+
   const hasZeroMatchingFilters =
     !hasZeroTasksOverall &&
     !isCardDueFilterOnly &&
     filteredTasks.length === 0 &&
     isFilterActive;
+
+  const isListsTab = mainTab === 'lists';
 
   return (
     <InsetsView style={styles.safeArea} edges={['top', 'left', 'right']}>
@@ -1110,15 +1193,21 @@ const TasksScreen: React.FC<TasksScreenProps> = ({
 
       {/* Screen Header */}
       <TasksHeader
+        title={isListsTab ? 'Lists' : 'Tasks'}
+        searchPlaceholder={isListsTab ? 'Search lists...' : 'Search tasks...'}
         unreadCount={unreadNotifications}
         onProfilePress={onProfilePress}
         onExplorePress={onExplorePress}
         onNotificationsPress={onNotificationsPress}
         onCompassPress={onCompassPress}
-        onFilterPress={() => setFilterModalVisible(true)}
-        isFilterActive={isFilterActive}
-        searchQuery={searchQuery}
-        onSearchChange={setSearchQuery}
+        onFilterPress={() =>
+          isListsTab
+            ? setListFilterModalVisible(true)
+            : setFilterModalVisible(true)
+        }
+        isFilterActive={isListsTab ? isListFilterActive : isFilterActive}
+        searchQuery={isListsTab ? listSearchQuery : searchQuery}
+        onSearchChange={isListsTab ? setListSearchQuery : setSearchQuery}
         isSearchVisible={isSearchVisible}
         onToggleSearch={() => setIsSearchVisible(!isSearchVisible)}
       />
@@ -1147,7 +1236,7 @@ const TasksScreen: React.FC<TasksScreenProps> = ({
           ) : (
             <FadeInView enabled={animateListsEntrance}>
               <ListsOverviewSection
-                lists={lists}
+                lists={filteredLists}
                 tripData={tripData}
                 totalTripsCount={(tripCounts?.upcoming || 0) + (tripCounts?.past || 0)}
                 onSelectList={(list) => setSelectedList(list)}
@@ -1331,6 +1420,16 @@ const TasksScreen: React.FC<TasksScreenProps> = ({
           />
         </View>
       )}
+
+      {/* Filter Lists Modal */}
+      <FilterListsModal
+        visible={listFilterModalVisible}
+        onClose={() => setListFilterModalVisible(false)}
+        filters={listFilters}
+        onApplyFilters={setListFilters}
+        matchCount={filteredLists.length}
+        members={memberFilterOptions}
+      />
 
       {/* Filter Tasks Modal */}
       <FilterTasksModal
