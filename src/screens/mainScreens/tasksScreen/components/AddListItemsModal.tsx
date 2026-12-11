@@ -10,7 +10,8 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Feather from '@react-native-vector-icons/feather';
-import listsServices from '../../../../services/listsServices';
+import listsServices, { ListSuggestionItem } from '../../../../services/listsServices';
+import { useAppSelector } from '../../../../redux';
 import { isUUID } from '../taskApiHelpers';
 import { ListItemEntry } from '../types';
 import CommonBtn from '../../../../components/CommonBtn';
@@ -20,11 +21,12 @@ import { Colors, Fonts, Typography } from '../../../../units';
 export interface AddListItemsModalProps {
   visible: boolean;
   listId?: string;
+  hasPastLists?: boolean;
   onClose: () => void;
   onAddItems: (newItems: ListItemEntry[]) => void;
 }
 
-const PAST_SUGGESTIONS = [
+const PAST_SUGGESTIONS: ListSuggestionItem[] = [
   'Gift wrap',
   'Batteries',
   'Toran',
@@ -33,34 +35,56 @@ const PAST_SUGGESTIONS = [
   'Dry fruits',
   'Incense sticks',
   'Matchbox',
-];
+].map((name) => ({ name, note: null, timesUsed: 0 }));
 
 const AddListItemsModal: React.FC<AddListItemsModalProps> = ({
   visible,
   listId,
+  hasPastLists,
   onClose,
   onAddItems,
 }) => {
   const insets = useSafeAreaInsets();
+  const activeListsCount = useAppSelector((state) => state.lists?.lists?.length ?? 0);
+  const archivedListsCount = useAppSelector((state) => state.lists?.archivedLists?.length ?? 0);
+  const totalListsCount = activeListsCount + archivedListsCount;
+  const effectiveHasPastLists =
+    hasPastLists !== undefined
+      ? hasPastLists
+      : listId && isUUID(listId)
+        ? totalListsCount > 1
+        : true;
+
   const [itemName, setItemName] = useState<string>('');
   const [quantity, setQuantity] = useState<string>('');
   const [addedItems, setAddedItems] = useState<ListItemEntry[]>([]);
-  const [suggestions, setSuggestions] = useState<string[]>(PAST_SUGGESTIONS);
+  const [suggestions, setSuggestions] = useState<ListSuggestionItem[]>(
+    effectiveHasPastLists ? PAST_SUGGESTIONS : []
+  );
 
   useEffect(() => {
-    if (visible && listId && isUUID(listId)) {
+    if (!visible) {
+      return;
+    }
+    const fallback = effectiveHasPastLists ? PAST_SUGGESTIONS : [];
+    setSuggestions(fallback);
+
+    if (listId && isUUID(listId)) {
       listsServices
         .getSuggestions(listId)
         .then((res) => {
           if (res?.suggestions && res.suggestions.length > 0) {
-            setSuggestions(res.suggestions.map((s) => s.name));
+            setSuggestions(res.suggestions);
+          } else {
+            setSuggestions(fallback);
           }
         })
         .catch((err) => {
           console.log('[AddListItemsModal] Could not fetch suggestions:', err?.message || err);
+          setSuggestions(fallback);
         });
     }
-  }, [visible, listId]);
+  }, [visible, listId, effectiveHasPastLists]);
 
   const handleAddItem = () => {
     const trimmed = itemName.trim();
@@ -78,10 +102,11 @@ const AddListItemsModal: React.FC<AddListItemsModalProps> = ({
     setQuantity('');
   };
 
-  const handleSuggestionPress = (text: string) => {
+  const handleSuggestionPress = (suggestion: ListSuggestionItem) => {
     const newItem: ListItemEntry = {
       id: `li-sug-${Date.now()}-${Math.random()}`,
-      title: text,
+      title: suggestion.name,
+      quantity: suggestion.note || undefined,
       isCompleted: false,
     };
     setAddedItems((prev) => [newItem, ...prev]);
@@ -162,41 +187,48 @@ const AddListItemsModal: React.FC<AddListItemsModalProps> = ({
             </TouchableOpacity>
           </View>
 
-          {/* Quantity or Note Row */}
-          <View style={styles.quantityRow}>
+          {/* Quantity or Note Section */}
+          <View style={styles.quantitySection}>
             <Text style={styles.quantityLabel}>Quantity or note</Text>
-            <View style={styles.quantityPill}>
+            <View style={styles.quantityBox}>
               <TextInput
                 style={styles.quantityInput}
                 value={quantity}
                 onChangeText={setQuantity}
-                placeholder="2 boxes"
-                placeholderTextColor={Colors.textLightMutedAlt}
+                placeholder="e.g. 2 boxes, 1 kg, or any helpful note..."
+                placeholderTextColor={Colors.textSecondaryMuted}
                 selectionColor={Colors.primary}
+                multiline
+                numberOfLines={3}
+                textAlignVertical="top"
               />
             </View>
           </View>
 
-          {/* Past Suggestions */}
-          <Text style={styles.sectionEyebrow}>FROM YOUR PAST LISTS</Text>
-          <View style={styles.suggestionsWrap}>
-            {suggestions.map((item, idx) => (
-              <TouchableOpacity
-                key={idx}
-                style={styles.suggestionChip}
-                onPress={() => handleSuggestionPress(item)}
-                activeOpacity={0.7}
-              >
-                <Feather
-                  name="plus"
-                  size={14}
-                  color={Colors.textLightMutedAlt}
-                  style={styles.plusIcon}
-                />
-                <Text style={styles.suggestionText}>{item}</Text>
-              </TouchableOpacity>
-            ))}
-          </View>
+          {/* Past Suggestions (only shown when backend returns suggestions) */}
+          {suggestions.length > 0 && (
+            <>
+              <Text style={styles.sectionEyebrow}>FROM YOUR PAST LISTS</Text>
+              <View style={styles.suggestionsWrap}>
+                {suggestions.map((item, idx) => (
+                  <TouchableOpacity
+                    key={`${item.name}-${idx}`}
+                    style={styles.suggestionChip}
+                    onPress={() => handleSuggestionPress(item)}
+                    activeOpacity={0.7}
+                  >
+                    <Feather
+                      name="plus"
+                      size={14}
+                      color={Colors.textLightMutedAlt}
+                      style={styles.plusIcon}
+                    />
+                    <Text style={styles.suggestionText}>{item.name}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            </>
+          )}
 
           {/* Added Just Now Section */}
           {addedItems.length > 0 && (
@@ -321,32 +353,31 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-  quantityRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+  quantitySection: {
     marginBottom: 24,
   },
   quantityLabel: {
     fontSize: Typography.size.body,
     fontFamily: Fonts.medium,
     color: Colors.textLightMutedAlt,
+    marginBottom: 8,
   },
-  quantityPill: {
-    height: 38,
+  quantityBox: {
+    minHeight: 78,
     paddingHorizontal: 14,
-    borderRadius: 8,
+    paddingVertical: 10,
+    borderRadius: 14,
     backgroundColor: Colors.transparent,
     borderWidth: 1.5,
     borderColor: Colors.borderMutedAlt,
-    justifyContent: 'center',
-    minWidth: 100,
   },
   quantityInput: {
     fontSize: Typography.size.body,
-    fontFamily: Fonts.semiBold,
+    fontFamily: Fonts.medium,
     color: Colors.white,
-    textAlign: 'center',
+    minHeight: 56,
+    padding: 0,
+    textAlignVertical: 'top',
   },
   sectionEyebrow: {
     fontSize: Typography.size.captionSmall,
@@ -421,7 +452,9 @@ const styles = StyleSheet.create({
   },
   addedItemSubtitle: {
     fontSize: Typography.size.caption,
-    color: Colors.textSecondaryMuted,
+    fontFamily: Fonts.medium,
+    color: Colors.textLightMuted,
+    marginTop: 2,
   },
   deleteBtn: {
     padding: 6,

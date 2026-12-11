@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   View,
   Text,
@@ -7,9 +7,14 @@ import {
   StyleSheet,
   Modal,
   ScrollView,
+  Alert,
+  Switch,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Feather from '@react-native-vector-icons/feather';
+import { useAppSelector } from '../../../../redux';
+import { UpdateListPayload } from '../../../../services/listsServices';
+import { isUUID } from '../taskApiHelpers';
 import { ListGroup } from '../types';
 
 import { Colors, Fonts, Typography } from '../../../../units';
@@ -20,10 +25,23 @@ export interface ListOptionsModalProps {
   list: ListGroup | null;
   onClose: () => void;
   onRenameList: (listId: string, newTitle: string) => void;
+  onUpdateList?: (
+    listId: string,
+    payload: UpdateListPayload,
+    sharedWithNames?: string[]
+  ) => void;
   onDuplicateList: (list: ListGroup) => void;
   onClearDoneItems: (listId: string) => void;
-  onArchiveList: (listId: string) => void;
+  onArchiveList: (listId: string, archived?: boolean) => void;
   onDeleteList: (listId: string) => void;
+}
+
+const EMPTY_MEMBERS: any[] = [];
+
+interface MemberOption {
+  id: string;
+  name: string;
+  isOwner?: boolean;
 }
 
 const ListOptionsModal: React.FC<ListOptionsModalProps> = ({
@@ -31,30 +49,114 @@ const ListOptionsModal: React.FC<ListOptionsModalProps> = ({
   list,
   onClose,
   onRenameList,
+  onUpdateList,
   onDuplicateList,
   onClearDoneItems,
   onArchiveList,
   onDeleteList,
 }) => {
   const insets = useSafeAreaInsets();
-  const { alert: showAlert, alertHost } = useLocalAppAlert();
+  const familyMembers = useAppSelector(
+    (state) =>
+      ((state.family.myFamilyData?.family as any)?.members as any[]) ||
+      ((state.family.myFamilyData as any)?.members as any[]) ||
+      ((state.family.basicFamilyData?.family as any)?.members as any[]) ||
+      ((state.family.basicFamilyData as any)?.members as any[]) ||
+      ((state.family.family as any)?.members as any[]) ||
+      EMPTY_MEMBERS
+  );
+  const myMemberId = useAppSelector(
+    (state) =>
+      state.family.myFamilyData?.family?.myMemberId ||
+      (state.family.myFamilyData as any)?.myMemberId ||
+      state.family.basicFamilyData?.family?.myMemberId ||
+      (state.family.basicFamilyData as any)?.myMemberId ||
+      state.family.family?.myMemberId ||
+      ''
+  );
+
+  const members: MemberOption[] = useMemo(() => {
+    if (!familyMembers || familyMembers.length === 0) return [];
+    return familyMembers.map((m: any) => {
+      const id = m.memberId || m.id || m._id;
+      return {
+        id,
+        name: m.fullName || m.name || 'Member',
+        isOwner: Boolean(m.isYou || (myMemberId && id === myMemberId)),
+      };
+    });
+  }, [familyMembers, myMemberId]);
+
   const [titleInput, setTitleInput] = useState<string>('');
+  const [shareAllInput, setShareAllInput] = useState<boolean>(true);
+  const [selectedMemberIds, setSelectedMemberIds] = useState<string[]>([]);
 
   useEffect(() => {
     if (list) {
       setTitleInput(list.title);
+      setShareAllInput(Boolean(list.isSharedWithAll));
+      const initialIds = members
+        .filter(
+          (m) =>
+            m.isOwner ||
+            list.isSharedWithAll ||
+            list.sharedWith.some((name) =>
+              name.toLowerCase().includes(m.name.toLowerCase().split(' ')[0])
+            )
+        )
+        .map((m) => m.id);
+      setSelectedMemberIds(initialIds);
     }
-  }, [list, visible]);
+  }, [list, visible, members]);
 
   if (!list) return null;
 
   const doneCount = list.items.filter((i) => i.isCompleted).length;
 
-  const handleSaveName = () => {
+  const handleToggleMember = (memberId: string) => {
+    setSelectedMemberIds((prev) => {
+      const next = prev.includes(memberId)
+        ? prev.filter((id) => id !== memberId)
+        : [...prev, memberId];
+      if (
+        members.length > 0 &&
+        members.every((m) => m.isOwner || next.includes(m.id))
+      ) {
+        setShareAllInput(true);
+      }
+      return next;
+    });
+  };
+
+  const handleSaveChanges = () => {
     const trimmed = titleInput.trim();
-    if (trimmed && trimmed !== list.title) {
+    const nameChanged = Boolean(trimmed && trimmed !== list.title);
+    const shareAllChanged = shareAllInput !== Boolean(list.isSharedWithAll);
+
+    if (onUpdateList) {
+      const payload: UpdateListPayload = {};
+      if (nameChanged) payload.name = trimmed;
+      if (shareAllChanged || !shareAllInput) {
+        if (shareAllInput) {
+          if (shareAllChanged) payload.sharedWithAll = true;
+        } else {
+          payload.sharedWithAll = false;
+          payload.memberIds = selectedMemberIds.filter((id) => isUUID(id));
+        }
+      }
+
+      if (Object.keys(payload).length > 0) {
+        const sharedNames = shareAllInput
+          ? members.map((m) => m.name)
+          : members
+              .filter((m) => m.isOwner || selectedMemberIds.includes(m.id))
+              .map((m) => m.name);
+        onUpdateList(list.id, payload, sharedNames);
+      }
+    } else if (nameChanged) {
       onRenameList(list.id, trimmed);
     }
+
     onClose();
   };
 
@@ -86,15 +188,18 @@ const ListOptionsModal: React.FC<ListOptionsModalProps> = ({
   };
 
   const handleArchive = () => {
-    showAlert(
-      'Archive list?',
-      `"${list.title}" will be moved to archived lists.`,
+    const nextArchived = !list.isArchived;
+    Alert.alert(
+      nextArchived ? 'Archive list?' : 'Unarchive list?',
+      nextArchived
+        ? `"${list.title}" will be moved to archived lists.`
+        : `"${list.title}" will be moved back to active lists.`,
       [
         { text: 'Cancel', style: 'cancel' },
         {
-          text: 'Archive',
+          text: nextArchived ? 'Archive' : 'Unarchive',
           onPress: () => {
-            onArchiveList(list.id);
+            onArchiveList(list.id, nextArchived);
             onClose();
           },
         },
@@ -165,6 +270,57 @@ const ListOptionsModal: React.FC<ListOptionsModalProps> = ({
               />
             </View>
 
+            {/* Share Settings */}
+            <View style={styles.toggleCard}>
+              <View style={styles.toggleRow}>
+                <View style={styles.actionTextCol}>
+                  <Text style={styles.toggleTitle}>Share with everyone</Text>
+                  <Text style={styles.actionSub}>
+                    {shareAllInput
+                      ? 'All family members can see this list'
+                      : 'Only selected members below'}
+                  </Text>
+                </View>
+                <Switch
+                  value={shareAllInput}
+                  onValueChange={setShareAllInput}
+                  trackColor={{ false: Colors.borderMutedAlt, true: Colors.primary }}
+                  thumbColor={Colors.white}
+                  accessibilityLabel="Share with everyone"
+                />
+              </View>
+
+              {!shareAllInput && members.length > 0 && (
+                <View style={styles.memberChipsWrap}>
+                  {members.map((m) => {
+                    const isSelected = Boolean(m.isOwner) || selectedMemberIds.includes(m.id);
+                    return (
+                      <TouchableOpacity
+                        key={m.id}
+                        style={[
+                          styles.memberChip,
+                          isSelected && styles.memberChipSelected,
+                        ]}
+                        onPress={() => {
+                          if (!m.isOwner) handleToggleMember(m.id);
+                        }}
+                        activeOpacity={m.isOwner ? 1 : 0.7}
+                      >
+                        <Text
+                          style={[
+                            styles.memberChipText,
+                            isSelected && styles.memberChipTextSelected,
+                          ]}
+                        >
+                          {m.isOwner ? `${m.name} (Owner)` : m.name}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              )}
+            </View>
+
             {/* Actions Card */}
             <View style={styles.actionsCard}>
               {/* Duplicate List */}
@@ -205,20 +361,30 @@ const ListOptionsModal: React.FC<ListOptionsModalProps> = ({
                 </View>
               </TouchableOpacity>
 
-              {/* Archive List */}
+              {/* Archive / Unarchive List */}
               <TouchableOpacity
                 style={[styles.actionRow, styles.rowDivider]}
                 onPress={handleArchive}
                 activeOpacity={0.7}
                 accessibilityRole="button"
-                accessibilityLabel="Archive list"
+                accessibilityLabel={list.isArchived ? 'Unarchive list' : 'Archive list'}
               >
                 <View style={styles.actionIconBox}>
-                  <Feather name="archive" size={20} color={Colors.primary} />
+                  <Feather
+                    name={list.isArchived ? 'rotate-ccw' : 'archive'}
+                    size={20}
+                    color={Colors.primary}
+                  />
                 </View>
                 <View style={styles.actionTextCol}>
-                  <Text style={styles.actionTitle}>Archive list</Text>
-                  <Text style={styles.actionSub}>Hide it, keep the history</Text>
+                  <Text style={styles.actionTitle}>
+                    {list.isArchived ? 'Unarchive list' : 'Archive list'}
+                  </Text>
+                  <Text style={styles.actionSub}>
+                    {list.isArchived
+                      ? 'Move back to active lists'
+                      : 'Hide it, keep the history'}
+                  </Text>
                 </View>
               </TouchableOpacity>
 
@@ -243,15 +409,15 @@ const ListOptionsModal: React.FC<ListOptionsModalProps> = ({
             </View>
           </ScrollView>
 
-          {/* Save Name Button */}
+          {/* Save Changes Button */}
           <TouchableOpacity
             style={styles.saveBtn}
-            onPress={handleSaveName}
+            onPress={handleSaveChanges}
             activeOpacity={0.8}
             accessibilityRole="button"
-            accessibilityLabel="Save name"
+            accessibilityLabel="Save changes"
           >
-            <Text style={styles.saveBtnText}>Save name</Text>
+            <Text style={styles.saveBtnText}>Save changes</Text>
           </TouchableOpacity>
         </View>
         {alertHost}
@@ -323,6 +489,54 @@ const styles = StyleSheet.create({
     fontSize: Typography.size.bodyMedium,
     fontFamily: Fonts.semiBold,
     color: Colors.white,
+  },
+  toggleCard: {
+    backgroundColor: Colors.transparent,
+    borderRadius: 20,
+    borderWidth: 1.5,
+    borderColor: Colors.borderMutedAlt,
+    overflow: 'hidden',
+    marginBottom: 16,
+  },
+  toggleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+  },
+  toggleTitle: {
+    fontSize: Typography.size.bodyMedium,
+    fontFamily: Fonts.bold,
+    color: Colors.white,
+    marginBottom: 2,
+  },
+  memberChipsWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    paddingHorizontal: 16,
+    paddingBottom: 14,
+  },
+  memberChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: Colors.borderMutedAlt,
+    backgroundColor: Colors.transparent,
+  },
+  memberChipSelected: {
+    borderColor: Colors.primary,
+    backgroundColor: Colors.tasksOrangeTint,
+  },
+  memberChipText: {
+    fontSize: Typography.size.caption,
+    fontFamily: Fonts.semiBold,
+    color: Colors.textSecondaryMuted,
+  },
+  memberChipTextSelected: {
+    color: Colors.primary,
   },
   actionsCard: {
     backgroundColor: Colors.transparent,

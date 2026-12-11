@@ -13,6 +13,10 @@ import Colors from '../../../../units/Colors';
 import Typography from '../../../../units/Typography';
 
 export interface TasksHeaderProps {
+  /** Header title ("Tasks" or "Lists"). Defaults to "Tasks". */
+  title?: string;
+  /** Inline search placeholder. Defaults to "Search tasks...". */
+  searchPlaceholder?: string;
   /** Unread notifications: the bell shows a dot when above 0. */
   unreadCount?: number;
   onProfilePress?: () => void;
@@ -28,6 +32,8 @@ export interface TasksHeaderProps {
 }
 
 const TasksHeader: React.FC<TasksHeaderProps> = ({
+  title = 'Tasks',
+  searchPlaceholder = 'Search tasks...',
   unreadCount = 0,
   onProfilePress,
   onExplorePress,
@@ -56,14 +62,14 @@ const TasksHeader: React.FC<TasksHeaderProps> = ({
 
       {/* Screen Title & Action Buttons Row */}
       <View style={styles.titleRow}>
-        <Text style={styles.screenTitle}>Tasks</Text>
+        <Text style={styles.screenTitle}>{title}</Text>
 
         <View style={styles.titleButtons}>
           <TouchableOpacity
             onPress={onToggleSearch}
             activeOpacity={0.7}
             accessibilityRole="button"
-            accessibilityLabel="Search tasks"
+            accessibilityLabel={`Search ${title.toLowerCase()}`}
             style={[
               styles.circleButton,
               isSearchVisible && styles.circleButtonActive,
@@ -80,7 +86,7 @@ const TasksHeader: React.FC<TasksHeaderProps> = ({
             onPress={onFilterPress}
             activeOpacity={0.7}
             accessibilityRole="button"
-            accessibilityLabel="Filter tasks"
+            accessibilityLabel={`Filter ${title.toLowerCase()}`}
             style={[
               styles.circleButton,
               hasActiveFilter && styles.circleButtonActive,
@@ -117,7 +123,7 @@ const TasksHeader: React.FC<TasksHeaderProps> = ({
           <Feather name="search" size={16} color={Colors.textSecondaryMuted} />
           <TextInput
             style={styles.searchInput}
-            placeholder="Search tasks..."
+            placeholder={searchPlaceholder}
             placeholderTextColor={Colors.textSecondaryMuted}
             value={searchQuery}
             onChangeText={onSearchChange}

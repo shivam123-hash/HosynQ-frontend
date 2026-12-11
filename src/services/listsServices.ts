@@ -20,7 +20,8 @@ export interface ListSummaryData {
   type: 'GROCERY' | 'PACKING' | 'SCHOOL' | 'PARTY' | 'CUSTOM' | string;
   sharedWithAll: boolean;
   createdBy: ListMemberSummary | null;
-  members: ListMemberSummary[];
+  sharedWith?: ListMemberSummary[] | null;
+  members?: ListMemberSummary[];
   counts: ListCounts;
   archivedAt: string | null;
   createdAt: string;

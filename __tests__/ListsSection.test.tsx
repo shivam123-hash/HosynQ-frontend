@@ -1,7 +1,10 @@
 import React from 'react';
-import { Text, TouchableOpacity } from 'react-native';
+import { Switch, Text, TouchableOpacity } from 'react-native';
 import ReactTestRenderer from 'react-test-renderer';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { Provider } from 'react-redux';
+import { store, getMyFamilyBasicThunk } from '../src/redux';
+import listsServices from '../src/services/listsServices';
 import TasksScreen from '../src/screens/mainScreens/tasksScreen/TasksScreen';
 import {
   ListDetailModal,
@@ -31,9 +34,11 @@ const renderWithProvider = async (component: React.ReactElement<any>) => {
   let renderer: ReactTestRenderer.ReactTestRenderer;
   await ReactTestRenderer.act(() => {
     renderer = ReactTestRenderer.create(
-      <SafeAreaProvider initialMetrics={mockMetrics}>
-        {elementToRender}
-      </SafeAreaProvider>
+      <Provider store={store}>
+        <SafeAreaProvider initialMetrics={mockMetrics}>
+          {elementToRender}
+        </SafeAreaProvider>
+      </Provider>
     );
   });
   return renderer!;
@@ -359,5 +364,136 @@ describe('Lists Section', () => {
     const detailModal = renderer.root.findByType(ListDetailModal);
     expect(detailModal.props.visible).toBe(true);
     expect(detailModal.props.list?.title).toBe('Diwali shopping');
+  });
+
+  it('sends selected memberIds when creating and updating a list with Share with family off', async () => {
+    const ownerId = '11111111-1111-4111-8111-111111111111';
+    const rohanId = '22222222-2222-4222-8222-222222222222';
+    const dadiId = '55555555-5555-4555-8555-555555555555';
+
+    await ReactTestRenderer.act(() => {
+      store.dispatch(
+        getMyFamilyBasicThunk.fulfilled(
+          {
+            success: true,
+            family: {
+              id: '33333333-3333-4333-8333-333333333333',
+              name: 'Test Family',
+              myMemberId: ownerId,
+              members: [
+                { memberId: ownerId, fullName: 'Aman Kumar', isYou: true, role: 'FAMILY_OWNER' },
+                { memberId: rohanId, fullName: 'Rohan', isYou: false, role: 'ADULT_MEMBER' },
+                { memberId: dadiId, fullName: 'Dadi', isYou: false, role: 'ADULT_MEMBER' },
+              ],
+            },
+          } as any,
+          'req-1',
+          undefined
+        )
+      );
+    });
+
+    const createSpy = jest.spyOn(listsServices, 'createList').mockResolvedValueOnce({
+      success: true,
+      list: {
+        id: '44444444-4444-4444-8444-444444444444',
+        name: 'Weekend groceries',
+        type: 'GROCERY',
+        sharedWithAll: false,
+        createdBy: null,
+        members: [{ memberId: rohanId, fullName: 'Rohan', avatarColor: null }],
+        counts: { total: 0, done: 0, left: 0 },
+        archivedAt: null,
+        createdAt: '2026-12-10T00:00:00Z',
+        items: { toBuy: [], done: [] },
+        permissions: { canManage: true, canAddAndTick: true, canDuplicate: true },
+      },
+    });
+
+    const onCreateList = jest.fn();
+    const onClose = jest.fn();
+
+    const newListRenderer = await renderWithProvider(
+      <NewListModal
+        visible={true}
+        onClose={onClose}
+        onCreateList={onCreateList}
+        prefillType="grocery"
+      />
+    );
+
+    const switchComp = newListRenderer.root.findByType(Switch);
+    await ReactTestRenderer.act(() => {
+      switchComp.props.onValueChange(false);
+    });
+
+    const rohanChip = newListRenderer.root.findAllByType(TouchableOpacity).find((t) => {
+      const texts = t.findAllByType(Text).map((n) => n.props.children).flat();
+      return texts.includes('Rohan');
+    });
+    expect(rohanChip).toBeDefined();
+    await ReactTestRenderer.act(() => {
+      rohanChip!.props.onPress();
+    });
+
+    const createBtn = newListRenderer.root.findAllByType(TouchableOpacity).find((t) => {
+      const texts = t.findAllByType(Text).map((n) => n.props.children).flat();
+      return texts.includes('Create list');
+    });
+    await ReactTestRenderer.act(async () => {
+      await createBtn!.props.onPress();
+    });
+
+    expect(createSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        sharedWithAll: false,
+        memberIds: expect.arrayContaining([rohanId]),
+      })
+    );
+    expect(onCreateList).toHaveBeenCalledWith(
+      expect.objectContaining({
+        isSharedWithAll: false,
+        sharedWith: ['Rohan'],
+      })
+    );
+    createSpy.mockRestore();
+
+    // Now test updating sharing via ListOptionsModal
+    const onUpdateList = jest.fn();
+    const optionsRenderer = await renderWithProvider(
+      <ListOptionsModal
+        visible={true}
+        list={{ ...TEST_LISTS[0], isSharedWithAll: true, sharedWith: ['Aman Kumar', 'Rohan'] }}
+        onClose={jest.fn()}
+        onRenameList={jest.fn()}
+        onUpdateList={onUpdateList}
+        onDuplicateList={jest.fn()}
+        onClearDoneItems={jest.fn()}
+        onArchiveList={jest.fn()}
+        onDeleteList={jest.fn()}
+      />
+    );
+
+    const shareSwitch = optionsRenderer.root.findAllByType(Switch)[0];
+    await ReactTestRenderer.act(() => {
+      shareSwitch.props.onValueChange(false);
+    });
+
+    const saveBtn = optionsRenderer.root.findAllByType(TouchableOpacity).find((t) => {
+      const texts = t.findAllByType(Text).map((n) => n.props.children).flat();
+      return texts.includes('Save changes');
+    });
+    await ReactTestRenderer.act(() => {
+      saveBtn!.props.onPress();
+    });
+
+    expect(onUpdateList).toHaveBeenCalledWith(
+      TEST_LISTS[0].id,
+      expect.objectContaining({
+        sharedWithAll: false,
+        memberIds: expect.arrayContaining([rohanId]),
+      }),
+      expect.arrayContaining(['Rohan'])
+    );
   });
 });

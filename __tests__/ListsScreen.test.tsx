@@ -365,6 +365,7 @@ describe('Lists APIs and Integration Suite', () => {
     it('clears selected list on clearSelectedList action', () => {
       const initialState = {
         lists: [],
+        archivedLists: [],
         selectedList: { id: 'l1' } as any,
         suggestions: [],
         loading: false,
@@ -372,6 +373,7 @@ describe('Lists APIs and Integration Suite', () => {
         actionLoading: false,
         error: null,
         listsFetchedAt: null,
+        archivedListsFetchedAt: null,
         listsStale: false,
       };
 

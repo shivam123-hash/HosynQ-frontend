@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   View,
   Text,
@@ -9,19 +9,28 @@ import {
   Switch,
   ScrollView,
   Dimensions,
+  Alert,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Ionicons from '@react-native-vector-icons/ionicons';
-import { useAppDispatch } from '../../../../redux';
+import { useAppDispatch, useAppSelector } from '../../../../redux';
 import { createList } from '../../../../redux/features/lists/listsSlice';
 import { ListGroup, ListType } from '../types';
 import { LIST_TYPE_CONFIG } from '../constants';
+import { isUUID } from '../taskApiHelpers';
 import { mapUiListTypeToBackend, mapApiListDetailToUiList } from '../listApiHelpers';
 import CommonBtn from '../../../../components/CommonBtn';
 
 import { Colors, Fonts, Typography } from '../../../../units';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
+const EMPTY_MEMBERS: any[] = [];
+
+interface FamilyMemberChoice {
+  id: string;
+  name: string;
+  isOwner: boolean;
+}
 
 export interface NewListModalProps {
   visible: boolean;
@@ -61,9 +70,41 @@ const NewListModal: React.FC<NewListModalProps> = ({
 }) => {
   const insets = useSafeAreaInsets();
   const dispatch = useAppDispatch();
+  const familyMembers = useAppSelector(
+    (state) =>
+      ((state.family.myFamilyData?.family as any)?.members as any[]) ||
+      ((state.family.myFamilyData as any)?.members as any[]) ||
+      ((state.family.basicFamilyData?.family as any)?.members as any[]) ||
+      ((state.family.basicFamilyData as any)?.members as any[]) ||
+      ((state.family.family as any)?.members as any[]) ||
+      EMPTY_MEMBERS
+  );
+  const myMemberId = useAppSelector(
+    (state) =>
+      state.family.myFamilyData?.family?.myMemberId ||
+      (state.family.myFamilyData as any)?.myMemberId ||
+      state.family.basicFamilyData?.family?.myMemberId ||
+      (state.family.basicFamilyData as any)?.myMemberId ||
+      state.family.family?.myMemberId ||
+      ''
+  );
+
+  const members: FamilyMemberChoice[] = useMemo(() => {
+    if (!familyMembers || familyMembers.length === 0) return [];
+    return familyMembers.map((m: any) => {
+      const id = m.memberId || m.id || m._id;
+      return {
+        id,
+        name: m.fullName || m.name || 'Member',
+        isOwner: Boolean(m.isYou || (myMemberId && id === myMemberId)),
+      };
+    });
+  }, [familyMembers, myMemberId]);
+
   const [selectedType, setSelectedType] = useState<ListType>(prefillType);
   const [listName, setListName] = useState<string>('Weekend groceries');
   const [shareWithFamily, setShareWithFamily] = useState<boolean>(true);
+  const [selectedMemberIds, setSelectedMemberIds] = useState<string[]>([]);
 
   useEffect(() => {
     if (visible) {
@@ -77,8 +118,24 @@ const NewListModal: React.FC<NewListModalProps> = ({
           : `${config.label} list`
       );
       setShareWithFamily(true);
+      setSelectedMemberIds(members.filter((m) => m.isOwner).map((m) => m.id));
     }
-  }, [prefillType, visible]);
+  }, [prefillType, visible, members]);
+
+  const handleToggleMember = (memberId: string) => {
+    setSelectedMemberIds((prev) => {
+      const next = prev.includes(memberId)
+        ? prev.filter((id) => id !== memberId)
+        : [...prev, memberId];
+      if (
+        members.length > 0 &&
+        members.every((m) => m.isOwner || next.includes(m.id))
+      ) {
+        setShareWithFamily(true);
+      }
+      return next;
+    });
+  };
 
   const handleSelectType = (type: ListType) => {
     setSelectedType(type);
@@ -106,11 +163,13 @@ const NewListModal: React.FC<NewListModalProps> = ({
     const backendType = mapUiListTypeToBackend(selectedType);
 
     try {
+      const validMemberIds = selectedMemberIds.filter((id) => isUUID(id));
       const res = await dispatch(
         createList({
           name: trimmed,
           type: backendType,
           sharedWithAll: shareWithFamily,
+          ...(shareWithFamily ? {} : { memberIds: validMemberIds }),
         })
       ).unwrap();
 
@@ -118,20 +177,12 @@ const NewListModal: React.FC<NewListModalProps> = ({
       onCreateList(uiList);
       onClose();
     } catch (e) {
-      console.log('[NewListModal] API creation failed, fallback to local list:', e);
-      const newList: ListGroup = {
-        id: `lst-${Date.now()}`,
-        title: trimmed,
-        type: selectedType,
-        typeLabel: config.label,
-        items: [],
-        sharedWith: shareWithFamily
-          ? ['Priya', 'Rohan', 'Dadi', 'Anaya', 'Aarav']
-          : ['Priya'],
-        isSharedWithAll: shareWithFamily,
-      };
-      onCreateList(newList);
-      onClose();
+      console.log('[NewListModal] API creation failed:', e);
+      const message =
+        typeof e === 'string' && e.trim()
+          ? e
+          : (e as any)?.message || 'Failed to create list. Please try again.';
+      Alert.alert('Could not create list', message);
     }
   };
 
@@ -229,6 +280,40 @@ const NewListModal: React.FC<NewListModalProps> = ({
                 thumbColor={Colors.white}
               />
             </View>
+
+            {/* Member Picker when Share with whole family is OFF */}
+            {!shareWithFamily && members.length > 0 && (
+              <View style={styles.memberPickerSection}>
+                <Text style={styles.memberPickerLabel}>SELECT FAMILY MEMBERS</Text>
+                <View style={styles.memberChipsWrap}>
+                  {members.map((m) => {
+                    const isSelected = m.isOwner || selectedMemberIds.includes(m.id);
+                    return (
+                      <TouchableOpacity
+                        key={m.id}
+                        style={[
+                          styles.memberChip,
+                          isSelected && styles.memberChipSelected,
+                        ]}
+                        onPress={() => {
+                          if (!m.isOwner) handleToggleMember(m.id);
+                        }}
+                        activeOpacity={m.isOwner ? 1 : 0.7}
+                      >
+                        <Text
+                          style={[
+                            styles.memberChipText,
+                            isSelected && styles.memberChipTextSelected,
+                          ]}
+                        >
+                          {m.isOwner ? `${m.name} (Owner)` : m.name}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              </View>
+            )}
           </ScrollView>
 
           {/* Create Button */}
@@ -376,6 +461,42 @@ const styles = StyleSheet.create({
     fontSize: Typography.size.bodyMedium,
     fontFamily: Fonts.semiBold,
     color: Colors.white,
+  },
+  memberPickerSection: {
+    marginTop: 4,
+    marginBottom: 8,
+  },
+  memberPickerLabel: {
+    fontSize: Typography.size.captionSmall,
+    fontFamily: Fonts.bold,
+    letterSpacing: 1.2,
+    color: Colors.textSecondaryMuted,
+    marginBottom: 10,
+  },
+  memberChipsWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  memberChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    borderColor: Colors.borderMutedAlt,
+    backgroundColor: Colors.transparent,
+  },
+  memberChipSelected: {
+    borderColor: Colors.primary,
+    backgroundColor: Colors.tasksOrangeTint,
+  },
+  memberChipText: {
+    fontSize: Typography.size.caption,
+    fontFamily: Fonts.semiBold,
+    color: Colors.textSecondaryMuted,
+  },
+  memberChipTextSelected: {
+    color: Colors.primary,
   },
   createBtn: {
     height: 52,
