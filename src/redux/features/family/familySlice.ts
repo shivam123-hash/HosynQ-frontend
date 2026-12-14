@@ -63,6 +63,9 @@ export interface FamilyState {
   basicFamilyError: string | null;
   /** When the basic family details were last loaded. */
   basicFamilyFetchedAt: number | null;
+  /** Full family (Members screen): when it last arrived, and whether a change made it stale. */
+  myFamilyFetchedAt: number | null;
+  myFamilyStale: boolean;
   /** Members / roles changed since then; re-check on the next visit. */
   basicFamilyStale: boolean;
 
@@ -108,6 +111,8 @@ const initialState: FamilyState = {
   basicFamilyData: null,
   basicFamilyLoading: false,
   basicFamilyFetchedAt: null,
+  myFamilyFetchedAt: null,
+  myFamilyStale: false,
   basicFamilyStale: false,
   basicFamilyError: null,
 
@@ -1060,6 +1065,8 @@ const familySlice = createSlice({
       })
       .addCase(getMyFamilyThunk.fulfilled, (state, action) => {
         state.myFamilyLoading = false;
+        state.myFamilyFetchedAt = Date.now();
+        state.myFamilyStale = false;
         state.myFamilyData = action.payload;
         state.myFamilyError = null;
         if (action.payload.inFamily && action.payload.family) {
@@ -1173,6 +1180,7 @@ const familySlice = createSlice({
       ]),
       (state) => {
         state.basicFamilyStale = true;
+        state.myFamilyStale = true;
       }
     );
   },

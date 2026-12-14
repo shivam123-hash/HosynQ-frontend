@@ -15,6 +15,18 @@ export type ChatReadCallback = (data: {
   memberId: string;
   lastReadAt: string;
 }) => void;
+/** Live Family Pulse reaction change, sent to every family member. No `mine`: each device keeps its own. */
+export type PulseReactionEvent = {
+  kind: 'appreciation' | 'milestone';
+  id: string;
+  actorMemberId?: string;
+  reactions: {
+    total: number;
+    counts: Array<{ reaction: string; count: number }>;
+    memberIds?: string[];
+  };
+};
+export type PulseReactionCallback = (data: PulseReactionEvent) => void;
 export type ChatErrorCallback = (error: { message?: string }) => void;
 export type ChatReconnectCallback = () => void;
 
@@ -25,6 +37,7 @@ class ChatSocketManager {
   private messageListeners = new Set<ChatMessageCallback>();
   private reactionListeners = new Set<ChatReactionCallback>();
   private readListeners = new Set<ChatReadCallback>();
+  private pulseReactionListeners = new Set<PulseReactionCallback>();
   private errorListeners = new Set<ChatErrorCallback>();
   private reconnectListeners = new Set<ChatReconnectCallback>();
   private isConnecting: boolean = false;
@@ -146,6 +159,16 @@ class ChatSocketManager {
       });
     });
 
+    // 5. Family Pulse reaction changed by someone in the family
+    this.socket.on('pulse:reaction', (data: PulseReactionEvent) => {
+      this.pulseReactionListeners.forEach((listener) => {
+        try {
+          listener(data);
+        } catch {
+        }
+      });
+    });
+
     // 4. Token expired / auth error
     this.socket.on('chat:error', (error: { message?: string }) => {
       this.errorListeners.forEach((listener) => {
@@ -214,6 +237,11 @@ class ChatSocketManager {
     return () => this.readListeners.delete(callback);
   }
 
+  public onPulseReaction(callback: PulseReactionCallback): () => void {
+    this.pulseReactionListeners.add(callback);
+    return () => this.pulseReactionListeners.delete(callback);
+  }
+
   public onError(callback: ChatErrorCallback): () => void {
     this.errorListeners.add(callback);
     return () => this.errorListeners.delete(callback);
@@ -230,6 +258,7 @@ class ChatSocketManager {
     this.messageListeners.clear();
     this.reactionListeners.clear();
     this.readListeners.clear();
+    this.pulseReactionListeners.clear();
     this.errorListeners.clear();
     this.reconnectListeners.clear();
   }

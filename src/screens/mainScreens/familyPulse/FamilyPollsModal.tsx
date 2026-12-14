@@ -4,7 +4,6 @@ import {
   Text,
   TouchableOpacity,
   StyleSheet,
-  Modal,
   ScrollView,
   RefreshControl,
 } from 'react-native';
@@ -22,16 +21,22 @@ import { FamilyPollsSkeleton } from '../../../components/SkeletonLoader';
 import Colors from '../../../units/Colors';
 import { PollItem } from './types';
 import {
+  buildPollVoteActors,
   extractPulseMembersFromFamilyState,
+  getManagedDependents,
   isJestTestEnv,
   mapApiPollToUi,
+  memberPollChoice,
+  nextVoteSelection,
   scheduleAfterTransition,
 } from './pulseApiHelpers';
+import { ActAsSheet, PulseActorOption } from './ActorPicker';
 import PulseModalContainer from './PulseModalContainer';
 import PulseDialog, {
   INITIAL_PULSE_DIALOG_STATE,
   PulseDialogState,
 } from './PulseDialog';
+import { Fonts } from '../../../units';
 
 export interface FamilyPollsModalProps {
   visible: boolean;
@@ -41,6 +46,68 @@ export interface FamilyPollsModalProps {
   onOpenCreatePoll?: () => void;
   onOpenPollResults?: (poll: PollItem) => void;
 }
+
+/** Offline/test copy of what the backend does on PUT vote: replace my choice, recount. */
+const applyLocalVote = (poll: PollItem, optionIds: string[]): PollItem => {
+  const picked = new Set(optionIds);
+  const options = poll.options.map((opt) => {
+    const was = Boolean(opt.isUserVoted);
+    const now = picked.has(opt.id);
+    const votes = Math.max(0, (opt.votes || 0) + (now ? 1 : 0) - (was ? 1 : 0));
+    return { ...opt, votes, isUserVoted: now };
+  });
+  const sum = options.reduce((acc, o) => acc + o.votes, 0);
+  return {
+    ...poll,
+    hasUserVoted: true,
+    totalVotes: poll.totalVotes + (poll.hasUserVoted ? 0 : 1),
+    options: options.map((o) => ({
+      ...o,
+      percentage: sum > 0 ? Math.round((o.votes / sum) * 100) : 0,
+    })),
+  };
+};
+
+/** A poll that only some members were picked to vote on. */
+const isLimitedPoll = (poll: PollItem): boolean => (poll.voterIds?.length ?? 0) > 0;
+
+const hasPollMeta = (poll: PollItem): boolean =>
+  Boolean(poll.allowMultiple) || isLimitedPoll(poll);
+
+/** Small line under the question: "Pick one or more" / "Limited poll · 3 can vote". */
+const renderPollMeta = (poll: PollItem, eligibleTotal: number) => {
+  if (!hasPollMeta(poll)) return null;
+  const limited = isLimitedPoll(poll);
+  const notForMe = limited && poll.status === 'active' && poll.canVote === false;
+  return (
+    <View style={styles.pollMetaBlock}>
+      <View style={styles.pollMetaRow}>
+        {poll.allowMultiple && (
+          <View style={styles.pollMetaItem}>
+            <Feather name="check-square" size={12} color="#8FA0B5" />
+            <Text style={styles.pollMetaText}>Pick one or more</Text>
+          </View>
+        )}
+        {limited && (
+          <View style={styles.pollMetaItem}>
+            <Feather name="lock" size={12} color="#8FA0B5" />
+            <Text style={styles.pollMetaText}>
+              {`Limited poll · ${eligibleTotal} can vote`}
+            </Text>
+          </View>
+        )}
+      </View>
+      {notForMe && (
+        <View style={styles.limitedNotice}>
+          <Feather name="info" size={13} color={Colors.primary} />
+          <Text style={styles.limitedNoticeText}>
+            This poll is limited to selected members. You can see the results, but can’t vote.
+          </Text>
+        </View>
+      )}
+    </View>
+  );
+};
 
 export const FamilyPollsModal: React.FC<FamilyPollsModalProps> = ({
   visible,
@@ -58,7 +125,10 @@ export const FamilyPollsModal: React.FC<FamilyPollsModalProps> = ({
 
   const [activeTab, setActiveTab] = useState<'active' | 'closed'>('active');
   const [localTestPolls, setLocalTestPolls] = useState<PollItem[]>(pollsProp || []);
-  const [selectedOptions, setSelectedOptions] = useState<{ [pollId: string]: string[] }>({});
+  // Poll id that just refused to drop its last choice (backend needs at least one).
+  const [keepOneHintPollId, setKeepOneHintPollId] = useState<string | null>(null);
+  // Owner/admin tapped an option: ask who is voting (me or a dependent child).
+  const [actAs, setActAs] = useState<{ poll: PollItem; optionId: string } | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [dialog, setDialog] = useState<PulseDialogState>(INITIAL_PULSE_DIALOG_STATE);
 
@@ -85,6 +155,11 @@ export const FamilyPollsModal: React.FC<FamilyPollsModalProps> = ({
     () => new Map(members.map((m) => [m.id, m])),
     [members]
   );
+  const managedDependents = useMemo(
+    () => getManagedDependents(familyState, members),
+    [familyState, members]
+  );
+  const myMember = useMemo(() => members.find((m) => m.isYou), [members]);
 
   const loadPolls = useCallback(
     async (tab: 'active' | 'closed', before?: string) => {
@@ -136,40 +211,41 @@ export const FamilyPollsModal: React.FC<FamilyPollsModalProps> = ({
     ? localTestPolls.filter((p) => p.status === 'closed').length
     : pulseState.pollCounts.closed || pulseState.closedPolls.length;
 
-  const submitVote = async (poll: PollItem, optionIds: string[]) => {
+  const submitVote = async (
+    poll: PollItem,
+    optionIds: string[],
+    memberId?: string
+  ) => {
+    if (memberId) {
+      if (pollsProp || isTestEnv || !isUUID(poll.id)) return;
+      try {
+        // Same PUT with memberId: replaces that child's earlier choice.
+        await dispatch(
+          voteOnPollThunk({ pollId: poll.id, optionIds, memberId })
+        ).unwrap();
+      } catch (err: any) {
+        setDialog({
+          visible: true,
+          type: 'danger',
+          iconName: 'alert-circle',
+          title: 'Vote not recorded',
+          description: typeof err === 'string' ? err : 'Please try again.',
+          primaryButtonText: 'OK',
+          secondaryButtonText: '',
+        });
+      }
+      return;
+    }
     if (pollsProp || isTestEnv || !isUUID(poll.id)) {
-      const picked = optionIds[0];
       setLocalTestPolls((prev) =>
-        prev.map((p) => {
-          if (p.id !== poll.id) return p;
-          const nextTotal = p.totalVotes + (p.hasUserVoted ? 0 : 1);
-          return {
-            ...p,
-            hasUserVoted: true,
-            totalVotes: nextTotal,
-            options: p.options.map((opt) =>
-              opt.id === picked
-                ? {
-                    ...opt,
-                    votes: opt.votes + 1,
-                    isUserVoted: true,
-                    percentage: Math.round(((opt.votes + 1) / Math.max(nextTotal, 1)) * 100),
-                  }
-                : {
-                    ...opt,
-                    percentage: Math.round((opt.votes / Math.max(nextTotal, 1)) * 100),
-                  }
-            ),
-          };
-        })
+        prev.map((p) => (p.id === poll.id ? applyLocalVote(p, optionIds) : p))
       );
       return;
     }
 
     try {
-      await dispatch(
-        voteOnPollThunk({ pollId: poll.id, optionIds })
-      ).unwrap();
+      // Same PUT as the first vote: the backend replaces the earlier choice.
+      await dispatch(voteOnPollThunk({ pollId: poll.id, optionIds })).unwrap();
     } catch (err: any) {
       setDialog({
         visible: true,
@@ -183,20 +259,45 @@ export const FamilyPollsModal: React.FC<FamilyPollsModalProps> = ({
     }
   };
 
-  const handleSelectOption = (poll: PollItem, optionId: string) => {
-    if (!poll.canVote && poll.status === 'closed') return;
-    if (poll.allowMultiple) {
-      setSelectedOptions((prev) => {
-        const curr = prev[poll.id] || [];
-        const next = curr.includes(optionId)
-          ? curr.filter((x) => x !== optionId)
-          : [...curr, optionId];
-        return { ...prev, [poll.id]: next };
-      });
+  /** WhatsApp-style: tap to vote, tap another to change it, any time until the poll closes. */
+  const voteWith = (
+    poll: PollItem,
+    optionId: string,
+    current: string[],
+    memberId?: string
+  ) => {
+    const next = nextVoteSelection(poll.allowMultiple, current, optionId);
+    if (next === 'keep-one') {
+      setKeepOneHintPollId(poll.id);
       return;
     }
-    setSelectedOptions((prev) => ({ ...prev, [poll.id]: [optionId] }));
-    submitVote(poll, [optionId]);
+    if (!next) return;
+    setKeepOneHintPollId(null);
+    submitVote(poll, next, memberId);
+  };
+
+  const handleSelectOption = (poll: PollItem, optionId: string) => {
+    if (poll.status === 'closed') return;
+    // Owner/admin with dependent children: choose who this vote is for first.
+    if (managedDependents.length > 0) {
+      setActAs({ poll, optionId });
+      return;
+    }
+    if (poll.canVote === false) return;
+    const current = poll.options.filter((o) => o.isUserVoted).map((o) => o.id);
+    voteWith(poll, optionId, current);
+  };
+
+  const handleActorChosen = (actor: PulseActorOption) => {
+    if (!actAs) return;
+    const { poll, optionId } = actAs;
+    setActAs(null);
+    if (!actor.memberId) {
+      const current = poll.options.filter((o) => o.isUserVoted).map((o) => o.id);
+      voteWith(poll, optionId, current);
+      return;
+    }
+    voteWith(poll, optionId, memberPollChoice(poll, actor.memberId), actor.memberId);
   };
 
   const handleDeletePoll = (poll: PollItem) => {
@@ -354,193 +455,156 @@ export const FamilyPollsModal: React.FC<FamilyPollsModalProps> = ({
             </View>
           ) : (
             displayPolls.map((poll) => {
-              const voterDots = poll.options
-                .flatMap((o) => o.voterInitials || [])
-                .slice(0, 3);
               const eligibleTotal =
                 poll.eligibleCount || Math.max(members.length, 1);
+              const isClosed = poll.status === 'closed';
+              const canPick =
+                !isClosed && (poll.canVote !== false || managedDependents.length > 0);
+              const maxVotes = Math.max(0, ...poll.options.map((o) => o.votes || 0));
+              const leaders = new Set(
+                maxVotes > 0
+                  ? poll.options.filter((o) => (o.votes || 0) === maxVotes).map((o) => o.id)
+                  : []
+              );
 
-              if (poll.hasUserVoted || poll.status === 'closed' || poll.canVote === false) {
-                return (
-                  <TouchableOpacity
-                    key={poll.id}
-                    style={styles.card}
-                    onPress={() => openPollDetail(poll)}
-                    activeOpacity={0.85}
-                  >
-                    <View style={styles.cardTopRow}>
-                      <View style={styles.authorGroup}>
-                        <View
-                          style={[
-                            styles.authorAvatar,
-                            { backgroundColor: poll.authorColor },
-                          ]}
-                        >
-                          <Text style={styles.authorAvatarText}>
-                            {poll.authorInitial}
-                          </Text>
-                        </View>
-                        <Text style={styles.authorText}>
-                          Asked by {poll.authorName} · {poll.timeText}
-                        </Text>
-                      </View>
-
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                        {poll.hasUserVoted && (
-                          <View style={styles.votedBadge}>
-                            <Text style={styles.votedBadgeText}>You voted</Text>
-                          </View>
-                        )}
-                        {poll.canManage && (
-                          <TouchableOpacity
-                            onPress={() => handleDeletePoll(poll)}
-                            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                            accessibilityRole="button"
-                            accessibilityLabel={`Delete poll ${poll.question}`}
-                          >
-                            <Feather name="trash-2" size={14} color={Colors.dangerCoral} />
-                          </TouchableOpacity>
-                        )}
-                      </View>
-                    </View>
-
-                    <Text style={styles.pollQuestion}>{poll.question}</Text>
-
-                    <View style={styles.optionsList}>
-                      {poll.options.map((opt) => (
-                        <View key={opt.id} style={styles.votedOptionItem}>
-                          <View style={styles.votedOptionLabelRow}>
-                            <View style={styles.optionNameWithCheck}>
-                              <Text style={styles.votedOptionName}>{opt.text}</Text>
-                              {opt.isUserVoted && (
-                                <View style={styles.checkCircle}>
-                                  <Feather
-                                    name="check"
-                                    size={12}
-                                    color={Colors.primary}
-                                  />
-                                </View>
-                              )}
-                            </View>
-                            <Text
-                              style={[
-                                styles.votedOptionPercent,
-                                opt.isUserVoted && styles.votedOptionPercentActive,
-                              ]}
-                            >
-                              {opt.percentage}%
-                            </Text>
-                          </View>
-
-                          <View style={styles.progressBarTrack}>
-                            <View
-                              style={[
-                                styles.progressBarFill,
-                                {
-                                  width: `${opt.percentage}%`,
-                                  backgroundColor: opt.isUserVoted
-                                    ? Colors.primary
-                                    : Colors.surfaceNavyLight,
-                                },
-                              ]}
-                            />
-                          </View>
-                        </View>
-                      ))}
-                    </View>
-
-                    <View style={styles.cardFooter}>
-                      {voterDots.length > 0 && (
-                        <View style={styles.avatarCluster}>
-                          {voterDots.map((dot, idx) => (
-                            <View
-                              key={`dot-${idx}`}
-                              style={[
-                                styles.clusterDot,
-                                idx > 0 && styles.clusterDotOverlap,
-                                { backgroundColor: dot.bgColor },
-                              ]}
-                            >
-                              <Text style={styles.clusterDotText}>{dot.initial}</Text>
-                            </View>
-                          ))}
-                        </View>
-                      )}
-
-                      <Text style={styles.footerInfoText}>
-                        {`${poll.totalVotes} of ${eligibleTotal} voted · ${poll.closesText}`}
-                      </Text>
-                    </View>
-                  </TouchableOpacity>
-                );
-              }
-
-              // Unvoted Poll Card
-              const pickedForPoll = selectedOptions[poll.id] || [];
               return (
-                <View key={poll.id} style={styles.card}>
+                <TouchableOpacity
+                  key={poll.id}
+                  style={[styles.card, canPick && !poll.hasUserVoted && styles.cardNeedsVote]}
+                  onPress={() => openPollDetail(poll)}
+                  activeOpacity={0.92}
+                  accessibilityLabel={`Poll: ${poll.question}`}
+                >
                   <View style={styles.cardTopRow}>
                     <View style={styles.authorGroup}>
-                      <View
-                        style={[
-                          styles.authorAvatar,
-                          { backgroundColor: poll.authorColor },
-                        ]}
-                      >
-                        <Text style={styles.authorAvatarText}>
-                          {poll.authorInitial}
-                        </Text>
+                      <View style={[styles.authorAvatar, { backgroundColor: poll.authorColor }]}>
+                        <Text style={styles.authorAvatarText}>{poll.authorInitial}</Text>
                       </View>
-                      <Text style={styles.authorText}>
+                      <Text style={styles.authorText} numberOfLines={1}>
                         Asked by {poll.authorName} · {poll.timeText}
                       </Text>
                     </View>
 
-                    <View style={styles.voteNowBadge}>
-                      <Text style={styles.voteNowBadgeText}>Vote now</Text>
+                    <View style={styles.cardTopActions}>
+                      {isClosed ? (
+                        <View style={styles.closedBadge}>
+                          <Text style={styles.closedBadgeText}>Closed</Text>
+                        </View>
+                      ) : poll.hasUserVoted ? (
+                        <View style={styles.votedBadge}>
+                          <Text style={styles.votedBadgeText}>You voted</Text>
+                        </View>
+                      ) : canPick ? (
+                        <View style={styles.voteNowBadge}>
+                          <Text style={styles.voteNowBadgeText}>Vote now</Text>
+                        </View>
+                      ) : null}
+                      {poll.canManage && (
+                        <TouchableOpacity
+                          onPress={() => handleDeletePoll(poll)}
+                          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Delete poll ${poll.question}`}
+                        >
+                          <Feather name="trash-2" size={15} color={Colors.dangerCoral} />
+                        </TouchableOpacity>
+                      )}
                     </View>
                   </View>
 
-                  <Text style={styles.pollQuestion}>{poll.question}</Text>
+                  <Text style={[styles.pollQuestion, hasPollMeta(poll) && styles.pollQuestionTight]}>
+                    {poll.question}
+                  </Text>
+                  {renderPollMeta(poll, eligibleTotal)}
 
-                  <View style={styles.radioOptionsList}>
+                  <View style={styles.pollOptionsList}>
                     {poll.options.map((opt) => {
-                      const isSelected = pickedForPoll.includes(opt.id);
+                      const mine = Boolean(opt.isUserVoted);
+                      const leading = leaders.has(opt.id);
+                      const voters = (opt.voterInitials || []).slice(0, 3);
                       return (
                         <TouchableOpacity
                           key={opt.id}
-                          style={styles.radioOptionItem}
+                          style={[styles.pollOptionRow, mine && styles.pollOptionRowMine]}
                           onPress={() => handleSelectOption(poll, opt.id)}
+                          disabled={!canPick}
                           activeOpacity={0.7}
+                          accessibilityRole={poll.allowMultiple ? 'checkbox' : 'radio'}
+                          accessibilityState={{ checked: mine, disabled: !canPick }}
+                          accessibilityLabel={`${opt.text}, ${opt.votes} vote${opt.votes === 1 ? '' : 's'}`}
                         >
-                          <View
-                            style={[
-                              styles.radioCircle,
-                              isSelected && styles.radioCircleSelected,
-                            ]}
-                          >
-                            {isSelected && <View style={styles.radioInnerDot} />}
+                          <View style={styles.pollOptionTopRow}>
+                            {canPick || mine ? (
+                              <View
+                                style={[
+                                  poll.allowMultiple ? styles.checkBox : styles.radioCircle,
+                                  mine && (poll.allowMultiple ? styles.checkBoxOn : styles.radioCircleSelected),
+                                ]}
+                              >
+                                {mine &&
+                                  (poll.allowMultiple ? (
+                                    <Feather name="check" size={12} color={Colors.white} />
+                                  ) : (
+                                    <View style={styles.radioInnerDot} />
+                                  ))}
+                              </View>
+                            ) : null}
+                            <Text
+                              style={[styles.pollOptionText, leading && styles.pollOptionTextLeading]}
+                              numberOfLines={2}
+                            >
+                              {opt.text}
+                            </Text>
+                            {voters.length > 0 && (
+                              <View style={styles.optionVoters}>
+                                {voters.map((v, idx) => (
+                                  <View
+                                    key={`${opt.id}-v-${idx}`}
+                                    style={[
+                                      styles.optionVoterDot,
+                                      idx > 0 && styles.optionVoterDotOverlap,
+                                      { backgroundColor: v.bgColor },
+                                    ]}
+                                  >
+                                    <Text style={styles.optionVoterText}>{v.initial}</Text>
+                                  </View>
+                                ))}
+                              </View>
+                            )}
+                            <Text style={[styles.pollOptionCount, mine && styles.pollOptionCountMine]}>
+                              {opt.votes || 0}
+                            </Text>
                           </View>
-                          <Text style={styles.radioOptionText}>{opt.text}</Text>
+                          <View style={styles.pollBarTrack}>
+                            <View
+                              style={[
+                                styles.pollBarFill,
+                                mine ? styles.pollBarMine : styles.pollBarOthers,
+                                { width: `${Math.min(100, opt.percentage || 0)}%` },
+                              ]}
+                            />
+                          </View>
                         </TouchableOpacity>
                       );
                     })}
                   </View>
 
-                  {poll.allowMultiple && pickedForPoll.length > 0 && (
-                    <TouchableOpacity
-                      style={styles.submitVoteBtn}
-                      onPress={() => submitVote(poll, pickedForPoll)}
-                      activeOpacity={0.85}
-                    >
-                      <Text style={styles.submitVoteBtnText}>Submit vote</Text>
-                    </TouchableOpacity>
+                  {keepOneHintPollId === poll.id && (
+                    <Text style={styles.keepOneHint}>Keep at least one choice selected.</Text>
                   )}
 
-                  <Text style={styles.unvotedFooterText}>
-                    {`${poll.totalVotes} of ${eligibleTotal} voted · ${poll.closesText}`}
-                  </Text>
-                </View>
+                  <View style={styles.cardFooterRow}>
+                    <Text style={styles.footerInfoText} numberOfLines={2}>
+                      {`${poll.totalVotes} of ${eligibleTotal} voted · ${poll.closesText}`}
+                    </Text>
+                    <View style={styles.viewResultsLink}>
+                      <Text style={styles.viewResultsText}>
+                        {canPick && poll.hasUserVoted ? 'Tap to change · Results' : 'Results'}
+                      </Text>
+                      <Feather name="chevron-right" size={14} color={Colors.primary} />
+                    </View>
+                  </View>
+                </TouchableOpacity>
               );
             })
           )}
@@ -577,6 +641,23 @@ export const FamilyPollsModal: React.FC<FamilyPollsModalProps> = ({
             <Text style={styles.createPollButtonText}>Create poll</Text>
           </TouchableOpacity>
         </View>
+
+        <ActAsSheet
+          visible={Boolean(actAs)}
+          title="Who is voting?"
+          subtitle={
+            actAs
+              ? `“${
+                  actAs.poll.options.find((o) => o.id === actAs.optionId)?.text || ''
+                }” · ${actAs.poll.question}`
+              : undefined
+          }
+          actors={
+            actAs ? buildPollVoteActors(actAs.poll, myMember, managedDependents) : []
+          }
+          onSelect={handleActorChosen}
+          onClose={() => setActAs(null)}
+        />
 
         <PulseDialog
           dialog={dialog}
@@ -621,7 +702,7 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     fontSize: 18,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     color: Colors.white,
     letterSpacing: -0.2,
   },
@@ -650,7 +731,7 @@ const styles = StyleSheet.create({
   },
   tabText: {
     fontSize: 14,
-    fontFamily: 'Roboto-SemiBold',
+    fontFamily: Fonts.semiBold,
     color: Colors.textSecondary,
   },
   tabTextActive: {
@@ -665,10 +746,151 @@ const styles = StyleSheet.create({
   },
   card: {
     backgroundColor: Colors.cardBackground,
-    borderRadius: 20,
+    borderRadius: 22,
     borderWidth: 1,
     borderColor: Colors.border,
     padding: 18,
+    shadowColor: '#000',
+    shadowOpacity: 0.18,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 3,
+  },
+  cardNeedsVote: {
+    borderColor: 'rgba(240, 145, 58, 0.45)',
+  },
+  cardTopActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  closedBadge: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 12,
+    backgroundColor: 'rgba(143, 160, 181, 0.16)',
+  },
+  closedBadgeText: {
+    color: '#A9B6C7',
+    fontSize: 12,
+    fontFamily: Fonts.semiBold,
+  },
+  pollOptionsList: {
+    gap: 10,
+  },
+  pollOptionRow: {
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#25385A',
+    backgroundColor: 'rgba(10, 20, 36, 0.35)',
+    paddingHorizontal: 14,
+    paddingTop: 12,
+    paddingBottom: 12,
+  },
+  pollOptionRowMine: {
+    borderColor: 'rgba(240, 145, 58, 0.55)',
+    backgroundColor: 'rgba(240, 145, 58, 0.08)',
+  },
+  pollOptionTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 10,
+  },
+  pollOptionText: {
+    flex: 1,
+    color: '#DCE4EE',
+    fontSize: 15,
+    fontFamily: Fonts.medium,
+  },
+  pollOptionTextLeading: {
+    color: Colors.white,
+    fontFamily: Fonts.bold,
+  },
+  pollOptionCount: {
+    minWidth: 18,
+    textAlign: 'right',
+    color: '#A9B6C7',
+    fontSize: 14,
+    fontFamily: Fonts.bold,
+    marginLeft: 8,
+  },
+  pollOptionCountMine: {
+    color: Colors.primary,
+  },
+  optionVoters: {
+    flexDirection: 'row',
+    marginLeft: 8,
+  },
+  optionVoterDot: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1.5,
+    borderColor: Colors.cardBackground,
+  },
+  optionVoterDotOverlap: {
+    marginLeft: -7,
+  },
+  optionVoterText: {
+    color: Colors.white,
+    fontSize: 9,
+    fontFamily: Fonts.bold,
+  },
+  pollBarTrack: {
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: 'rgba(143, 160, 181, 0.14)',
+    overflow: 'hidden',
+  },
+  pollBarFill: {
+    height: '100%',
+    borderRadius: 3,
+  },
+  pollBarMine: {
+    backgroundColor: Colors.primary,
+  },
+  // Other people's votes: a clear slate grey, visible on the dark card.
+  pollBarOthers: {
+    backgroundColor: '#7D8DA6',
+  },
+  checkBox: {
+    width: 20,
+    height: 20,
+    borderRadius: 6,
+    borderWidth: 1.5,
+    borderColor: Colors.borderLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 12,
+  },
+  checkBoxOn: {
+    borderColor: Colors.primary,
+    backgroundColor: Colors.primary,
+  },
+  keepOneHint: {
+    color: Colors.primary,
+    fontSize: 12,
+    fontFamily: Fonts.medium,
+    marginTop: 8,
+  },
+  cardFooterRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 14,
+    gap: 10,
+  },
+  viewResultsLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+  },
+  viewResultsText: {
+    color: Colors.primary,
+    fontSize: 12.5,
+    fontFamily: Fonts.semiBold,
   },
   cardTopRow: {
     flexDirection: 'row',
@@ -693,12 +915,12 @@ const styles = StyleSheet.create({
   authorAvatarText: {
     color: Colors.white,
     fontSize: 12,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
   },
   authorText: {
     color: Colors.textSecondary,
     fontSize: 13,
-    fontFamily: 'Roboto-Medium',
+    fontFamily: Fonts.medium,
     flexShrink: 1,
   },
   votedBadge: {
@@ -711,7 +933,7 @@ const styles = StyleSheet.create({
   votedBadgeText: {
     color: Colors.accentTeal,
     fontSize: 12,
-    fontFamily: 'Roboto-SemiBold',
+    fontFamily: Fonts.semiBold,
   },
   voteNowBadge: {
     paddingHorizontal: 12,
@@ -723,101 +945,61 @@ const styles = StyleSheet.create({
   voteNowBadgeText: {
     color: Colors.primary,
     fontSize: 12,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
   },
   pollQuestion: {
-    fontSize: 16,
-    fontFamily: 'Roboto-Bold',
+    fontSize: 15,
+    fontFamily: Fonts.semiBold,
     color: Colors.white,
     marginBottom: 16,
     lineHeight: 22,
   },
-  optionsList: {
-    gap: 12,
-    marginBottom: 16,
+  pollQuestionTight: {
+    marginBottom: 6,
   },
-  votedOptionItem: {
-    gap: 6,
+  pollMetaBlock: {
+    marginBottom: 14,
+    gap: 8,
   },
-  votedOptionLabelRow: {
+  pollMetaRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    columnGap: 14,
+    rowGap: 4,
+  },
+  pollMetaItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    gap: 5,
   },
-  optionNameWithCheck: {
+  pollMetaText: {
+    fontSize: 12,
+    fontFamily: Fonts.medium,
+    color: '#8FA0B5',
+  },
+  limitedNotice: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    borderRadius: 12,
+    backgroundColor: 'rgba(240, 145, 58, 0.10)',
+    borderWidth: 1,
+    borderColor: 'rgba(240, 145, 58, 0.35)',
   },
-  votedOptionName: {
-    color: Colors.white,
-    fontSize: 14,
-    fontFamily: 'Roboto-SemiBold',
-  },
-  checkCircle: {
-    marginLeft: 6,
-  },
-  votedOptionPercent: {
-    color: Colors.textSecondary,
-    fontSize: 13,
-    fontFamily: 'Roboto-SemiBold',
-  },
-  votedOptionPercentActive: {
-    color: Colors.primary,
-  },
-  progressBarTrack: {
-    height: 5,
-    backgroundColor: Colors.surfaceNavyDark,
-    borderRadius: 2.5,
-    overflow: 'hidden',
-  },
-  progressBarFill: {
-    height: 5,
-    borderRadius: 2.5,
-  },
-  cardFooter: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  avatarCluster: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginRight: 8,
-  },
-  clusterDot: {
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1.5,
-    borderColor: Colors.cardBackground,
-  },
-  clusterDotOverlap: {
-    marginLeft: -6,
-  },
-  clusterDotText: {
-    color: Colors.white,
-    fontSize: 9,
-    fontFamily: 'Roboto-Bold',
+  limitedNoticeText: {
+    flex: 1,
+    fontSize: 12.5,
+    lineHeight: 17,
+    fontFamily: Fonts.medium,
+    color: '#E8C7A6',
   },
   footerInfoText: {
+    flex: 1,
     color: Colors.textSecondary,
     fontSize: 12,
-    fontFamily: 'Roboto-Medium',
-  },
-  radioOptionsList: {
-    gap: 10,
-    marginBottom: 14,
-  },
-  radioOptionItem: {
-    height: 50,
-    borderRadius: 14,
-    backgroundColor: Colors.surfaceSubtle,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 16,
+    fontFamily: Fonts.medium,
   },
   radioCircle: {
     width: 20,
@@ -838,29 +1020,6 @@ const styles = StyleSheet.create({
     borderRadius: 5,
     backgroundColor: Colors.primary,
   },
-  radioOptionText: {
-    color: Colors.white,
-    fontSize: 14,
-    fontFamily: 'Roboto-Medium',
-  },
-  submitVoteBtn: {
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: Colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 12,
-  },
-  submitVoteBtnText: {
-    color: Colors.white,
-    fontSize: 14,
-    fontFamily: 'Roboto-Bold',
-  },
-  unvotedFooterText: {
-    color: Colors.textSecondary,
-    fontSize: 12,
-    fontFamily: 'Roboto-Medium',
-  },
   emptyCard: {
     backgroundColor: Colors.cardBackground,
     borderRadius: 20,
@@ -872,7 +1031,7 @@ const styles = StyleSheet.create({
   },
   emptyTitle: {
     fontSize: 17,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     color: Colors.white,
     marginBottom: 6,
   },
@@ -893,7 +1052,7 @@ const styles = StyleSheet.create({
   loadMoreText: {
     color: Colors.primary,
     fontSize: 13.5,
-    fontFamily: 'Roboto-SemiBold',
+    fontFamily: Fonts.semiBold,
   },
   bottomBar: {
     position: 'absolute',
@@ -920,7 +1079,7 @@ const styles = StyleSheet.create({
   createPollButtonText: {
     color: Colors.white,
     fontSize: 16,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
   },
 });
 

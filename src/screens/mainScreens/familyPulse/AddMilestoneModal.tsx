@@ -34,6 +34,7 @@ import PulseDialog, {
   INITIAL_PULSE_DIALOG_STATE,
   PulseDialogState,
 } from './PulseDialog';
+import { Fonts } from '../../../units';
 
 export interface MilestonePhoto {
   id: string;
@@ -710,7 +711,7 @@ const styles = StyleSheet.create({
   headerTitle: {
     flex: 1,
     fontSize: 20,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     color: Colors.white,
     letterSpacing: -0.3,
     textAlign: 'center',
@@ -728,7 +729,7 @@ const styles = StyleSheet.create({
   },
   sectionHeaderUpper: {
     fontSize: 12,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     color: '#8A97AB',
     letterSpacing: 0.8,
     marginBottom: 12,
@@ -766,21 +767,21 @@ const styles = StyleSheet.create({
   avatarInitial: {
     color: Colors.white,
     fontSize: 16,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
   },
   memberName: {
     fontSize: 12,
-    fontFamily: 'Roboto-Medium',
+    fontFamily: Fonts.medium,
     color: '#8A97AB',
   },
   memberNameSelected: {
     color: Colors.white,
-    fontFamily: 'Roboto-SemiBold',
+    fontFamily: Fonts.semiBold,
   },
   sectionLabel: {
     fontSize: 14,
     color: Colors.textLightMuted,
-    fontFamily: 'Roboto-Medium',
+    fontFamily: Fonts.medium,
     marginBottom: 8,
   },
   titleInputContainer: {
@@ -799,7 +800,7 @@ const styles = StyleSheet.create({
   titleInput: {
     color: Colors.white,
     fontSize: 15,
-    fontFamily: 'Roboto-Medium',
+    fontFamily: Fonts.medium,
     padding: 0,
   },
   typeChipsRow: {
@@ -821,12 +822,12 @@ const styles = StyleSheet.create({
   },
   typeChipText: {
     fontSize: 13,
-    fontFamily: 'Roboto-Medium',
+    fontFamily: Fonts.medium,
     color: '#CAD4DF',
   },
   typeChipTextActive: {
     color: Colors.primary,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
   },
   whenCard: {
     backgroundColor: Colors.cardBackground,
@@ -849,12 +850,12 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: '#8A97AB',
     marginBottom: 2,
-    fontFamily: 'Roboto-Medium',
+    fontFamily: Fonts.medium,
   },
   whenValueText: {
     fontSize: 15,
     color: Colors.white,
-    fontFamily: 'Roboto-SemiBold',
+    fontFamily: Fonts.semiBold,
   },
   photosHeaderRow: {
     flexDirection: 'row',
@@ -930,7 +931,7 @@ const styles = StyleSheet.create({
   settingTitle: {
     fontSize: 15,
     color: Colors.white,
-    fontFamily: 'Roboto-SemiBold',
+    fontFamily: Fonts.semiBold,
     marginBottom: 3,
   },
   settingSubtitle: {
@@ -966,7 +967,7 @@ const styles = StyleSheet.create({
   },
   sheetTitle: {
     fontSize: 18,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     color: Colors.white,
     marginBottom: 4,
   },
@@ -1001,7 +1002,7 @@ const styles = StyleSheet.create({
   },
   sheetActionText: {
     fontSize: 13,
-    fontFamily: 'Roboto-SemiBold',
+    fontFamily: Fonts.semiBold,
     color: Colors.white,
   },
   sheetCancelBtn: {
@@ -1015,7 +1016,7 @@ const styles = StyleSheet.create({
   },
   sheetCancelText: {
     fontSize: 15,
-    fontFamily: 'Roboto-SemiBold',
+    fontFamily: Fonts.semiBold,
     color: Colors.white,
   },
   bottomBar: {
@@ -1037,7 +1038,7 @@ const styles = StyleSheet.create({
   saveButtonText: {
     color: Colors.white,
     fontSize: 16,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
   },
 });
 

@@ -344,9 +344,41 @@ export const extractPulseMembersFromFamilyState = (
       familyRole: m.familyRole,
       isYou,
       isAdult: !isChild,
-      hasAccount: Boolean(m.hasAccount),
+      // Keep "unknown" apart from "no account": only a real false means a managed profile.
+      hasAccount: m.hasAccount === undefined ? undefined : Boolean(m.hasAccount),
     };
   });
+};
+
+/** My role in the family (FAMILY_OWNER, FAMILY_ADMIN, ...), from whichever family payload is loaded. */
+export const getMyFamilyRole = (familyState: any): string => {
+  const fam =
+    familyState?.myFamilyData?.family ||
+    familyState?.basicFamilyData?.family ||
+    familyState?.basicFamilyData ||
+    familyState?.family;
+  const direct = fam?.myRole || familyState?.myFamilyData?.myRole;
+  if (direct) return String(direct);
+  const members = Array.isArray(fam?.members) ? fam.members : [];
+  const me = members.find((m: any) => m?.isYou || m?.isMe);
+  return me?.role ? String(me.role) : '';
+};
+
+/**
+ * Members an owner/admin may react and vote for: dependent child profiles
+ * (no account of their own). Empty for everyone else, so they see the normal flow.
+ */
+export const getManagedDependents = (
+  familyState: any,
+  members: FamilyMemberPulse[] = extractPulseMembersFromFamilyState(familyState)
+): FamilyMemberPulse[] => {
+  const role = getMyFamilyRole(familyState).toUpperCase();
+  if (role !== 'FAMILY_OWNER' && role !== 'FAMILY_ADMIN') return [];
+  return members.filter(
+    (m) =>
+      !m.isYou &&
+      (m.role === 'DEPENDENT_CHILD_PROFILE' || m.hasAccount === false)
+  );
 };
 
 export const mapApiAppreciationToUi = (
@@ -450,6 +482,7 @@ export const mapApiPollToUi = (
     voterIds: poll.voterIds || [],
     eligibleCount: poll.eligibleCount || Math.max(memberLookup.size, 1),
     topOptionIds: poll.topOptionIds || [],
+    lockedVoterIds: poll.lockedVoterIds || [],
     canVote: poll.canVote ?? !isClosed,
     canManage: Boolean(poll.canManage),
     options,
@@ -517,4 +550,95 @@ export const mapApiMilestoneToUi = (
     canManage: Boolean(ms.canManage || ms.removal),
     categoryTag: personName.toUpperCase(),
   };
+};
+
+/**
+ * Next set of options after tapping one (WhatsApp style).
+ * Single choice: that option. Multi: toggle it. Returns null when nothing should be sent:
+ * the same single option again, or a multi toggle that would leave no choice ('keep-one').
+ */
+export const nextVoteSelection = (
+  allowMultiple: boolean | undefined,
+  current: string[],
+  optionId: string
+): string[] | 'keep-one' | null => {
+  if (allowMultiple) {
+    const next = current.includes(optionId)
+      ? current.filter((id) => id !== optionId)
+      : [...current, optionId];
+    return next.length === 0 ? 'keep-one' : next;
+  }
+  if (current.length === 1 && current[0] === optionId) return null;
+  return [optionId];
+};
+
+/** A child's current choice, read from each option's memberIds. */
+export const memberPollChoice = (poll: PollItem, memberId: string): string[] =>
+  poll.options.filter((o) => (o.memberIds || []).includes(memberId)).map((o) => o.id);
+
+/** Rows for the "Who is voting?" sheet: me first, then each dependent child. */
+export const buildPollVoteActors = (
+  poll: PollItem,
+  myMember: FamilyMemberPulse | undefined,
+  dependents: FamilyMemberPulse[]
+) => {
+  const label = (ids: string[]) =>
+    poll.options
+      .filter((o) => ids.includes(o.id))
+      .map((o) => o.text)
+      .join(', ');
+  const myChoice = poll.options.filter((o) => o.isUserVoted).map((o) => o.id);
+  const isLimited = (poll.voterIds || []).length > 0;
+
+  const me = {
+    key: 'me',
+    memberId: undefined as string | undefined,
+    name: myMember?.name || 'You',
+    initial: myMember?.initial || 'Y',
+    bgColor: myMember?.bgColor || '#1B2E4B',
+    textColor: myMember?.textColor,
+    isYou: true,
+    disabled: poll.canVote === false,
+    statusText:
+      poll.canVote === false
+        ? 'Not in this poll'
+        : myChoice.length
+        ? `Voted · ${label(myChoice)}`
+        : 'Not voted yet',
+    statusTone: (poll.canVote === false
+      ? 'locked'
+      : myChoice.length
+      ? 'done'
+      : 'muted') as 'done' | 'muted' | 'locked',
+  };
+
+  const children = dependents.map((child) => {
+    const choice = memberPollChoice(poll, child.id);
+    const eligible = !isLimited || (poll.voterIds || []).includes(child.id);
+    const locked = choice.length > 0 && (poll.lockedVoterIds || []).includes(child.id);
+    return {
+      key: child.id,
+      memberId: child.id,
+      name: child.name,
+      initial: child.initial,
+      bgColor: child.bgColor,
+      textColor: child.textColor,
+      isYou: false,
+      disabled: !eligible || locked,
+      statusText: !eligible
+        ? 'Not in this poll'
+        : locked
+        ? `Voted by another admin · ${label(choice)}`
+        : choice.length
+        ? `Voted · ${label(choice)}`
+        : 'Not voted yet',
+      statusTone: (!eligible || locked
+        ? 'locked'
+        : choice.length
+        ? 'done'
+        : 'muted') as 'done' | 'muted' | 'locked',
+    };
+  });
+
+  return [me, ...children];
 };

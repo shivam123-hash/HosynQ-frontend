@@ -14,6 +14,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Feather from '@react-native-vector-icons/feather';
 import { AddStaffModal } from './AddStaffModal';
+import { Fonts } from '../../../units';
 
 export interface StaffModalProps {
   visible?: boolean;
@@ -346,7 +347,7 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     fontSize: 17,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     color: '#FFFFFF',
     letterSpacing: -0.2,
     textAlign: 'center',
@@ -383,7 +384,7 @@ const styles = StyleSheet.create({
   },
   noticeBannerText: {
     fontSize: 13,
-    fontFamily: 'Roboto-Medium',
+    fontFamily: Fonts.medium,
     color: '#F0923A',
   },
   subtitle: {
@@ -453,14 +454,14 @@ const styles = StyleSheet.create({
   },
   avatarText: {
     fontSize: 15,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
   },
   staffInfo: {
     flex: 1,
   },
   staffName: {
     fontSize: 15.5,
-    fontFamily: 'Roboto-SemiBold',
+    fontFamily: Fonts.semiBold,
     color: '#FFFFFF',
   },
   staffSubtext: {
@@ -477,14 +478,14 @@ const styles = StyleSheet.create({
   },
   staffBadgeText: {
     fontSize: 11.5,
-    fontFamily: 'Roboto-SemiBold',
+    fontFamily: Fonts.semiBold,
   },
   chevron: {
     marginLeft: 2,
   },
   sectionLabel: {
     fontSize: 11,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     color: '#8A9BAE',
     letterSpacing: 1.2,
     textTransform: 'uppercase',
@@ -506,7 +507,7 @@ const styles = StyleSheet.create({
   },
   permissionLabel: {
     fontSize: 15,
-    fontFamily: 'Roboto-Medium',
+    fontFamily: Fonts.medium,
     color: '#FFFFFF',
   },
   divider: {
@@ -538,7 +539,7 @@ const styles = StyleSheet.create({
   },
   addStaffButtonText: {
     fontSize: 15.5,
-    fontFamily: 'Roboto-SemiBold',
+    fontFamily: Fonts.semiBold,
     color: '#FFFFFF',
   },
 });

@@ -23,6 +23,7 @@ import {
 } from '../../../redux/features/family/familySlice';
 import ThreeDotsLoader from '../../../components/ThreeDotsLoader';
 import CircleThreeDotsLoader from '../../../components/CircleThreeDotsLoader';
+import { Fonts } from '../../../units';
 
 export type InviteRole = 'Adult' | 'Admin';
 export type InviteMethod = 'mobile' | 'email';
@@ -460,7 +461,7 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     fontSize: 20,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     color: '#FFFFFF',
     letterSpacing: -0.2,
     textAlign: 'center',
@@ -500,16 +501,16 @@ const styles = StyleSheet.create({
   },
   tabButtonTextActive: {
     color: '#0B1A2F',
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
   },
   tabButtonTextInactive: {
     color: '#C8D1DC',
-    fontFamily: 'Roboto-Medium',
+    fontFamily: Fonts.medium,
   },
   inputLabel: {
     fontSize: 14,
     color: '#CAD4DF',
-    fontFamily: 'Roboto-Medium',
+    fontFamily: Fonts.medium,
     marginTop: 20,
     marginBottom: 8,
   },
@@ -530,7 +531,7 @@ const styles = StyleSheet.create({
   },
   countryCodeText: {
     fontSize: 16,
-    fontFamily: 'Roboto-SemiBold',
+    fontFamily: Fonts.semiBold,
     color: '#FFFFFF',
   },
   inputDivider: {
@@ -543,13 +544,13 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 16,
     color: '#FFFFFF',
-    fontFamily: 'Roboto-Medium',
+    fontFamily: Fonts.medium,
     padding: 0,
   },
   roleSectionLabel: {
     fontSize: 12,
     color: '#8997AB',
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     letterSpacing: 1.2,
     textTransform: 'uppercase',
     marginTop: 6,
@@ -580,11 +581,11 @@ const styles = StyleSheet.create({
   },
   roleChipTextActive: {
     color: '#0B1A2F',
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
   },
   roleChipTextInactive: {
     color: '#C8D1DC',
-    fontFamily: 'Roboto-Medium',
+    fontFamily: Fonts.medium,
   },
   roleExplanationText: {
     fontSize: 13,
@@ -618,7 +619,7 @@ const styles = StyleSheet.create({
   },
   linkTitle: {
     fontSize: 15,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     color: '#FFFFFF',
   },
   linkSubtitle: {
@@ -642,7 +643,7 @@ const styles = StyleSheet.create({
   },
   sendButtonText: {
     fontSize: 16,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     color: '#FFFFFF',
   },
   buttonDisabled: {

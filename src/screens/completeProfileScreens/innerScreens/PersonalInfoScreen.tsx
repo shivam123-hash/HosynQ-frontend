@@ -13,6 +13,7 @@ import PersonalInfoDetailsScreen from './PersonalInfoDetailsScreen';
 import { PersonalInfoData, WorkDetails } from '../components';
 import { AppErrorModal } from '../../../components';
 import { getSectionVisibility } from '../../../components/VisibilityDropdown';
+import { stripIndiaCountryCode } from '../../../utils/validation';
 import {
   PersonalInfoInputFormData,
   DEFAULT_PERSONAL_INPUT_DATA,
@@ -147,12 +148,15 @@ const PersonalInfoScreen: React.FC<PersonalInfoScreenProps> = ({
 
   // "Who can see" comes from the profile's privacy block, not from the personal section.
   const savedVisibility = getSectionVisibility(lifeProfileState?.full, 'personal');
+  // The account's phone (from phone login or an earlier attach) prefills the phone field.
+  const basePhone = stripIndiaCountryCode(authUser?.phoneNumber);
   const normalizedData: PersonalInfoInputFormData = React.useMemo(
     () => ({
       ...baseNormalizedData,
+      phoneNumber: baseNormalizedData.phoneNumber || basePhone,
       visibility: baseNormalizedData.visibility ?? savedVisibility,
     }),
-    [baseNormalizedData, savedVisibility],
+    [baseNormalizedData, basePhone, savedVisibility],
   );
 
   const [currentMode, setCurrentMode] = useState<'input' | 'details'>(

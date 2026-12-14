@@ -26,6 +26,8 @@ import { StaffScreen } from '../src/screens/mainScreens/familyPulse/StaffScreen'
 import { AddStaffModal } from '../src/screens/mainScreens/familyPulse/AddStaffModal';
 import { AddStaffScreen } from '../src/screens/mainScreens/familyPulse/AddStaffScreen';
 import { Provider } from 'react-redux';
+import { AppCalendarDatePickerModal } from '../src/components';
+import { ChooseAvatarBottomSheet } from '../src/screens/BasicProfileScreens/components';
 import { store } from '../src/redux/store';
 import familyServices from '../src/services/familyServices';
 import {
@@ -919,25 +921,17 @@ describe('MEM-04 · Invitation Sent Screen', () => {
 });
 
 describe('MEM-05 · Add Child Screen', () => {
-  it('renders Add a child header, avatar picker, name, dob, relationship chips, notice and toggle', async () => {
-    const onClose = jest.fn();
-    const onAddChild = jest.fn();
-
+  it('renders Add a child header, empty name and dob, relationship chips and notice (no photo row)', async () => {
     const renderer = await renderWithProvider(
-      <AddChildModal
-        visible={true}
-        onClose={onClose}
-        onAddChild={onAddChild}
-      />
+      <AddChildModal visible={true} onClose={jest.fn()} />
     );
 
     const texts = renderer.root.findAllByType(Text).map((t) => t.props.children);
 
     expect(texts).toContain('Add a child');
-    expect(texts).toContain('Add a photo or pick a colour');
     expect(texts).toContain('Name');
     expect(texts).toContain('Date of birth');
-    expect(texts).toContain('Myra is 4 years old.');
+    expect(texts).toContain('Select date of birth');
     expect(texts).toContain('RELATIONSHIP');
     expect(texts).toContain('Daughter');
     expect(texts).toContain('Son');
@@ -950,53 +944,104 @@ describe('MEM-05 · Add Child Screen', () => {
           t.includes("Children don't need a phone. Parents manage their profile")
       )
     ).toBe(true);
-    expect(texts).toContain('Can sign in on their own phone');
-    expect(texts).toContain('Needs decision for V1');
     expect(texts).toContain('Add child');
+    // The photo moved to the step after the child is created.
+    expect(texts).not.toContain('Add a photo or pick a colour');
+    expect(texts).not.toContain('Needs decision for V1');
+
+    const nameInput = renderer.root
+      .findAllByType(TextInput)
+      .find((i) => i.props.accessibilityLabel === 'Name');
+    expect(nameInput?.props.value).toBe('');
   });
 
-  it('handles color selection, relationship switching, close and submit', async () => {
-    const onClose = jest.fn();
-    const onAddChild = jest.fn();
-
+  it('asks for a name and date of birth before calling the API', async () => {
+    const addSpy = jest.spyOn(familyServices, 'addManagedMember');
     const renderer = await renderWithProvider(
-      <AddChildModal
-        visible={true}
-        onClose={onClose}
-        onAddChild={onAddChild}
-      />
+      <AddChildModal visible={true} onClose={jest.fn()} />
     );
 
-    const buttons = renderer.root.findAllByType(TouchableOpacity);
-
-    // Close button
-    const closeBtn = buttons.find((b) => b.props.accessibilityLabel === 'Close');
-    expect(closeBtn).toBeDefined();
-    await ReactTestRenderer.act(async () => {
-      closeBtn?.props.onPress();
-    });
-    expect(onClose).toHaveBeenCalled();
-
-    // Select Son relationship
-    const sonBtn = buttons.find((b) => b.props.accessibilityLabel === 'Relationship Son');
-    expect(sonBtn).toBeDefined();
-    await ReactTestRenderer.act(async () => {
-      sonBtn?.props.onPress();
-    });
-
-    // Submit Add child
-    const addBtn = buttons.find((b) => b.props.accessibilityLabel === 'Add child');
-    expect(addBtn).toBeDefined();
+    const addBtn = renderer.root
+      .findAllByType(TouchableOpacity)
+      .find((b) => b.props.accessibilityLabel === 'Add child');
     await ReactTestRenderer.act(async () => {
       addBtn?.props.onPress();
     });
 
-    expect(onAddChild).toHaveBeenCalledWith(
-      expect.objectContaining({
-        name: 'Myra',
-        relationship: 'Son',
-      })
+    const texts = renderer.root.findAllByType(Text).map((t) => t.props.children);
+    expect(texts).toContain('Please enter the child’s name.');
+    expect(addSpy).not.toHaveBeenCalled();
+    addSpy.mockRestore();
+  });
+
+  it('creates the child via POST /family/members, then saves the photo colour with the new memberId', async () => {
+    const familySnapshot = (store.getState() as any).family.myFamilyData;
+    const getFamilySpy = jest
+      .spyOn(familyServices, 'getMyFamily')
+      .mockResolvedValue(familySnapshot);
+    const addSpy = jest.spyOn(familyServices, 'addManagedMember').mockResolvedValue({
+      success: true,
+      message: 'Child added',
+      member: { id: 'mem-myra', fullName: 'Myra', role: 'DEPENDENT_CHILD_PROFILE' },
+    });
+    const avatarSpy = jest
+      .spyOn(familyServices, 'updateAvatar')
+      .mockResolvedValue({ success: true, memberId: 'mem-myra' });
+    const onClose = jest.fn();
+    const onChildAdded = jest.fn();
+
+    const renderer = await renderWithProvider(
+      <AddChildModal visible={true} onClose={onClose} onChildAdded={onChildAdded} />
     );
+    const root = renderer.root;
+    const button = (label: string) =>
+      root.findAllByType(TouchableOpacity).find((b) => b.props.accessibilityLabel === label);
+
+    await ReactTestRenderer.act(async () => {
+      root
+        .findAllByType(TextInput)
+        .find((i) => i.props.accessibilityLabel === 'Name')
+        ?.props.onChangeText('Myra');
+    });
+    await ReactTestRenderer.act(async () => {
+      root
+        .findAllByType(AppCalendarDatePickerModal)[0]
+        .props.onConfirm(new Date(2022, 2, 14), '14 Mar 2022');
+    });
+    await ReactTestRenderer.act(async () => {
+      button('Relationship Son')?.props.onPress();
+    });
+    await ReactTestRenderer.act(async () => {
+      button('Add child')?.props.onPress();
+    });
+
+    expect(addSpy).toHaveBeenCalledWith({
+      role: 'DEPENDENT_CHILD_PROFILE',
+      personal: { fullName: 'Myra', birthDate: '2022-03-14', familyRole: 'Son' },
+    });
+
+    // Screen stays and the photo sheet opens for the new child.
+    expect(onClose).not.toHaveBeenCalled();
+    const sheet = root.findByType(ChooseAvatarBottomSheet);
+    expect(sheet.props.visible).toBe(true);
+    expect(sheet.props.fullName).toBe('Myra');
+
+    await ReactTestRenderer.act(async () => {
+      await sheet.props.onSaveAvatar({
+        type: 'color',
+        color: '#233E67',
+        colorKey: 'blue',
+        initial: 'M',
+      });
+    });
+
+    expect(avatarSpy).toHaveBeenCalledWith({ memberId: 'mem-myra', avatarColor: 'blue' });
+    expect(onChildAdded).toHaveBeenCalledWith({ id: 'mem-myra', fullName: 'Myra' });
+    expect(onClose).toHaveBeenCalled();
+
+    addSpy.mockRestore();
+    avatarSpy.mockRestore();
+    getFamilySpy.mockRestore();
   });
 
   it('only highlights Name input with active orange border when focused/typing', async () => {

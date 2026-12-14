@@ -20,6 +20,7 @@ import {
 } from '../../../redux/features/family/familySlice';
 import ThreeDotsLoader from '../../../components/ThreeDotsLoader';
 import type { FamilyMemberItem, MemberRole } from './MembersModal';
+import { Fonts } from '../../../units';
 
 export interface ChangeRoleModalProps {
   visible: boolean;
@@ -401,7 +402,7 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: 22,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     color: '#FFFFFF',
     letterSpacing: -0.2,
     marginBottom: 16,
@@ -427,7 +428,7 @@ const styles = StyleSheet.create({
   },
   roleTitle: {
     fontSize: 16,
-    fontFamily: 'Roboto-SemiBold',
+    fontFamily: Fonts.semiBold,
     letterSpacing: -0.1,
   },
   roleDescription: {
@@ -487,7 +488,7 @@ const styles = StyleSheet.create({
   },
   saveButtonText: {
     fontSize: 16,
-    fontFamily: 'Roboto-SemiBold',
+    fontFamily: Fonts.semiBold,
     color: '#FFFFFF',
   },
   buttonDisabled: {

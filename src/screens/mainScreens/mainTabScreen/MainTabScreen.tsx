@@ -39,6 +39,7 @@ import {
 import { DocumentConsentModal } from '../../completeProfileScreens/components';
 import { fetchConsentsThunk } from '../../../redux/features/consents/consentsSlice';
 import { registerPushDevice } from '../../../services/pushNotificationService';
+import { ensureChatKeyUploaded } from '../../../services/justUsCrypto';
 import { ReminderDetailModal } from '../needsAttentionScreen';
 import { RemindersScreen } from '../remindersScreen';
 import { deleteReminderThunk } from '../../../redux/features/reminders/remindersSlice';
@@ -181,6 +182,8 @@ const MainTabScreen: React.FC<MainTabScreenProps> = ({
     if (!isJestEnv) {
       dispatch(fetchConsentsThunk('ALL'));
       registerPushDevice({ promptPermission: true });
+      // Just Us: put this phone's public key on the server early, so a partner can write to us.
+      ensureChatKeyUploaded();
     }
   }, [dispatch, isJestEnv]);
 

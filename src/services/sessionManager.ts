@@ -7,6 +7,7 @@ import { sessionCleared } from '../redux/sessionActions';
 import { navigationRef } from '../navigation/navigationRef';
 import { clearUserData } from '../units/AsyncStorageManager';
 import appLockService from '../units/AppLockService';
+import { clearChatKey } from './justUsCrypto';
 
 /**
  * Single place that ends a user session. Every logout path in the app goes through here
@@ -23,6 +24,8 @@ const clearLocalSession = async (): Promise<void> => {
   await clearUserData();
   // App lock belongs to the signed-in user; the next person to sign in sets their own.
   await appLockService.clear();
+  // Just Us key belongs to this user; the next person makes their own.
+  await clearChatKey();
   getStore()?.dispatch(sessionCleared());
 };
 

@@ -4,7 +4,6 @@ import {
   Text,
   TouchableOpacity,
   StyleSheet,
-  Modal,
   TouchableWithoutFeedback,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -14,11 +13,14 @@ import Colors from '../../../units/Colors';
 import { PulseReactionsSummary } from '../../../services/pulseServices';
 import { FamilyMemberPulse } from './types';
 import PulseModalContainer from './PulseModalContainer';
+import { ActorPickerList, PulseActorOption } from './ActorPicker';
 import {
+  getReactionMeta,
   PULSE_REACTIONS,
   reactionApiToUiId,
   reactionUiIdToApi,
 } from './pulseApiHelpers';
+import { Fonts } from '../../../units';
 
 export interface ReactionPackModalProps {
   visible: boolean;
@@ -28,8 +30,14 @@ export interface ReactionPackModalProps {
   reactionsSummary?: PulseReactionsSummary | null;
   members?: FamilyMemberPulse[];
   onClose: () => void;
-  onSelectReaction: (reactionId: string, apiCode: string) => void;
-  onRemoveReaction?: () => void;
+  /** memberId is set when an owner/admin reacts for a dependent child. */
+  onSelectReaction: (reactionId: string, apiCode: string, memberId?: string) => void;
+  onRemoveReaction?: (memberId?: string) => void;
+  /**
+   * Dependent children I can react for (owner/admin only). When given, the sheet
+   * first asks who is reacting: me → normal flow, a child → same API with memberId.
+   */
+  actors?: FamilyMemberPulse[];
 }
 
 export const ReactionPackModal: React.FC<ReactionPackModalProps> = ({
@@ -42,8 +50,19 @@ export const ReactionPackModal: React.FC<ReactionPackModalProps> = ({
   onClose,
   onSelectReaction,
   onRemoveReaction,
+  actors = [],
 }) => {
   const insets = useSafeAreaInsets();
+  const hasActors = actors.length > 0;
+  const [step, setStep] = useState<'who' | 'pick'>(hasActors ? 'who' : 'pick');
+  const [actingFor, setActingFor] = useState<FamilyMemberPulse | null>(null);
+
+  useEffect(() => {
+    if (visible) {
+      setStep(hasActors ? 'who' : 'pick');
+      setActingFor(null);
+    }
+  }, [visible, hasActors]);
   const resolvedInitial =
     reactionApiToUiId(reactionsSummary?.mine || selectedReactionId || '') || '';
   const [selected, setSelected] = useState<string>(resolvedInitial);
@@ -57,8 +76,12 @@ export const ReactionPackModal: React.FC<ReactionPackModalProps> = ({
   }, [visible, reactionsSummary?.mine, selectedReactionId]);
 
   const handlePick = (id: string, apiCode: string) => {
-    setSelected(id);
-    onSelectReaction(id, apiCode);
+    if (actingFor) {
+      onSelectReaction(id, apiCode, actingFor.id);
+    } else {
+      setSelected(id);
+      onSelectReaction(id, apiCode);
+    }
     onClose();
   };
 
@@ -107,7 +130,45 @@ export const ReactionPackModal: React.FC<ReactionPackModalProps> = ({
       ? `${reactorNames.join(', ')} reacted`
       : `${totalReactions} family reaction${totalReactions === 1 ? '' : 's'}`;
 
-  const hasMine = Boolean(selected);
+  // For a child we only know whether they reacted (memberIds), not which reaction.
+  const childHasReacted = Boolean(actingFor && reactorIds.includes(actingFor.id));
+  const hasMine = actingFor ? childHasReacted : Boolean(selected);
+  const shownSelected = actingFor ? '' : selected;
+
+  const actorOptions: PulseActorOption[] = [
+    {
+      key: 'me',
+      name: myMember?.name || 'You',
+      initial: myMember?.initial || 'Y',
+      bgColor: myMember?.bgColor || Colors.avatarBrown,
+      textColor: myMember?.textColor,
+      isYou: true,
+      statusText: selected
+        ? `Reacted · ${getReactionMeta(reactionUiIdToApi(selected) || selected).label}`
+        : 'Not reacted yet',
+      statusTone: selected ? 'done' : 'muted',
+    },
+    ...actors.map<PulseActorOption>((child) => {
+      const reacted = reactorIds.includes(child.id);
+      return {
+        key: child.id,
+        memberId: child.id,
+        name: child.name,
+        initial: child.initial,
+        bgColor: child.bgColor,
+        textColor: child.textColor,
+        statusText: reacted ? 'Reacted' : 'Not reacted yet',
+        statusTone: reacted ? 'done' : 'muted',
+      };
+    }),
+  ];
+
+  const handleChooseActor = (actor: PulseActorOption) => {
+    setActingFor(
+      actor.memberId ? actors.find((c) => c.id === actor.memberId) || null : null
+    );
+    setStep('pick');
+  };
 
   return (
     <PulseModalContainer
@@ -128,7 +189,32 @@ export const ReactionPackModal: React.FC<ReactionPackModalProps> = ({
             >
               <View style={styles.dragHandle} />
 
-              <Text style={styles.title}>React</Text>
+              {step === 'who' ? (
+                <>
+                  <Text style={styles.title}>Who’s reacting?</Text>
+                  <Text style={styles.subtitle} numberOfLines={2}>
+                    {targetTitle}
+                  </Text>
+                  <ActorPickerList actors={actorOptions} onSelect={handleChooseActor} />
+                </>
+              ) : (
+              <>
+              <View style={styles.titleRow}>
+                {hasActors && (
+                  <TouchableOpacity
+                    onPress={() => setStep('who')}
+                    hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                    accessibilityRole="button"
+                    accessibilityLabel="Back to who is reacting"
+                    style={styles.backBtn}
+                  >
+                    <Feather name="chevron-left" size={20} color={Colors.white} />
+                  </TouchableOpacity>
+                )}
+                <Text style={[styles.title, styles.titleInRow]} numberOfLines={1}>
+                  {actingFor ? `React as ${actingFor.name}` : 'React'}
+                </Text>
+              </View>
               <Text style={styles.subtitle} numberOfLines={2}>
                 {targetTitle}
               </Text>
@@ -139,8 +225,9 @@ export const ReactionPackModal: React.FC<ReactionPackModalProps> = ({
               <View style={styles.grid}>
                 {PULSE_REACTIONS.map((item) => {
                   const isPicked =
-                    selected === item.id ||
-                    (Boolean(selected) && reactionUiIdToApi(selected) === item.apiCode);
+                    shownSelected === item.id ||
+                    (Boolean(shownSelected) &&
+                      reactionUiIdToApi(shownSelected) === item.apiCode);
                   const countForItem = countByCode.get(item.apiCode) || 0;
 
                   return (
@@ -204,7 +291,7 @@ export const ReactionPackModal: React.FC<ReactionPackModalProps> = ({
                       <Text
                         style={[
                           styles.reactionLabel,
-                          isPicked && { color: item.color, fontFamily: 'Roboto-Bold' },
+                          isPicked && { color: item.color, fontFamily: Fonts.bold },
                         ]}
                       >
                         {item.label}
@@ -239,15 +326,21 @@ export const ReactionPackModal: React.FC<ReactionPackModalProps> = ({
               <TouchableOpacity
                 onPress={() => {
                   if (!hasMine) return;
-                  setSelected('');
-                  onRemoveReaction?.();
+                  if (actingFor) {
+                    onRemoveReaction?.(actingFor.id);
+                  } else {
+                    setSelected('');
+                    onRemoveReaction?.();
+                  }
                   onClose();
                 }}
                 disabled={!hasMine}
                 activeOpacity={0.7}
                 style={[styles.removeBtn, !hasMine && styles.removeBtnDisabled]}
                 accessibilityRole="button"
-                accessibilityLabel="Remove my reaction"
+                accessibilityLabel={
+                  actingFor ? `Remove ${actingFor.name}'s reaction` : 'Remove my reaction'
+                }
                 accessibilityState={{ disabled: !hasMine }}
               >
                 <Text
@@ -256,9 +349,11 @@ export const ReactionPackModal: React.FC<ReactionPackModalProps> = ({
                     hasMine && styles.removeBtnTextActive,
                   ]}
                 >
-                  Remove my reaction
+                  {actingFor ? `Remove ${actingFor.name}'s reaction` : 'Remove my reaction'}
                 </Text>
               </TouchableOpacity>
+              </>
+              )}
             </View>
           </TouchableWithoutFeedback>
         </View>
@@ -290,23 +385,35 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
     marginBottom: 16,
   },
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  titleInRow: {
+    flexShrink: 1,
+  },
+  backBtn: {
+    marginLeft: -4,
+    marginBottom: 4,
+  },
   title: {
     fontSize: 22,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     color: Colors.white,
     textAlign: 'left',
     marginBottom: 4,
   },
   subtitle: {
     fontSize: 14,
-    fontFamily: 'Roboto-Medium',
+    fontFamily: Fonts.medium,
     color: '#8A97AB',
     textAlign: 'left',
     marginBottom: 20,
   },
   sectionKicker: {
     fontSize: 12,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     color: '#8A97AB',
     letterSpacing: 0.8,
     textAlign: 'left',
@@ -354,7 +461,7 @@ const styles = StyleSheet.create({
   },
   cardCountText: {
     fontSize: 10.5,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     color: Colors.textLightMuted,
   },
   iconCircle: {
@@ -367,7 +474,7 @@ const styles = StyleSheet.create({
   },
   reactionLabel: {
     fontSize: 13,
-    fontFamily: 'Roboto-SemiBold',
+    fontFamily: Fonts.semiBold,
     color: Colors.white,
     textAlign: 'center',
   },
@@ -396,7 +503,7 @@ const styles = StyleSheet.create({
   },
   avatarDotText: {
     fontSize: 11,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     color: Colors.white,
   },
   reactorsText: {
@@ -413,7 +520,7 @@ const styles = StyleSheet.create({
   },
   removeBtnText: {
     fontSize: 14.5,
-    fontFamily: 'Roboto-SemiBold',
+    fontFamily: Fonts.semiBold,
     color: '#8A97AB',
   },
   removeBtnTextActive: {

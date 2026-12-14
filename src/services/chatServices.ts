@@ -1,7 +1,7 @@
 import apiClient from './apiClient';
 import API_ROUTES from '../redux/endPoints/endPoints';
 
-export type ChatItemType = 'TASK' | 'EVENT' | 'LIST';
+export type ChatItemType = 'TASK' | 'EVENT' | 'LIST' | 'POLL';
 export type ChatMessageKind = 'TEXT' | 'PHOTO' | 'ITEM';
 
 export interface ApiChatSender {
@@ -23,6 +23,8 @@ export interface ApiChatSharedCard {
   task?: any;
   event?: any;
   list?: any;
+  /** Same shape as a Pulse poll (tally, canVote, lockedVoterIds). */
+  poll?: any;
 }
 
 export interface ApiChatMessageQuoted {
@@ -75,6 +77,8 @@ export interface ApiChatPartner {
   fullName: string | null;
   avatarUrl?: string | null;
   avatarColor?: string | null;
+  /** Just Us: the partner phone's public key; null until they open the app once. */
+  publicKey?: string | null;
   user?: {
     chatPublicKey?: string | null;
   };

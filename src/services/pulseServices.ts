@@ -75,6 +75,8 @@ export interface PulsePollApiItem {
   voterCount: number;
   myOptionIds?: string[];
   topOptionIds?: string[];
+  /** Members whose vote someone else cast (an owner/admin), so I can't change it for them. */
+  lockedVoterIds?: string[];
   canVote?: boolean;
   canManage?: boolean;
 }
@@ -115,6 +117,8 @@ export interface PulseHomeResponse {
 export interface SetTodayMoodPayload {
   mood: string;
   note?: string | null;
+  /** A dependent child the owner/admin sets the mood for; omit for myself. */
+  memberId?: string;
 }
 
 export type AppreciationFilter = 'ALL' | 'FOR_ME' | 'FROM_ME';
@@ -245,15 +249,17 @@ const pulseServices = {
   /** 6. React to an appreciation (PUT /api/v1/pulse/appreciations/:id/reaction) */
   reactToAppreciation: (
     id: string,
-    reaction: string
+    reaction: string,
+    /** A dependent child the owner/admin reacts for; omit for myself. */
+    memberId?: string
   ): Promise<{ success: boolean; reactions: PulseReactionsSummary }> =>
     withPulseApiLog(
       'PUT /pulse/appreciations/:id/reaction',
-      { id, reaction },
+      { id, reaction, memberId },
       async () => {
         const res = await apiClient.put(
           API_ROUTES.PULSE_APPRECIATION_REACTION(id),
-          { reaction }
+          memberId ? { reaction, memberId } : { reaction }
         );
         return res.data;
       }
@@ -261,14 +267,16 @@ const pulseServices = {
 
   /** 7. Remove my reaction from an appreciation (DELETE /api/v1/pulse/appreciations/:id/reaction) */
   removeAppreciationReaction: (
-    id: string
+    id: string,
+    memberId?: string
   ): Promise<{ success: boolean; reactions: PulseReactionsSummary }> =>
     withPulseApiLog(
       'DELETE /pulse/appreciations/:id/reaction',
-      { id },
+      { id, memberId },
       async () => {
         const res = await apiClient.delete(
-          API_ROUTES.PULSE_APPRECIATION_REACTION(id)
+          API_ROUTES.PULSE_APPRECIATION_REACTION(id),
+          memberId ? { params: { memberId } } : undefined
         );
         return res.data;
       }
@@ -317,12 +325,15 @@ const pulseServices = {
   /** 12. Vote on a poll (PUT /api/v1/pulse/polls/:id/vote) */
   voteOnPoll: (
     id: string,
-    optionIds: string[]
+    optionIds: string[],
+    /** A dependent child the owner/admin votes for; omit for myself. */
+    memberId?: string
   ): Promise<{ success: boolean; poll: PulsePollApiItem }> =>
-    withPulseApiLog('PUT /pulse/polls/:id/vote', { id, optionIds }, async () => {
-      const res = await apiClient.put(API_ROUTES.PULSE_POLL_VOTE(id), {
-        optionIds,
-      });
+    withPulseApiLog('PUT /pulse/polls/:id/vote', { id, optionIds, memberId }, async () => {
+      const res = await apiClient.put(
+        API_ROUTES.PULSE_POLL_VOTE(id),
+        memberId ? { optionIds, memberId } : { optionIds }
+      );
       return res.data?.poll ? res.data : { success: true, poll: res.data };
     }),
 
@@ -424,15 +435,17 @@ const pulseServices = {
   /** 21. React to a milestone (PUT /api/v1/pulse/milestones/:id/reaction) */
   reactToMilestone: (
     id: string,
-    reaction: string
+    reaction: string,
+    /** A dependent child the owner/admin reacts for; omit for myself. */
+    memberId?: string
   ): Promise<{ success: boolean; reactions: PulseReactionsSummary }> =>
     withPulseApiLog(
       'PUT /pulse/milestones/:id/reaction',
-      { id, reaction },
+      { id, reaction, memberId },
       async () => {
         const res = await apiClient.put(
           API_ROUTES.PULSE_MILESTONE_REACTION(id),
-          { reaction }
+          memberId ? { reaction, memberId } : { reaction }
         );
         return res.data;
       }
@@ -440,13 +453,17 @@ const pulseServices = {
 
   /** 23. Remove my reaction from a milestone (DELETE /api/v1/pulse/milestones/:id/reaction) */
   removeMilestoneReaction: (
-    id: string
+    id: string,
+    memberId?: string
   ): Promise<{ success: boolean; reactions: PulseReactionsSummary }> =>
     withPulseApiLog(
       'DELETE /pulse/milestones/:id/reaction',
-      { id },
+      { id, memberId },
       async () => {
-        const res = await apiClient.delete(API_ROUTES.PULSE_MILESTONE_REACTION(id));
+        const res = await apiClient.delete(
+          API_ROUTES.PULSE_MILESTONE_REACTION(id),
+          memberId ? { params: { memberId } } : undefined
+        );
         return res.data;
       }
     ),

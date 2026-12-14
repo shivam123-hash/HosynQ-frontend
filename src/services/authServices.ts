@@ -176,6 +176,22 @@ export interface EmailStatusResponse {
   emailAttached?: boolean;
 }
 
+export interface AttachEmailPayload {
+  email: string;
+}
+
+/** Same shape as the login magic link: poll AUTH_EMAIL_STATUS with verificationId. */
+export interface AttachEmailResponse {
+  success?: boolean;
+  message?: string;
+  verificationId: string;
+  email?: string;
+  token?: string;
+  verifyUrl?: string;
+  expiresInMinutes?: number;
+  resendCooldownSeconds?: number;
+}
+
 export interface AttachPhonePayload {
   phoneNumber: string;
 }
@@ -464,6 +480,17 @@ export const authServices = {
     } catch (error) {
       throw error;
     }
+  },
+
+  /** Attach an email to the signed-in account; sends a verification link (POST /auth/email/attach) */
+  attachEmail: async (
+    payload: AttachEmailPayload
+  ): Promise<AttachEmailResponse> => {
+    const response = await apiClient.post<AttachEmailResponse>(
+      API_ROUTES.AUTH_EMAIL_ATTACH,
+      payload
+    );
+    return response.data;
   },
 
   /** 8. Attach phone number to authenticated account */

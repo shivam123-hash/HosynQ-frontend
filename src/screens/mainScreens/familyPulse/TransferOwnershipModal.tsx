@@ -16,6 +16,7 @@ import Feather from '@react-native-vector-icons/feather';
 import { useAppDispatch, useAppSelector, RootState } from '../../../redux/store';
 import { transferOwnershipThunk } from '../../../redux/features/family/familySlice';
 import ThreeDotsLoader from '../../../components/ThreeDotsLoader';
+import { Fonts } from '../../../units';
 
 export interface TransferOwnershipModalProps {
   visible?: boolean;
@@ -380,7 +381,7 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     fontSize: 17,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     color: '#FFFFFF',
     letterSpacing: -0.2,
     textAlign: 'center',
@@ -409,7 +410,7 @@ const styles = StyleSheet.create({
   },
   sectionLabel: {
     fontSize: 11,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     color: '#8A9BAE',
     letterSpacing: 1.2,
     textTransform: 'uppercase',
@@ -441,7 +442,7 @@ const styles = StyleSheet.create({
   },
   avatarText: {
     fontSize: 16,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
   },
   candidateInfo: {
     flex: 1,
@@ -449,7 +450,7 @@ const styles = StyleSheet.create({
   },
   candidateName: {
     fontSize: 15.5,
-    fontFamily: 'Roboto-SemiBold',
+    fontFamily: Fonts.semiBold,
     color: '#FFFFFF',
     marginBottom: 3,
   },
@@ -516,7 +517,7 @@ const styles = StyleSheet.create({
   },
   warningTitle: {
     fontSize: 14,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     color: '#F0923A',
   },
   warningBody: {
@@ -554,7 +555,7 @@ const styles = StyleSheet.create({
   },
   transferButtonText: {
     fontSize: 16,
-    fontFamily: 'Roboto-SemiBold',
+    fontFamily: Fonts.semiBold,
     color: '#FFFFFF',
   },
 });

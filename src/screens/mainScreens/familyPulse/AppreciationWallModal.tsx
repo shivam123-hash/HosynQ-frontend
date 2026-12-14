@@ -4,7 +4,6 @@ import {
   Text,
   TouchableOpacity,
   StyleSheet,
-  Modal,
   ScrollView,
   StatusBar,
   RefreshControl,
@@ -25,6 +24,7 @@ import { AppreciationWallSkeleton } from '../../../components/SkeletonLoader';
 import Colors from '../../../units/Colors';
 import { AppreciationItem, FamilyMemberPulse } from './types';
 import {
+  getManagedDependents,
   computeUpdatedReactionSummary,
   extractPulseMembersFromFamilyState,
   getReactionMeta,
@@ -39,6 +39,7 @@ import PulseDialog, {
   INITIAL_PULSE_DIALOG_STATE,
   PulseDialogState,
 } from './PulseDialog';
+import { Fonts } from '../../../units';
 
 export interface AppreciationWallModalProps {
   visible: boolean;
@@ -189,8 +190,36 @@ export const AppreciationWallModal: React.FC<AppreciationWallModalProps> = ({
 
   const handleSetOrToggleReaction = async (
     item: AppreciationItem,
-    apiCode: string | null
+    apiCode: string | null,
+    memberId?: string
   ) => {
+    if (memberId) {
+      // Owner/admin acting for a dependent child: same APIs with memberId.
+      if (itemsProp || isTestEnv || !isUUID(item.id)) return;
+      try {
+        if (apiCode) {
+          await dispatch(
+            reactToAppreciationThunk({ id: item.id, reaction: apiCode, memberId })
+          ).unwrap();
+        } else {
+          await dispatch(
+            removeAppreciationReactionThunk({ id: item.id, memberId })
+          ).unwrap();
+        }
+      } catch (err: any) {
+        setDialog({
+          visible: true,
+          type: 'danger',
+          iconName: 'alert-circle',
+          title: 'Reaction failed',
+          description:
+            typeof err === 'string' ? err : 'Could not update reaction right now.',
+          primaryButtonText: 'OK',
+          secondaryButtonText: '',
+        });
+      }
+      return;
+    }
     const isSameMine =
       Boolean(apiCode) &&
       item.reactions?.mine?.toUpperCase() === apiCode!.toUpperCase();
@@ -222,6 +251,12 @@ export const AppreciationWallModal: React.FC<AppreciationWallModalProps> = ({
       });
     }
   };
+
+  // Owner/admin can also react for dependent children.
+  const managedDependents = useMemo(
+    () => getManagedDependents(familyState, members),
+    [familyState, members]
+  );
 
   const handleOpenReactionPicker = (item: AppreciationItem) => {
     if (onOpenReactionPack) {
@@ -599,15 +634,16 @@ export const AppreciationWallModal: React.FC<AppreciationWallModalProps> = ({
           )}
           reactionsSummary={reactionTargetItem?.reactions}
           members={members}
+          actors={managedDependents}
           onClose={() => setReactionPackItemId(null)}
-          onSelectReaction={(_reactionId, apiCode) => {
+          onSelectReaction={(_reactionId, apiCode, memberId) => {
             if (reactionTargetItem) {
-              handleSetOrToggleReaction(reactionTargetItem, apiCode);
+              handleSetOrToggleReaction(reactionTargetItem, apiCode, memberId);
             }
           }}
-          onRemoveReaction={() => {
+          onRemoveReaction={(memberId) => {
             if (reactionTargetItem) {
-              handleSetOrToggleReaction(reactionTargetItem, null);
+              handleSetOrToggleReaction(reactionTargetItem, null, memberId);
             }
           }}
         />
@@ -651,7 +687,7 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     fontSize: 20,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     color: Colors.white,
     letterSpacing: -0.3,
     textAlign: 'center',
@@ -685,11 +721,11 @@ const styles = StyleSheet.create({
   },
   filterChipTextActive: {
     color: '#0B1A2F',
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
   },
   filterChipTextInactive: {
     color: '#99A3B1',
-    fontFamily: 'Roboto-Medium',
+    fontFamily: Fonts.medium,
   },
   scrollArea: {
     flex: 1,
@@ -727,7 +763,7 @@ const styles = StyleSheet.create({
   avatarInitial: {
     color: Colors.white,
     fontSize: 13,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
   },
   actorChevron: {
     marginHorizontal: 6,
@@ -735,15 +771,16 @@ const styles = StyleSheet.create({
   cardActorTitle: {
     marginLeft: 8,
     color: Colors.white,
-    fontSize: 15,
+    fontSize: 14,
     flexShrink: 1,
+    fontFamily: Fonts.medium,
   },
   actorNameBold: {
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     color: Colors.white,
   },
   thankedText: {
-    fontFamily: 'Roboto-Regular',
+    fontFamily: Fonts.regular,
     color: Colors.white,
   },
   cardHeaderRight: {
@@ -754,7 +791,7 @@ const styles = StyleSheet.create({
   timeText: {
     color: Colors.textSecondary,
     fontSize: 13,
-    fontFamily: 'Roboto-Medium',
+    fontFamily: Fonts.medium,
   },
   deleteIconBtn: {
     padding: 4,
@@ -770,13 +807,14 @@ const styles = StyleSheet.create({
   tagPillText: {
     color: Colors.primary,
     fontSize: 11.5,
-    fontFamily: 'Roboto-SemiBold',
+    fontFamily: Fonts.semiBold,
   },
   messageText: {
     color: '#C5D2E0',
-    fontSize: 14.5,
-    lineHeight: 21,
+    fontSize: 13.5,
+    lineHeight: 20,
     marginBottom: 14,
+    fontFamily: Fonts.regular,
   },
   reactionsRow: {
     flexDirection: 'row',
@@ -803,16 +841,16 @@ const styles = StyleSheet.create({
   reactionCountText: {
     color: Colors.white,
     fontSize: 12.5,
-    fontFamily: 'Roboto-SemiBold',
+    fontFamily: Fonts.semiBold,
   },
   reactionLabelMini: {
     fontSize: 12.5,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
   },
   reactionCountTextActive: {
     color: Colors.primary,
     fontSize: 12.5,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
   },
   quickLoveEmptyBtn: {
     flexDirection: 'row',
@@ -827,7 +865,7 @@ const styles = StyleSheet.create({
   },
   quickLoveEmptyText: {
     fontSize: 12.5,
-    fontFamily: 'Roboto-SemiBold',
+    fontFamily: Fonts.semiBold,
     color: Colors.textLightMuted,
   },
   reactPromptBtn: {
@@ -844,7 +882,7 @@ const styles = StyleSheet.create({
   },
   reactPromptText: {
     fontSize: 12.5,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     color: Colors.primary,
   },
   plusButton: {
@@ -869,7 +907,7 @@ const styles = StyleSheet.create({
   },
   emptyTitle: {
     fontSize: 17,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     color: Colors.white,
     marginBottom: 6,
   },
@@ -890,7 +928,7 @@ const styles = StyleSheet.create({
   loadMoreText: {
     color: Colors.primary,
     fontSize: 13.5,
-    fontFamily: 'Roboto-SemiBold',
+    fontFamily: Fonts.semiBold,
   },
   bottomBar: {
     position: 'absolute',
@@ -917,7 +955,7 @@ const styles = StyleSheet.create({
   writeButtonText: {
     color: Colors.white,
     fontSize: 16,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
   },
 });
 

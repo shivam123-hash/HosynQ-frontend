@@ -4,7 +4,7 @@ import { Colors } from '../../../units';
 
 export interface PulseDialogState {
   visible: boolean;
-  type: 'danger' | 'warning';
+  type: 'danger' | 'warning' | 'success';
   title: string;
   description: string;
   primaryButtonText: string;

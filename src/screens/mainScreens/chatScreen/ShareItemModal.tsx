@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   View,
   Text,
@@ -7,13 +7,15 @@ import {
   Modal,
   TextInput,
   ScrollView,
-  ActivityIndicator,
+  Dimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Feather from '@react-native-vector-icons/feather';
 import Colors from '../../../units/Colors';
 import CircleThreeDotsLoader from '../../../components/CircleThreeDotsLoader';
 import chatServices from '../../../services/chatServices';
+import pulseServices from '../../../services/pulseServices';
+import { Fonts } from '../../../units';
 import { useAppSelector } from '../../../redux';
 import { SelectableShareItem, SharedItemData } from './types';
 
@@ -23,14 +25,45 @@ export interface ShareItemModalProps {
   onShareItem: (item: SelectableShareItem | SharedItemData) => void;
 }
 
-type TabType = 'tasks' | 'events' | 'lists';
+type TabType = 'tasks' | 'events' | 'lists' | 'polls';
+
+const TABS: Array<{ key: TabType; label: string; icon: string; noun: string }> = [
+  { key: 'tasks', label: 'Tasks', icon: 'check-square', noun: 'task' },
+  { key: 'events', label: 'Events', icon: 'calendar', noun: 'event' },
+  { key: 'lists', label: 'Lists', icon: 'list', noun: 'list' },
+  { key: 'polls', label: 'Polls', icon: 'bar-chart-2', noun: 'poll' },
+];
+
+/**
+ * The list area keeps one fixed height whether it shows the loader, an empty
+ * state or items, so the sheet never grows/shrinks (no flicker on Android).
+ */
+const LIST_HEIGHT = Math.round(
+  Math.min(340, Math.max(240, Dimensions.get('window').height * 0.4))
+);
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+/** "2026-12-14" or "2026-12-14T00:00:00.000Z" → "Mon, Dec 14" (the calendar day, no timezone shift). */
+export const formatShareDate = (value?: string | null): string => {
+  if (!value) return '';
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(value));
+  if (!m) return String(value);
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  if (Number.isNaN(d.getTime())) return String(value);
+  const sameYear = d.getFullYear() === new Date().getFullYear();
+  return `${DAYS[d.getDay()]}, ${MONTHS[d.getMonth()]} ${d.getDate()}${
+    sameYear ? '' : `, ${d.getFullYear()}`
+  }`;
+};
 
 const mapTaskToShareItem = (t: any): SelectableShareItem => {
   const assigneesStr =
     t.assignees && t.assignees.length > 0
       ? t.assignees.map((a: any) => a.fullName || a.member?.fullName || 'Member').join(', ')
       : 'Unassigned';
-  const dueStr = t.dueOn ? `Due ${t.dueOn}` : 'No due date';
+  const dueStr = t.dueOn ? `Due ${formatShareDate(t.dueOn)}` : 'No due date';
   return {
     id: t.id,
     type: 'task',
@@ -45,7 +78,7 @@ const mapTaskToShareItem = (t: any): SelectableShareItem => {
 const mapEventToShareItem = (e: any): SelectableShareItem => {
   const timeStr = e.startTime || (e.allDay ? 'All day' : '');
   const locStr = e.location ? ` · ${e.location}` : '';
-  const dateStr = e.startsOn || e.occurrenceOn || 'Upcoming';
+  const dateStr = formatShareDate(e.startsOn || e.occurrenceOn) || 'Upcoming';
   const subtitle = `${dateStr}${timeStr ? ` · ${timeStr}` : ''}${locStr}`;
   return {
     id: e.id,
@@ -73,6 +106,27 @@ const mapListToShareItem = (l: any): SelectableShareItem => {
   };
 };
 
+const mapPollToShareItem = (p: any): SelectableShareItem => {
+  const closed = String(p.status || '').toUpperCase() === 'CLOSED';
+  const voted = `${p.voterCount || 0} of ${p.eligibleCount || 0} voted`;
+  return {
+    id: p.id,
+    type: 'poll',
+    title: p.question || 'Family poll',
+    subtitle: `${closed ? 'Closed' : 'Active'} · ${voted}`,
+    iconName: 'bar-chart-2',
+    iconColor: closed ? '#8A97AB' : Colors.primary,
+    iconBgColor: 'transparent',
+  };
+};
+
+const EMPTY_TABS: Record<TabType, SelectableShareItem[]> = {
+  tasks: [],
+  events: [],
+  lists: [],
+  polls: [],
+};
+
 export const ShareItemModal: React.FC<ShareItemModalProps> = ({
   visible,
   onClose,
@@ -88,82 +142,79 @@ export const ShareItemModal: React.FC<ShareItemModalProps> = ({
   const reduxTasks = useAppSelector((state) => state.tasks?.tasks || []);
   const reduxEvents = useAppSelector((state) => state.calendar?.feed?.events || []);
   const reduxLists = useAppSelector((state) => state.lists?.lists || []);
+  const reduxPolls = useAppSelector((state) => state.pulse?.activePolls || []);
 
-  const [itemsByTab, setItemsByTab] = useState<Record<TabType, SelectableShareItem[]>>({
-    tasks: [],
-    events: [],
-    lists: [],
-  });
+  // Read through refs so loading runs once per open, not on every tab/store change.
+  const cacheRef = useRef({ reduxTasks, reduxEvents, reduxLists, reduxPolls });
+  cacheRef.current = { reduxTasks, reduxEvents, reduxLists, reduxPolls };
+  const activeTabRef = useRef<TabType>(activeTab);
+  activeTabRef.current = activeTab;
 
-  // Fetch real shareable items from Backend
+  const [itemsByTab, setItemsByTab] = useState<Record<TabType, SelectableShareItem[]>>(EMPTY_TABS);
+
+  const fromCache = (): Record<TabType, SelectableShareItem[]> => {
+    const c = cacheRef.current;
+    return {
+      tasks: c.reduxTasks.map(mapTaskToShareItem),
+      events: c.reduxEvents.map(mapEventToShareItem),
+      lists: c.reduxLists.map(mapListToShareItem),
+      polls: c.reduxPolls.map(mapPollToShareItem),
+    };
+  };
+
+  // Fetch real shareable items from Backend (once each time the sheet opens)
   const loadShareableItems = useCallback(async () => {
     setLoading(true);
+    const cached = fromCache();
     try {
-      const [tasksRes, eventsRes, listsRes] = await Promise.allSettled([
-        chatServices.getTasksForShare(),
-        chatServices.getEventsForShare(),
-        chatServices.getListsForShare(),
-      ]);
+      const [tasksRes, eventsRes, listsRes, activePollsRes, closedPollsRes] =
+        await Promise.allSettled([
+          chatServices.getTasksForShare(),
+          chatServices.getEventsForShare(),
+          chatServices.getListsForShare(),
+          pulseServices.listPolls({ status: 'ACTIVE', limit: 30 }),
+          pulseServices.listPolls({ status: 'CLOSED', limit: 20 }),
+        ]);
 
-      const newItemsByTab: Record<TabType, SelectableShareItem[]> = {
-        tasks: [],
-        events: [],
-        lists: [],
+      const pick = <T,>(res: PromiseSettledResult<any>, key: string, map: (x: any) => T, fallback: T[]) =>
+        res.status === 'fulfilled' && Array.isArray(res.value?.[key])
+          ? res.value[key].map(map)
+          : fallback;
+
+      const polls = [
+        ...(activePollsRes.status === 'fulfilled' ? activePollsRes.value?.polls || [] : []),
+        ...(closedPollsRes.status === 'fulfilled' ? closedPollsRes.value?.polls || [] : []),
+      ].map(mapPollToShareItem);
+
+      const next: Record<TabType, SelectableShareItem[]> = {
+        tasks: pick(tasksRes, 'tasks', mapTaskToShareItem, cached.tasks),
+        events: pick(eventsRes, 'events', mapEventToShareItem, cached.events),
+        lists: pick(listsRes, 'lists', mapListToShareItem, cached.lists),
+        polls:
+          activePollsRes.status === 'fulfilled' || closedPollsRes.status === 'fulfilled'
+            ? polls
+            : cached.polls,
       };
+      setItemsByTab(next);
 
-      // 1. Process Tasks
-      if (tasksRes.status === 'fulfilled' && Array.isArray(tasksRes.value?.tasks) && tasksRes.value.tasks.length > 0) {
-        newItemsByTab.tasks = tasksRes.value.tasks.map(mapTaskToShareItem);
-      } else if (reduxTasks.length > 0) {
-        newItemsByTab.tasks = reduxTasks.map(mapTaskToShareItem);
-      }
-
-      // 2. Process Events
-      if (eventsRes.status === 'fulfilled' && Array.isArray(eventsRes.value?.events) && eventsRes.value.events.length > 0) {
-        newItemsByTab.events = eventsRes.value.events.map(mapEventToShareItem);
-      } else if (reduxEvents.length > 0) {
-        newItemsByTab.events = reduxEvents.map(mapEventToShareItem);
-      }
-
-      // 3. Process Lists
-      if (listsRes.status === 'fulfilled' && Array.isArray(listsRes.value?.lists) && listsRes.value.lists.length > 0) {
-        newItemsByTab.lists = listsRes.value.lists.map(mapListToShareItem);
-      } else if (reduxLists.length > 0) {
-        newItemsByTab.lists = reduxLists.map(mapListToShareItem);
-      }
-
-      setItemsByTab(newItemsByTab);
-
-      // Pre-select first item of active tab if none selected
-      const currentTabItems = newItemsByTab[activeTab];
-      if (currentTabItems.length > 0) {
-        setSelectedItemId((prev) => {
-          const exists = currentTabItems.some((item) => item.id === prev);
-          return exists ? prev : currentTabItems[0].id;
-        });
-      } else {
-        setSelectedItemId('');
-      }
+      // Keep the selection if it still exists, else pick the first item of the open tab.
+      const tabItems = next[activeTabRef.current];
+      setSelectedItemId((prev) =>
+        tabItems.some((item) => item.id === prev) ? prev : tabItems[0]?.id || ''
+      );
     } catch {
-      // Retain existing state or fallback to cached Redux data
-      setItemsByTab({
-        tasks: reduxTasks.map(mapTaskToShareItem),
-        events: reduxEvents.map(mapEventToShareItem),
-        lists: reduxLists.map(mapListToShareItem),
-      });
+      setItemsByTab(cached);
     } finally {
       setLoading(false);
     }
-  }, [activeTab, reduxTasks, reduxEvents, reduxLists]);
+  }, []);
 
   useEffect(() => {
     if (visible) {
-      // Seed with available Redux items immediately
-      setItemsByTab({
-        tasks: reduxTasks.map(mapTaskToShareItem),
-        events: reduxEvents.map(mapEventToShareItem),
-        lists: reduxLists.map(mapListToShareItem),
-      });
+      // Seed with cached items immediately, then refresh from the server.
+      const cached = fromCache();
+      setItemsByTab(cached);
+      setSelectedItemId(cached[activeTabRef.current][0]?.id || '');
       loadShareableItems();
     } else {
       setSearchQuery('');
@@ -175,15 +226,10 @@ export const ShareItemModal: React.FC<ShareItemModalProps> = ({
   const handleTabChange = (tab: TabType) => {
     setActiveTab(tab);
     setSearchQuery('');
-    const tabItems = itemsByTab[tab] || [];
-    if (tabItems.length > 0) {
-      setSelectedItemId(tabItems[0].id);
-    } else {
-      setSelectedItemId('');
-    }
+    setSelectedItemId(itemsByTab[tab]?.[0]?.id || '');
   };
 
-  const currentTabItems = itemsByTab[activeTab] || [];
+  const currentTabItems = useMemo(() => itemsByTab[activeTab] || [], [itemsByTab, activeTab]);
   const filteredItems = useMemo(() => {
     if (!searchQuery.trim()) return currentTabItems;
     const query = searchQuery.toLowerCase();
@@ -205,8 +251,7 @@ export const ShareItemModal: React.FC<ShareItemModalProps> = ({
   };
 
   const getButtonText = () => {
-    const singleNoun =
-      activeTab === 'events' ? 'event' : activeTab === 'tasks' ? 'task' : 'list';
+    const singleNoun = TABS.find((t) => t.key === activeTab)?.noun || 'item';
     return selectedItem ? `Share 1 ${singleNoun}` : `Select a ${singleNoun}`;
   };
 
@@ -239,80 +284,32 @@ export const ShareItemModal: React.FC<ShareItemModalProps> = ({
 
           {/* Segmented Control Tabs */}
           <View style={styles.tabBar}>
-            {/* Tasks Tab */}
-            <TouchableOpacity
-              style={[
-                styles.tabButton,
-                activeTab === 'tasks' && styles.tabButtonActive,
-              ]}
-              onPress={() => handleTabChange('tasks')}
-              activeOpacity={0.7}
-            >
-              <Feather
-                name="check-square"
-                size={16}
-                color={activeTab === 'tasks' ? '#171612' : '#C8D1DC'}
-                style={styles.tabIcon}
-              />
-              <Text
-                style={[
-                  styles.tabText,
-                  activeTab === 'tasks' && styles.tabTextActive,
-                ]}
-              >
-                Tasks
-              </Text>
-            </TouchableOpacity>
-
-            {/* Events Tab */}
-            <TouchableOpacity
-              style={[
-                styles.tabButton,
-                activeTab === 'events' && styles.tabButtonActive,
-              ]}
-              onPress={() => handleTabChange('events')}
-              activeOpacity={0.7}
-            >
-              <Feather
-                name="calendar"
-                size={16}
-                color={activeTab === 'events' ? '#171612' : '#C8D1DC'}
-                style={styles.tabIcon}
-              />
-              <Text
-                style={[
-                  styles.tabText,
-                  activeTab === 'events' && styles.tabTextActive,
-                ]}
-              >
-                Events
-              </Text>
-            </TouchableOpacity>
-
-            {/* Lists Tab */}
-            <TouchableOpacity
-              style={[
-                styles.tabButton,
-                activeTab === 'lists' && styles.tabButtonActive,
-              ]}
-              onPress={() => handleTabChange('lists')}
-              activeOpacity={0.7}
-            >
-              <Feather
-                name="list"
-                size={16}
-                color={activeTab === 'lists' ? '#171612' : '#C8D1DC'}
-                style={styles.tabIcon}
-              />
-              <Text
-                style={[
-                  styles.tabText,
-                  activeTab === 'lists' && styles.tabTextActive,
-                ]}
-              >
-                Lists
-              </Text>
-            </TouchableOpacity>
+            {TABS.map((tab) => {
+              const active = activeTab === tab.key;
+              return (
+                <TouchableOpacity
+                  key={tab.key}
+                  style={[styles.tabButton, active && styles.tabButtonActive]}
+                  onPress={() => handleTabChange(tab.key)}
+                  activeOpacity={0.7}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected: active }}
+                >
+                  <Feather
+                    name={tab.icon as any}
+                    size={14}
+                    color={active ? '#171612' : '#C8D1DC'}
+                    style={styles.tabIcon}
+                  />
+                  <Text
+                    style={[styles.tabText, active && styles.tabTextActive]}
+                    numberOfLines={1}
+                  >
+                    {tab.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
           </View>
 
           {/* Search Bar */}
@@ -340,7 +337,10 @@ export const ShareItemModal: React.FC<ShareItemModalProps> = ({
           {/* Items Card List */}
           <ScrollView
             style={styles.listScrollView}
-            contentContainerStyle={styles.listContainer}
+            contentContainerStyle={[
+              styles.listContainer,
+              filteredItems.length === 0 && styles.listContainerCentered,
+            ]}
             showsVerticalScrollIndicator={false}
             nestedScrollEnabled={true}
             keyboardShouldPersistTaps="handled"
@@ -354,7 +354,7 @@ export const ShareItemModal: React.FC<ShareItemModalProps> = ({
               <View style={styles.emptyBox}>
                 <View style={styles.emptyIconCircle}>
                   <Feather
-                    name={activeTab === 'tasks' ? 'check-square' : activeTab === 'events' ? 'calendar' : 'list'}
+                    name={(TABS.find((t) => t.key === activeTab)?.icon || 'list') as any}
                     size={26}
                     color="#63758E"
                   />
@@ -409,8 +409,12 @@ export const ShareItemModal: React.FC<ShareItemModalProps> = ({
 
                     {/* Text details */}
                     <View style={styles.itemTextGroup}>
-                      <Text style={styles.itemTitle}>{item.title}</Text>
-                      <Text style={styles.itemSubtitle}>{item.subtitle}</Text>
+                      <Text style={styles.itemTitle} numberOfLines={1}>
+                        {item.title}
+                      </Text>
+                      <Text style={styles.itemSubtitle} numberOfLines={2}>
+                        {item.subtitle}
+                      </Text>
                     </View>
                   </TouchableOpacity>
                 );
@@ -464,7 +468,7 @@ const styles = StyleSheet.create({
   },
   sheetTitle: {
     fontSize: 20,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     color: Colors.white,
     letterSpacing: -0.3,
     marginBottom: 18,
@@ -492,16 +496,16 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.primary,
   },
   tabIcon: {
-    marginRight: 6,
+    marginRight: 5,
   },
   tabText: {
-    fontSize: 14,
-    fontFamily: 'Roboto-Medium',
+    fontSize: 13,
+    fontFamily: Fonts.medium,
     color: '#C8D1DC',
   },
   tabTextActive: {
     color: '#171612',
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
   },
   searchBar: {
     flexDirection: 'row',
@@ -524,16 +528,20 @@ const styles = StyleSheet.create({
     padding: 0,
   },
   listScrollView: {
-    maxHeight: 290,
+    // Fixed, not max: loader, empty state and items all take the same space.
+    height: LIST_HEIGHT,
+    flexGrow: 0,
     marginBottom: 20,
-  },
-  listContainer: {
     backgroundColor: '#0E1E34',
     borderRadius: 20,
     borderWidth: 1,
     borderColor: '#1F3249',
-    overflow: 'hidden',
-    minHeight: 140,
+  },
+  listContainer: {
+    flexGrow: 1,
+  },
+  listContainerCentered: {
+    justifyContent: 'center',
   },
   loadingBox: {
     paddingVertical: 36,
@@ -543,7 +551,7 @@ const styles = StyleSheet.create({
   loadingText: {
     color: '#8A97AB',
     fontSize: 13,
-    fontFamily: 'Roboto-Medium',
+    fontFamily: Fonts.medium,
     marginTop: 8,
   },
   emptyBox: {
@@ -564,13 +572,13 @@ const styles = StyleSheet.create({
   emptyTitle: {
     color: Colors.white,
     fontSize: 15,
-    fontFamily: 'Roboto-Medium',
+    fontFamily: Fonts.medium,
     marginBottom: 4,
   },
   emptySubtitle: {
     color: '#8A97AB',
     fontSize: 12,
-    fontFamily: 'Roboto-Regular',
+    fontFamily: Fonts.regular,
     textAlign: 'center',
     lineHeight: 16,
   },
@@ -613,8 +621,8 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   itemTitle: {
-    fontSize: 16,
-    fontFamily: 'Roboto-SemiBold',
+    fontSize: 15,
+    fontFamily: Fonts.semiBold,
     color: Colors.white,
     marginBottom: 4,
   },
@@ -635,7 +643,7 @@ const styles = StyleSheet.create({
   shareCTAButtonText: {
     color: Colors.white,
     fontSize: 16,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
   },
 });
 

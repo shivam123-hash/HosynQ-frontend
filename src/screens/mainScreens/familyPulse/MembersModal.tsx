@@ -36,6 +36,9 @@ import { TransferOwnershipModal } from './TransferOwnershipModal';
 import { PulseModalContainer } from './PulseModalContainer';
 import { ChildProfileActionModal } from './ChildProfileActionModal';
 import { Fonts } from '../../../units';
+import { isCacheFresh } from '../../../redux/cacheFreshness';
+import FadeInView from '../../../components/FadeInView';
+import { isJestTestEnv } from './pulseApiHelpers';
 
 export type MemberRole = 'Owner' | 'Admin' | 'Adult' | 'Child';
 
@@ -94,6 +97,8 @@ export const MembersModal: React.FC<MembersModalProps> = ({
     family,
     myFamilyData,
     myFamilyLoading,
+    myFamilyFetchedAt,
+    myFamilyStale,
     pendingRequests,
     actionLoading,
   } = useAppSelector((state) => state.family);
@@ -118,11 +123,18 @@ export const MembersModal: React.FC<MembersModalProps> = ({
   });
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Fetch family and join requests on mount
+  // On open: show the cached family at once; call the API only when it is missing,
+  // older than a minute, or a member/role/invite change marked it stale.
   useEffect(() => {
-    dispatch(getMyFamilyThunk());
-    dispatch(fetchJoinRequestsThunk());
+    if (!isCacheFresh(myFamilyFetchedAt, myFamilyStale) || !myFamilyData) {
+      dispatch(getMyFamilyThunk());
+      dispatch(fetchJoinRequestsThunk());
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dispatch]);
+
+  // Each open, sections slide down into place one after another (like Home).
+  const animateEntrance = !isJestTestEnv();
 
   // Refresh when coming back to this screen (e.g. after completing a child's
   // Life Profile) so the completion % badge is up to date.
@@ -395,6 +407,7 @@ export const MembersModal: React.FC<MembersModalProps> = ({
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
         >
+          <FadeInView index={0} enabled={animateEntrance}>
           {/* Family ID Card */}
           <View style={styles.familyCard}>
             <View style={styles.familyAvatarCircle}>
@@ -429,6 +442,8 @@ export const MembersModal: React.FC<MembersModalProps> = ({
             </View>
           )}
 
+          </FadeInView>
+          <FadeInView index={1} enabled={animateEntrance}>
           {/* Join Request Banner (rendered only if requests exist) */}
           {pendingCount > 0 && (
             <TouchableOpacity
@@ -448,6 +463,8 @@ export const MembersModal: React.FC<MembersModalProps> = ({
             </TouchableOpacity>
           )}
 
+          </FadeInView>
+          <FadeInView index={2} enabled={animateEntrance}>
           {/* Section Title */}
           <View style={styles.sectionHeader}>
             <View style={styles.sectionHeaderLeft}>
@@ -566,6 +583,8 @@ export const MembersModal: React.FC<MembersModalProps> = ({
             )}
           </View>
 
+          </FadeInView>
+          <FadeInView index={3} enabled={animateEntrance}>
           {/* Footer Action Buttons: Leave family & Delete family */}
           <View style={styles.dangerButtonsRow}>
             <TouchableOpacity
@@ -590,6 +609,7 @@ export const MembersModal: React.FC<MembersModalProps> = ({
               <Text style={styles.deleteFamilyBtnText}>Delete family</Text>
             </TouchableOpacity>
           </View>
+          </FadeInView>
         </ScrollView>
       )}
 
@@ -734,7 +754,7 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     fontSize: 20,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     color: '#FFFFFF',
     letterSpacing: -0.2,
     textAlign: 'center',
@@ -767,7 +787,7 @@ const styles = StyleSheet.create({
   },
   familyAvatarText: {
     fontSize: 18,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     color: '#FFFFFF',
   },
   familyInfo: {
@@ -776,7 +796,7 @@ const styles = StyleSheet.create({
   },
   familyNameText: {
     fontSize: 16,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     color: '#FFFFFF',
     letterSpacing: -0.1,
   },
@@ -812,7 +832,7 @@ const styles = StyleSheet.create({
   toastNoticeText: {
     fontSize: 12,
     color: '#E2E8F0',
-    fontFamily: 'Roboto-Medium',
+    fontFamily: Fonts.medium,
   },
   joinRequestBanner: {
     flexDirection: 'row',
@@ -829,7 +849,7 @@ const styles = StyleSheet.create({
     flex: 1,
     marginLeft: 12,
     fontSize: 14,
-    fontFamily: 'Roboto-SemiBold',
+    fontFamily: Fonts.semiBold,
     color: '#E2E8F0',
   },
   sectionHeader: {
@@ -847,7 +867,7 @@ const styles = StyleSheet.create({
   },
   sectionHeaderText: {
     fontSize: 15,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     color: '#CAD4DF',
     letterSpacing: 0.3,
   },
@@ -861,7 +881,7 @@ const styles = StyleSheet.create({
   },
   countBadgeText: {
     fontSize: 12,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     color: '#F0913A',
   },
   membersCard: {
@@ -900,7 +920,7 @@ const styles = StyleSheet.create({
   },
   memberAvatarText: {
     fontSize: 17,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     color: '#FFFFFF',
   },
   memberDetails: {
@@ -909,13 +929,13 @@ const styles = StyleSheet.create({
   },
   memberName: {
     fontSize: Platform.OS === 'ios' ? 17 : 12,
-    fontFamily: 'Roboto-SemiBold',
+    fontFamily: Fonts.semiBold,
     color: '#FFFFFF',
   },
   memberRelation: {
     fontSize: Platform.OS === 'ios' ? 13 : 10,
     color: '#6C7A90',
-    fontFamily: 'Roboto-Regular',
+    fontFamily: Fonts.regular,
     marginTop: 2,
   },
   roleBadgeBase: {
@@ -929,7 +949,7 @@ const styles = StyleSheet.create({
   },
   roleBadgeTextBase: {
     fontSize: Platform.OS === 'ios' ? 15 : 10,
-    fontFamily: 'Roboto-SemiBold',
+    fontFamily: Fonts.semiBold,
   },
   roleBadgeOwner: {
     borderColor: '#F0923A',
@@ -976,7 +996,7 @@ const styles = StyleSheet.create({
   },
   progressBadgeText: {
     fontSize: Platform.OS === 'ios' ? 13 : 10,
-    fontFamily: 'Roboto-SemiBold',
+    fontFamily: Fonts.semiBold,
     color: '#F0923A',
   },
   progressBadgeTextDone: {

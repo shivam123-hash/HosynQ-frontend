@@ -29,12 +29,26 @@ import {
   fetchChatThreads,
   reactToChatMessage,
   removeChatReaction,
+  fetchQuickMessages,
+  updateQuickMessages,
 } from '../../../redux/features/chat/chatSlice';
 import { getMyFamilyBasicThunk, getMyFamilyThunk } from '../../../redux/features/family/familySlice';
 import { extractFamilyMembersFromState } from '../calendarScreen/calendarApiHelpers';
 import { ApiChatMessage, ApiChatPartner, ApiChatSender } from '../../../services/chatServices';
 import AppOptionsMenu from '../common/AppOptionsMenu';
 import { SmartReactionsModal } from './SmartReactionsModal';
+import { QuickMessagesModal } from './QuickMessagesModal';
+import AppDialog from '../../../components/AppDialog';
+import {
+  JUST_US_MAX_LENGTH,
+  ensureChatKeyUploaded,
+  getCachedChatKeyPair,
+  loadChatKeyPair,
+  onChatKeyReady,
+  openJustUsText,
+  partnerPublicKeyOf,
+  sealJustUsText,
+} from '../../../services/justUsCrypto';
 
 export interface JustUsModalProps {
   visible: boolean;
@@ -53,49 +67,6 @@ const generateUUID = (): string => {
     const v = c === 'x' ? r : (r & 0x3) | 0x8;
     return v.toString(16);
   });
-};
-
-// Pure TS Base64 encoding/decoding for Just Us E2EE ciphertext envelope
-const B64_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=';
-
-const safeBase64Encode = (input: string): string => {
-  try {
-    const str = String(input);
-    let output = '';
-    for (
-      let block = 0, charCode, i = 0, map = B64_CHARS;
-      str.charAt(i | 0) || ((map = '='), i % 1);
-      output += map.charAt(63 & (block >> (8 - (i % 1) * 8)))
-    ) {
-      charCode = str.charCodeAt((i += 3 / 4));
-      if (charCode > 0xff) return str;
-      block = (block << 8) | charCode;
-    }
-    return output;
-  } catch {
-    return input;
-  }
-};
-
-const safeBase64Decode = (input?: string | null): string => {
-  if (!input) return '';
-  try {
-    const str = String(input).replace(/[=]+$/, '');
-    if (str.length % 4 === 1) return input;
-    let output = '';
-    for (
-      let bc = 0, bs = 0, buffer, idx = 0;
-      (buffer = str.charAt(idx++));
-      ~buffer && ((bs = bc % 4 ? bs * 64 + buffer : buffer), bc++ % 4)
-        ? (output += String.fromCharCode(255 & (bs >> ((-2 * bc) & 6))))
-        : 0
-    ) {
-      buffer = B64_CHARS.indexOf(buffer);
-    }
-    return output || input;
-  } catch {
-    return input;
-  }
 };
 
 const formatMessageTime = (dateStr?: string | null): string => {
@@ -154,6 +125,9 @@ export const JustUsModal: React.FC<JustUsModalProps> = ({
   const [isAvailable, setIsAvailable] = useState(initialAvailable);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [startingMemberId, setStartingMemberId] = useState<string | null>(null);
+  const [showQuickMessages, setShowQuickMessages] = useState(false);
+  /** In-app info sheet that replaces the native "Just Us" alerts. */
+  const [infoSheet, setInfoSheet] = useState<{ title: string; description: string } | null>(null);
   const flatListRef = useRef<FlatList>(null);
 
   // Active Just Us Thread ID resolution
@@ -256,6 +230,39 @@ export const JustUsModal: React.FC<JustUsModalProps> = ({
   }, [selectedPartner, propPartner, chatState.threads.justUs, activeThreadId, eligibleAdults]);
 
   const partnerName = partner?.fullName || 'Partner';
+
+  // The partner's public key: the stored thread is freshest (threads are re-fetched on open).
+  const partnerKey = useMemo(() => {
+    const thread = activeThreadId
+      ? chatState.threads.justUs.find((t) => t.id === activeThreadId)
+      : undefined;
+    return partnerPublicKeyOf(thread?.partner) || partnerPublicKeyOf(partner);
+  }, [activeThreadId, chatState.threads.justUs, partner]);
+
+  // Bumped when this phone's key finishes loading, so sealed messages re-render opened.
+  const [keyVersion, setKeyVersion] = useState(getCachedChatKeyPair() ? 1 : 0);
+  useEffect(() => {
+    if (!visible) return undefined;
+    const off = onChatKeyReady(() => setKeyVersion((v) => v + 1));
+    loadChatKeyPair()
+      .then(() => setKeyVersion((v) => (v === 0 ? 1 : v)))
+      .catch(() => {});
+    ensureChatKeyUploaded();
+    return off;
+  }, [visible]);
+
+  // The partner may have set up their key since the list loaded: ask once more on open.
+  const askedForKeyRef = useRef(false);
+  useEffect(() => {
+    if (!visible) {
+      askedForKeyRef.current = false;
+      return;
+    }
+    if (activeThreadId && !partnerKey && !askedForKeyRef.current) {
+      askedForKeyRef.current = true;
+      dispatch(fetchChatThreads());
+    }
+  }, [visible, activeThreadId, partnerKey, dispatch]);
   const partnerInitial = partnerName.charAt(0).toUpperCase();
   const partnerColor = partner?.avatarColor || Colors.avatarNavy;
 
@@ -293,8 +300,15 @@ export const JustUsModal: React.FC<JustUsModalProps> = ({
       setCreatedThreadId(null);
       setSelectedPartner(null);
       setSelectedMessageForReactions(null);
+      setShowQuickMessages(false);
+      setInfoSheet(null);
     }
   }, [visible]);
+
+  // Same saved quick messages as Family chat.
+  useEffect(() => {
+    if (visible) dispatch(fetchQuickMessages());
+  }, [visible, dispatch]);
 
   // Load older messages
   const handleLoadMore = useCallback(() => {
@@ -304,12 +318,31 @@ export const JustUsModal: React.FC<JustUsModalProps> = ({
   }, [pagination, activeThreadId, dispatch]);
 
   // Send Encrypted Message
-  const handleSendMessage = useCallback(async () => {
-    const text = inputText.trim();
+  // `override` sends a quick message as-is; otherwise the typed text is sent.
+  const handleSendMessage = useCallback(async (override?: string) => {
+    const text = (typeof override === 'string' ? override : inputText).trim();
     if (!text || !activeThreadId || activeThreadId === 'just_us') return;
 
+    if (!partnerKey) {
+      setInfoSheet({
+        title: `Waiting for ${partnerName}`,
+        description: `${partnerName} needs to open HosynQ once on their phone before encrypted messages can be sent. Try again after that.`,
+      });
+      return;
+    }
+    let ciphertext: string;
+    try {
+      if (!getCachedChatKeyPair()) await loadChatKeyPair();
+      ciphertext = sealJustUsText(text, partnerKey);
+    } catch {
+      setInfoSheet({
+        title: 'Message not sent',
+        description: 'Could not encrypt this message on your phone. Please try again.',
+      });
+      return;
+    }
+
     const clientId = generateUUID();
-    const ciphertext = safeBase64Encode(text);
 
     const optimisticMsg: ApiChatMessage = {
       id: clientId,
@@ -336,7 +369,7 @@ export const JustUsModal: React.FC<JustUsModalProps> = ({
       })
     );
 
-    setInputText('');
+    if (typeof override !== 'string') setInputText('');
 
     try {
       await dispatch(
@@ -354,7 +387,7 @@ export const JustUsModal: React.FC<JustUsModalProps> = ({
         typeof err === 'string' ? err : err?.message || 'Failed to send message to server.'
       );
     }
-  }, [inputText, activeThreadId, currentUser, dispatch]);
+  }, [inputText, activeThreadId, currentUser, dispatch, partnerKey, partnerName]);
 
   // Start Just Us with an adult family member
   const handleStartJustUs = useCallback(
@@ -500,8 +533,11 @@ export const JustUsModal: React.FC<JustUsModalProps> = ({
       const showDateSep = !prevItem || isDifferentDay(item.createdAt, prevItem.createdAt);
 
       const timeStr = formatMessageTime(item.createdAt);
-      // Decrypt message: use text if available, or decode ciphertext envelope
-      const displayText = item.text || safeBase64Decode(item.ciphertext) || 'Encrypted message';
+      // Open the sealed message on this phone; my own unsent copy keeps its plain text.
+      const displayText =
+        item.text ||
+        openJustUsText(item.ciphertext) ||
+        (keyVersion > 0 ? 'Message can’t be opened on this device' : 'Opening encrypted message…');
       const senderInitial = isMine ? 'P' : getSenderInitial(item.sender, partnerInitial);
       const senderColor = isMine ? Colors.avatarBrown : (item.sender?.avatarColor || partnerColor);
 
@@ -588,7 +624,7 @@ export const JustUsModal: React.FC<JustUsModalProps> = ({
         </View>
       );
     },
-    [messages, partnerInitial, partnerColor]
+    [messages, partnerInitial, partnerColor, keyVersion]
   );
 
   return (
@@ -819,6 +855,7 @@ export const JustUsModal: React.FC<JustUsModalProps> = ({
                 <FlatList
                   ref={flatListRef}
                   data={messages}
+                  extraData={keyVersion}
                   inverted
                   keyExtractor={(item) => item.clientId || item.id}
                   renderItem={renderMessageItem}
@@ -847,12 +884,14 @@ export const JustUsModal: React.FC<JustUsModalProps> = ({
                 <TouchableOpacity
                   style={styles.plusButton}
                   onPress={() =>
-                    Alert.alert(
-                      'Just Us Chat',
-                      'Just Us is reserved for private end-to-end encrypted text messages only.'
-                    )
+                    setInfoSheet({
+                      title: 'Just Us is private',
+                      description: `Only you and ${partnerName} can read this chat. Messages are end-to-end encrypted text, so photos, events, tasks, lists and polls stay in Family chat.`,
+                    })
                   }
                   activeOpacity={0.7}
+                  accessibilityRole="button"
+                  accessibilityLabel="About Just Us"
                 >
                   <Feather name="shield" size={18} color={Colors.accentPurple} />
                 </TouchableOpacity>
@@ -862,18 +901,23 @@ export const JustUsModal: React.FC<JustUsModalProps> = ({
                     style={styles.messageInput}
                     value={inputText}
                     onChangeText={setInputText}
+                    maxLength={JUST_US_MAX_LENGTH}
                     placeholder={`Message ${partnerName}`}
                     placeholderTextColor={Colors.textPlaceholder}
-                    onSubmitEditing={handleSendMessage}
+                    onSubmitEditing={() => handleSendMessage()}
                   />
                   <TouchableOpacity
                     style={styles.cameraIconBtn}
                     onPress={() =>
-                      Alert.alert(
-                        'Private Chat',
-                        'Photos and shared items are shared in Family chat. Just Us is strictly encrypted text.'
-                      )
+                      setInfoSheet({
+                        title: 'Text only in Just Us',
+                        description:
+                          'Photos and shared items go to Family chat. Just Us is strictly encrypted text.',
+                      })
                     }
+                    accessibilityRole="button"
+                    accessibilityLabel="Why only text"
+
                     activeOpacity={0.7}
                   >
                     <Feather
@@ -887,7 +931,7 @@ export const JustUsModal: React.FC<JustUsModalProps> = ({
                 {inputText.trim().length > 0 ? (
                   <TouchableOpacity
                     style={styles.sendButton}
-                    onPress={handleSendMessage}
+                    onPress={() => handleSendMessage()}
                     activeOpacity={0.85}
                   >
                     <Feather name="send" size={18} color={Colors.white} />
@@ -895,10 +939,10 @@ export const JustUsModal: React.FC<JustUsModalProps> = ({
                 ) : (
                   <TouchableOpacity
                     style={styles.micButton}
-                    onPress={() =>
-                      Alert.alert('Encrypted Chat', `Type a message to send securely to ${partnerName}.`)
-                    }
+                    onPress={() => setShowQuickMessages(true)}
                     activeOpacity={0.85}
+                    accessibilityRole="button"
+                    accessibilityLabel="Quick messages"
                   >
                     <Feather name="lock" size={18} color={Colors.white} />
                   </TouchableOpacity>
@@ -907,6 +951,30 @@ export const JustUsModal: React.FC<JustUsModalProps> = ({
             </View>
           )}
         </View>
+
+        {/* Quick messages: same list as Family chat, sent encrypted like typed text */}
+        <QuickMessagesModal
+          visible={showQuickMessages}
+          onClose={() => setShowQuickMessages(false)}
+          customMessages={chatState.quickMessages}
+          onSelectQuickMessage={(text) => {
+            setShowQuickMessages(false);
+            handleSendMessage(text);
+          }}
+          onSaveQuickMessages={(list) => dispatch(updateQuickMessages(list))}
+        />
+
+        <AppDialog
+          visible={Boolean(infoSheet)}
+          type="info"
+          iconName="shield"
+          title={infoSheet?.title || ''}
+          description={infoSheet?.description}
+          primaryButtonText="Got it"
+          secondaryButtonText=""
+          onPrimaryPress={() => setInfoSheet(null)}
+          onClose={() => setInfoSheet(null)}
+        />
 
         {/* Emoji Reactions Modal */}
         <SmartReactionsModal

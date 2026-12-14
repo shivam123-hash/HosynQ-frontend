@@ -26,6 +26,12 @@ import { getMyFamilyBasicThunk, getMyFamilyThunk } from '../../../redux/features
 import { initChatSocketBridge } from '../../../redux/features/chat/chatSocketBridge';
 import { ChatConversationModal } from './ChatConversationModal';
 import { JustUsModal } from './JustUsModal';
+import {
+  ensureChatKeyUploaded,
+  getCachedChatKeyPair,
+  onChatKeyReady,
+  openJustUsText,
+} from '../../../services/justUsCrypto';
 import { ChatThreadItem } from './types';
 
 export interface ChatsScreenProps {
@@ -63,7 +69,10 @@ const formatThreadSubtitle = (
   if (!lastMessage) return 'Say hello';
 
   if (isJustUs && lastMessage.ciphertext) {
-    return 'Encrypted message';
+    // Opened on this phone when its key is loaded; otherwise stays sealed.
+    const opened = openJustUsText(lastMessage.ciphertext);
+    if (!opened) return 'Encrypted message';
+    return `${lastMessage.isMine ? 'You' : lastMessage.sender?.fullName || 'Partner'}: ${opened}`;
   }
 
   const senderName = lastMessage.isMine
@@ -79,6 +88,7 @@ const formatThreadSubtitle = (
     if (itemType === 'TASK') return `${senderName}: Shared a task`;
     if (itemType === 'EVENT') return `${senderName}: Shared an event`;
     if (itemType === 'LIST') return `${senderName}: Shared a list`;
+    if (itemType === 'POLL') return `${senderName}: Shared a poll`;
     return `${senderName}: Shared an item`;
   }
 
@@ -119,6 +129,7 @@ export const ChatsScreen: React.FC<ChatsScreenProps> = ({
   // Initialize Socket.IO bridge, chat threads, and ensure family data is loaded
   useEffect(() => {
     initChatSocketBridge();
+    ensureChatKeyUploaded();
     dispatch(fetchChatThreads());
     dispatch(getMyFamilyBasicThunk());
     dispatch(getMyFamilyThunk());
@@ -152,6 +163,10 @@ export const ChatsScreen: React.FC<ChatsScreenProps> = ({
       [];
     return list.length > 0 ? `${list.length} members` : 'Family chat';
   }, [familyState]);
+
+  // Re-build previews once this phone's Just Us key has loaded.
+  const [chatKeyVersion, setChatKeyVersion] = useState(getCachedChatKeyPair() ? 1 : 0);
+  useEffect(() => onChatKeyReady(() => setChatKeyVersion((v) => v + 1)), []);
 
   // Map Redux threads to UI list
   const threadsList: ChatThreadItem[] = useMemo(() => {
@@ -205,7 +220,9 @@ export const ChatsScreen: React.FC<ChatsScreenProps> = ({
     }
 
     return items;
-  }, [chatState.threads]);
+    // chatKeyVersion: previews of sealed messages open once the key is loaded.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chatState.threads, chatKeyVersion]);
 
   // Filtered threads by search
   const filteredThreads = useMemo(() => {

@@ -164,6 +164,50 @@ export const sendChatMessage = createAsyncThunk<
   }
 });
 
+const makeClientId = (): string =>
+  'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    const v = c === 'x' ? r : (r & 0x3) | 0x8;
+    return v.toString(16);
+  });
+
+/**
+ * Share a Pulse poll into Family chat from outside the chat screen
+ * (POST /chat/threads/:familyThreadId/messages with itemType POLL).
+ * Loads the threads first if Family chat isn't known yet.
+ */
+export const sharePollToFamilyChat = createAsyncThunk<
+  { threadId: string; message: ApiChatMessage; clientId: string },
+  { pollId: string; text?: string },
+  { rejectValue: string; state: { chat: ChatState } }
+>('chat/sharePoll', async ({ pollId, text }, { dispatch, getState, rejectWithValue }) => {
+  let threadId = getState().chat?.threads?.familyChat?.id;
+  if (!threadId) {
+    try {
+      const threads = await dispatch(fetchChatThreads()).unwrap();
+      threadId = threads?.familyChat?.id;
+    } catch {
+      // handled below
+    }
+  }
+  if (!threadId) {
+    return rejectWithValue('Family chat is not available right now.');
+  }
+  const res = await dispatch(
+    sendChatMessage({
+      threadId,
+      payload: {
+        clientId: makeClientId(),
+        itemType: 'POLL',
+        itemId: pollId,
+        ...(text?.trim() ? { text: text.trim() } : {}),
+      },
+    })
+  );
+  if (sendChatMessage.fulfilled.match(res)) return res.payload;
+  return rejectWithValue((res.payload as string) || 'Could not share the poll.');
+});
+
 /** 5. Send Photo (POST /chat/threads/:id/photos) */
 export const sendChatPhoto = createAsyncThunk<
   { threadId: string; message: ApiChatMessage; clientId: string },

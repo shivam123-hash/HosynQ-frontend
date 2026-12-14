@@ -1,10 +1,9 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   View,
   Text,
   TouchableOpacity,
   StyleSheet,
-  Modal,
   ScrollView,
   RefreshControl,
   StatusBar,
@@ -48,12 +47,18 @@ import { PollResultsModal } from './PollResultsModal';
 import { MilestonesModal } from './MilestonesModal';
 import { AddMilestoneModal } from './AddMilestoneModal';
 import { MilestoneDetailModal } from './MilestoneDetailModal';
+import { ReactionSummaryPill } from './ReactionSummaryPill';
+import { ActAsSheet, PulseActorOption } from './ActorPicker';
 import PulseModalContainer from './PulseModalContainer';
 import PulseDialog, {
   INITIAL_PULSE_DIALOG_STATE,
   PulseDialogState,
 } from './PulseDialog';
 import {
+  nextVoteSelection,
+  memberPollChoice,
+  buildPollVoteActors,
+  getManagedDependents,
   extractPulseMembersFromFamilyState,
   formatApiMoodLabel,
   getAvatarPaletteStyle,
@@ -68,6 +73,10 @@ import {
   reactionApiToUiId,
   scheduleAfterTransition,
 } from './pulseApiHelpers';
+import { Fonts } from '../../../units';
+import { initPulseSocketBridge } from '../../../redux/features/pulse/pulseSocketBridge';
+import { isCacheFresh } from '../../../redux/cacheFreshness';
+import FadeInView from '../../../components/FadeInView';
 
 export interface FamilyPulseModalProps {
   visible: boolean;
@@ -90,6 +99,18 @@ export const FamilyPulseModal: React.FC<FamilyPulseModalProps> = ({
   const pulseState = useAppSelector((state) => state.pulse);
   const familyState = useAppSelector((state) => state.family);
 
+  // Read when Pulse opens (not a dependency, so a fetch finishing never re-runs the open effect).
+  const freshnessRef = useRef({ pulseFresh: false, familyFresh: false });
+  freshnessRef.current = {
+    pulseFresh:
+      Boolean(pulseState?.home) &&
+      isCacheFresh(pulseState?.homeFetchedAt, pulseState?.homeStale),
+    familyFresh: isCacheFresh(
+      familyState?.basicFamilyFetchedAt,
+      familyState?.basicFamilyStale
+    ),
+  };
+
   const [refreshing, setRefreshing] = useState(false);
   const [localMoodOverride, setLocalMoodOverride] = useState<{
     mood: MoodType;
@@ -99,6 +120,12 @@ export const FamilyPulseModal: React.FC<FamilyPulseModalProps> = ({
 
   // Sub-modals visibility
   const [showMoodModal, setShowMoodModal] = useState(false);
+  /** Whose mood the sheet opens on: 'me', a child's memberId, or null to ask. */
+  const [moodActorId, setMoodActorId] = useState<string | null>(null);
+  const openMoodSheet = useCallback((actorId: string | null = null) => {
+    setMoodActorId(actorId);
+    setShowMoodModal(true);
+  }, []);
   const [showWriteAppreciation, setShowWriteAppreciation] = useState(false);
   const [showAppreciationWall, setShowAppreciationWall] = useState(false);
   const [showPollsModal, setShowPollsModal] = useState(false);
@@ -135,8 +162,13 @@ export const FamilyPulseModal: React.FC<FamilyPulseModalProps> = ({
     }
     if (initialHomeData !== undefined || isJestTestEnv()) return;
     return scheduleAfterTransition(() => {
-      dispatch(getMyFamilyBasicThunk());
-      dispatch(fetchPulseHomeThunk());
+      // Cached data shows at once; the API is called only when it is missing,
+      // older than a minute, or something changed (same rule as Members / brief).
+      const { pulseFresh, familyFresh } = freshnessRef.current;
+      if (!familyFresh) dispatch(getMyFamilyBasicThunk());
+      if (!pulseFresh) dispatch(fetchPulseHomeThunk());
+      // Live reactions from family members, without reloading Pulse.
+      initPulseSocketBridge();
     });
   }, [visible, initialHomeData, dispatch]);
 
@@ -230,6 +262,12 @@ export const FamilyPulseModal: React.FC<FamilyPulseModalProps> = ({
     [membersList]
   );
 
+  // Dependent children an owner/admin reacts and votes for (empty for others).
+  const managedDependents = useMemo(
+    () => getManagedDependents(familyState, membersList),
+    [familyState, membersList]
+  );
+
   const familyName =
     homeData?.familyName ||
     familyState?.basicFamilyData?.family?.name ||
@@ -270,14 +308,19 @@ export const FamilyPulseModal: React.FC<FamilyPulseModalProps> = ({
     myMember?.mood?.type ||
     mapApiMoodToUiType(homeData?.moods?.mine);
 
-  const handleSelectMood = async (mood: MoodType, note = '') => {
-    setLocalMoodOverride({ mood, note });
-    if (isJestTestEnv()) return;
+  const handleSelectMood = async (mood: MoodType, note = '', memberId?: string) => {
+    if (!memberId) {
+      setLocalMoodOverride({ mood, note });
+      if (isJestTestEnv()) return;
+    }
 
+    // Owner/admin checking in for a dependent child: same API with memberId.
+    // The answer carries every member's mood, so the row updates from it.
     const res = await dispatch(
       setTodayMoodThunk({
         mood: MOOD_API_MAP[mood].api,
-        ...(note.trim() ? { note: note.trim() } : { note: '' }),
+        note: note.trim(),
+        ...(memberId ? { memberId } : {}),
       })
     );
     if (setTodayMoodThunk.rejected.match(res)) {
@@ -293,9 +336,40 @@ export const FamilyPulseModal: React.FC<FamilyPulseModalProps> = ({
     }
   };
 
-  const handleQuickReactionSelect = async (_reactionId: string, apiCode: string) => {
+  // Read the open reaction sheet's counts from the store, so it follows live changes.
+  const liveTargetReactions = useMemo(() => {
+    if (!reactionTarget) return undefined;
+    if (
+      reactionTarget.kind === 'appreciation' &&
+      latestAppreciation?.id === reactionTarget.id
+    ) {
+      return latestAppreciation.reactions;
+    }
+    if (
+      reactionTarget.kind === 'milestone' &&
+      latestMilestone?.id === reactionTarget.id
+    ) {
+      return latestMilestone.reactions;
+    }
+    return reactionTarget.reactions;
+  }, [reactionTarget, latestAppreciation, latestMilestone]);
+
+  const handleQuickReactionSelect = async (
+    _reactionId: string,
+    apiCode: string,
+    memberId?: string
+  ) => {
     if (!reactionTarget || !isUUID(reactionTarget.id)) return;
-    const currentMine = reactionTarget.reactions?.mine?.toUpperCase();
+    if (memberId) {
+      // Owner/admin reacting for a dependent child: same API with memberId.
+      await dispatch(
+        reactionTarget.kind === 'appreciation'
+          ? reactToAppreciationThunk({ id: reactionTarget.id, reaction: apiCode, memberId })
+          : reactToMilestoneThunk({ id: reactionTarget.id, reaction: apiCode, memberId })
+      );
+      return;
+    }
+    const currentMine = liveTargetReactions?.mine?.toUpperCase();
 
     if (reactionTarget.kind === 'appreciation') {
       if (currentMine === apiCode.toUpperCase()) {
@@ -317,12 +391,55 @@ export const FamilyPulseModal: React.FC<FamilyPulseModalProps> = ({
     }
   };
 
+  const [voteActAs, setVoteActAs] = useState<{ poll: PollItem; optionId: string } | null>(
+    null
+  );
+
+  const castHomeVote = async (
+    poll: PollItem,
+    optionId: string,
+    current: string[],
+    memberId?: string
+  ) => {
+    if (!isUUID(poll.id)) return;
+    const next = nextVoteSelection(poll.allowMultiple, current, optionId);
+    if (!next || next === 'keep-one') return;
+    const res = await dispatch(
+      voteOnPollThunk({ pollId: poll.id, optionIds: next, ...(memberId ? { memberId } : {}) })
+    );
+    if (voteOnPollThunk.rejected.match(res)) {
+      setDialog({
+        visible: true,
+        type: 'danger',
+        iconName: 'alert-circle',
+        title: 'Vote not recorded',
+        description: (res.payload as string) || 'Please try again.',
+        primaryButtonText: 'OK',
+        secondaryButtonText: '',
+      });
+    }
+  };
+
   const handleVoteOpenPollOption = async (optionId: string) => {
-    if (!openPoll || openPoll.status !== 'active' || openPoll.canVote === false) {
+    if (!openPoll || openPoll.status !== 'active') return;
+    // Owner/admin with dependent children: ask who this vote is for.
+    if (managedDependents.length > 0) {
+      setVoteActAs({ poll: openPoll, optionId });
       return;
     }
-    if (!isUUID(openPoll.id)) return;
-    await dispatch(voteOnPollThunk({ pollId: openPoll.id, optionIds: [optionId] }));
+    if (openPoll.canVote === false) return;
+    const current = openPoll.options.filter((o) => o.isUserVoted).map((o) => o.id);
+    await castHomeVote(openPoll, optionId, current);
+  };
+
+  const handleHomeVoteActor = (actor: PulseActorOption) => {
+    if (!voteActAs) return;
+    const { poll, optionId } = voteActAs;
+    setVoteActAs(null);
+    const current = actor.memberId
+      ? memberPollChoice(poll, actor.memberId)
+      : poll.options.filter((o) => o.isUserVoted).map((o) => o.id);
+    castHomeVote(poll, optionId, current, actor.memberId);
   };
 
   const handleOpenPollResults = (poll: PollItem) => {
@@ -366,7 +483,11 @@ export const FamilyPulseModal: React.FC<FamilyPulseModalProps> = ({
     isEmpty !== true &&
     !isJestTestEnv() &&
     !refreshing &&
-    (Boolean(pulseState?.loadingHome) || !pulseState?.hasLoadedHome);
+    // Skeleton only before the first answer; later refreshes update in place.
+    !pulseState?.hasLoadedHome;
+
+  // Sections slide down into place one after another each time Pulse opens (like Home).
+  const animateEntrance = initialHomeData === undefined && !isJestTestEnv();
 
   const isEmptyState =
     isEmpty === true ||
@@ -454,7 +575,7 @@ export const FamilyPulseModal: React.FC<FamilyPulseModalProps> = ({
             >
               <TouchableOpacity
                 style={styles.emptyPrimaryBtn}
-                onPress={() => setShowMoodModal(true)}
+                onPress={() => openMoodSheet(null)}
                 activeOpacity={0.85}
               >
                 <Feather
@@ -509,6 +630,7 @@ export const FamilyPulseModal: React.FC<FamilyPulseModalProps> = ({
               />
             }
           >
+            <FadeInView index={0} enabled={animateEntrance}>
             {/* Today's Moods Card */}
             <View style={styles.moodCard}>
               <View style={styles.moodCardHeader}>
@@ -521,14 +643,23 @@ export const FamilyPulseModal: React.FC<FamilyPulseModalProps> = ({
               <View style={styles.membersMoodRow}>
                 {membersList.slice(0, 5).map((member) => {
                   const isNotCheckedIn = !member.mood;
+                  const canSetMood =
+                    member.isYou ||
+                    managedDependents.some((c) => c.id === member.id);
                   return (
                     <TouchableOpacity
                       key={member.id}
                       style={styles.memberMoodItem}
-                      activeOpacity={member.isYou ? 0.7 : 1}
-                      onPress={() => {
-                        if (member.isYou) setShowMoodModal(true);
-                      }}
+                      activeOpacity={canSetMood ? 0.7 : 1}
+                      disabled={!canSetMood}
+                      accessibilityLabel={
+                        canSetMood
+                          ? member.isYou
+                            ? 'Set your mood'
+                            : `Set ${member.name}'s mood`
+                          : undefined
+                      }
+                      onPress={() => openMoodSheet(member.isYou ? 'me' : member.id)}
                     >
                       <View
                         style={[
@@ -556,6 +687,8 @@ export const FamilyPulseModal: React.FC<FamilyPulseModalProps> = ({
               </View>
             </View>
 
+            </FadeInView>
+            <FadeInView index={1} enabled={animateEntrance}>
             {/* Quick Action Buttons */}
             <View style={styles.actionButtonsRow}>
               <TouchableOpacity
@@ -569,14 +702,19 @@ export const FamilyPulseModal: React.FC<FamilyPulseModalProps> = ({
                   color={Colors.primary}
                   style={styles.actionBtnIcon}
                 />
-                <Text style={styles.actionBtnText} numberOfLines={1}>
+                <Text
+                  style={styles.actionBtnText}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.75}
+                >
                   Appreciation
                 </Text>
               </TouchableOpacity>
 
               <TouchableOpacity
                 style={styles.actionButton}
-                onPress={() => setShowMoodModal(true)}
+                onPress={() => openMoodSheet(null)}
                 activeOpacity={0.8}
               >
                 <Feather
@@ -585,7 +723,12 @@ export const FamilyPulseModal: React.FC<FamilyPulseModalProps> = ({
                   color={Colors.primary}
                   style={styles.actionBtnIcon}
                 />
-                <Text style={styles.actionBtnText} numberOfLines={1}>
+                <Text
+                  style={styles.actionBtnText}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.75}
+                >
                   Mood
                 </Text>
               </TouchableOpacity>
@@ -600,7 +743,12 @@ export const FamilyPulseModal: React.FC<FamilyPulseModalProps> = ({
                   <View style={[styles.pollBar, styles.pollBarCenter]} />
                   <View style={[styles.pollBar, styles.pollBarRight]} />
                 </View>
-                <Text style={styles.actionBtnText} numberOfLines={1}>
+                <Text
+                  style={styles.actionBtnText}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.75}
+                >
                   Poll
                 </Text>
               </TouchableOpacity>
@@ -616,12 +764,19 @@ export const FamilyPulseModal: React.FC<FamilyPulseModalProps> = ({
                   color={Colors.primary}
                   style={styles.actionBtnIcon}
                 />
-                <Text style={styles.actionBtnText} numberOfLines={1}>
+                <Text
+                  style={styles.actionBtnText}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.75}
+                >
                   Milestone
                 </Text>
               </TouchableOpacity>
             </View>
 
+            </FadeInView>
+            <FadeInView index={2} enabled={animateEntrance}>
             {/* Appreciation wall Section */}
             <View style={styles.sectionHeaderRow}>
               <Text style={styles.sectionTitle}>Appreciation wall</Text>
@@ -739,7 +894,7 @@ export const FamilyPulseModal: React.FC<FamilyPulseModalProps> = ({
                           <Text
                             style={[
                               styles.previewReactionText,
-                              isMine && { color: meta.color, fontFamily: 'Roboto-Bold' },
+                              isMine && { color: meta.color, fontFamily: Fonts.bold },
                             ]}
                           >
                             {isMine ? `${meta.label} · ${rc.count}` : rc.count}
@@ -783,6 +938,8 @@ export const FamilyPulseModal: React.FC<FamilyPulseModalProps> = ({
               </TouchableOpacity>
             )}
 
+            </FadeInView>
+            <FadeInView index={3} enabled={animateEntrance}>
             {/* Family poll Section */}
             <View style={styles.sectionHeaderRow}>
               <Text style={styles.sectionTitle}>Family poll</Text>
@@ -865,6 +1022,8 @@ export const FamilyPulseModal: React.FC<FamilyPulseModalProps> = ({
               </TouchableOpacity>
             )}
 
+            </FadeInView>
+            <FadeInView index={4} enabled={animateEntrance}>
             {/* Milestones Section */}
             <View style={styles.sectionHeaderRow}>
               <Text style={styles.sectionTitle}>Milestones</Text>
@@ -909,12 +1068,9 @@ export const FamilyPulseModal: React.FC<FamilyPulseModalProps> = ({
                   <Text style={styles.milestoneSubtext}>
                     {latestMilestone.dateText} · {latestMilestone.authorText}
                   </Text>
-                  <TouchableOpacity
-                    style={[
-                      styles.milestoneReactPill,
-                      Boolean(latestMilestone.reactions?.mine) &&
-                        styles.milestoneReactPillActive,
-                    ]}
+                  <ReactionSummaryPill
+                    reactions={latestMilestone.reactions}
+                    accessibilityLabel={`React to ${latestMilestone.title}`}
                     onPress={() =>
                       setReactionTarget({
                         kind: 'milestone',
@@ -923,27 +1079,7 @@ export const FamilyPulseModal: React.FC<FamilyPulseModalProps> = ({
                         reactions: latestMilestone.reactions,
                       })
                     }
-                    activeOpacity={0.8}
-                  >
-                    <Feather
-                      name="heart"
-                      size={12}
-                      color={
-                        latestMilestone.reactions?.mine
-                          ? Colors.primary
-                          : Colors.textSecondary
-                      }
-                    />
-                    <Text
-                      style={[
-                        styles.milestoneReactText,
-                        Boolean(latestMilestone.reactions?.mine) &&
-                          styles.milestoneReactTextActive,
-                      ]}
-                    >
-                      {latestMilestone.reactionsCount}
-                    </Text>
-                  </TouchableOpacity>
+                  />
                 </View>
               </TouchableOpacity>
             ) : (
@@ -958,6 +1094,7 @@ export const FamilyPulseModal: React.FC<FamilyPulseModalProps> = ({
                 </Text>
               </TouchableOpacity>
             )}
+            </FadeInView>
           </ScrollView>
         )}
 
@@ -1026,6 +1163,9 @@ export const FamilyPulseModal: React.FC<FamilyPulseModalProps> = ({
           saving={pulseState?.submittingMood}
           onClose={() => setShowMoodModal(false)}
           onSelectMood={handleSelectMood}
+          actors={managedDependents}
+          myMember={myMember}
+          initialActorId={moodActorId}
         />
 
         <WriteAppreciationModal
@@ -1040,19 +1180,42 @@ export const FamilyPulseModal: React.FC<FamilyPulseModalProps> = ({
           visible={Boolean(reactionTarget)}
           asModal={false}
           targetTitle={reactionTarget?.title}
-          selectedReactionId={reactionApiToUiId(reactionTarget?.reactions?.mine)}
-          reactionsSummary={reactionTarget?.reactions}
+          selectedReactionId={reactionApiToUiId(liveTargetReactions?.mine)}
+          reactionsSummary={liveTargetReactions}
           members={membersList}
+          actors={managedDependents}
           onClose={() => setReactionTarget(null)}
           onSelectReaction={handleQuickReactionSelect}
-          onRemoveReaction={async () => {
+          onRemoveReaction={async (memberId) => {
             if (!reactionTarget || !isUUID(reactionTarget.id)) return;
+            const arg = memberId
+              ? { id: reactionTarget.id, memberId }
+              : reactionTarget.id;
             if (reactionTarget.kind === 'appreciation') {
-              await dispatch(removeAppreciationReactionThunk(reactionTarget.id));
+              await dispatch(removeAppreciationReactionThunk(arg));
             } else {
-              await dispatch(removeMilestoneReactionThunk(reactionTarget.id));
+              await dispatch(removeMilestoneReactionThunk(arg));
             }
           }}
+        />
+
+        <ActAsSheet
+          visible={Boolean(voteActAs)}
+          title="Who is voting?"
+          subtitle={
+            voteActAs
+              ? `“${
+                  voteActAs.poll.options.find((o) => o.id === voteActAs.optionId)?.text || ''
+                }” · ${voteActAs.poll.question}`
+              : undefined
+          }
+          actors={
+            voteActAs
+              ? buildPollVoteActors(voteActAs.poll, myMember, managedDependents)
+              : []
+          }
+          onSelect={handleHomeVoteActor}
+          onClose={() => setVoteActAs(null)}
         />
 
         <PulseDialog
@@ -1091,7 +1254,7 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     fontSize: 20,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     color: Colors.white,
     letterSpacing: -0.3,
   },
@@ -1137,7 +1300,7 @@ const styles = StyleSheet.create({
   },
   emptyTitle: {
     fontSize: 24,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     color: Colors.white,
     letterSpacing: -0.3,
     marginBottom: 12,
@@ -1163,7 +1326,7 @@ const styles = StyleSheet.create({
   emptyPrimaryBtnText: {
     color: Colors.white,
     fontSize: 16,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
   },
   emptySecondaryBtn: {
     height: 52,
@@ -1178,7 +1341,7 @@ const styles = StyleSheet.create({
   emptySecondaryBtnText: {
     color: Colors.white,
     fontSize: 16,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
   },
   btnIcon: {
     marginRight: 8,
@@ -1191,7 +1354,7 @@ const styles = StyleSheet.create({
   emptyTertiaryBtnText: {
     color: Colors.primary,
     fontSize: 15,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
   },
   scrollArea: {
     flex: 1,
@@ -1218,13 +1381,13 @@ const styles = StyleSheet.create({
   moodCardHeaderTitle: {
     color: Colors.primary,
     fontSize: 11.5,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     letterSpacing: 0.8,
   },
   moodCardHeaderCount: {
     color: Colors.textSubtle,
     fontSize: 12.5,
-    fontFamily: 'Roboto-Regular',
+    fontFamily: Fonts.regular,
   },
   membersMoodRow: {
     flexDirection: 'row',
@@ -1247,11 +1410,11 @@ const styles = StyleSheet.create({
   },
   memberAvatarInitial: {
     fontSize: 17,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
   },
   memberMoodName: {
     fontSize: 12.5,
-    fontFamily: 'Roboto-SemiBold',
+    fontFamily: Fonts.semiBold,
     color: Colors.white,
     marginBottom: 4,
   },
@@ -1264,12 +1427,12 @@ const styles = StyleSheet.create({
   },
   moodStatusText: {
     fontSize: 12,
-    fontFamily: 'Roboto-SemiBold',
+    fontFamily: Fonts.semiBold,
   },
   notYetText: {
     fontSize: 12,
     color: Colors.textSubtle,
-    fontFamily: 'Roboto-Regular',
+    fontFamily: Fonts.regular,
   },
   actionButtonsRow: {
     flexDirection: 'row',
@@ -1282,10 +1445,10 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     borderWidth: 1,
     borderColor: '#243A5E',
-    height: 88,
+    height: 84,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 4,
+    paddingHorizontal: 2,
   },
   actionBtnIcon: {
     marginBottom: 8,
@@ -1314,8 +1477,8 @@ const styles = StyleSheet.create({
   },
   actionBtnText: {
     color: Colors.white,
-    fontSize: 13.5,
-    fontFamily: 'Roboto-SemiBold',
+    fontSize: 12,
+    fontFamily: Fonts.semiBold,
     textAlign: 'center',
   },
   sectionHeaderRow: {
@@ -1326,14 +1489,14 @@ const styles = StyleSheet.create({
   },
   sectionTitle: {
     fontSize: 20,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     color: Colors.white,
     letterSpacing: -0.3,
   },
   seeAllText: {
     color: Colors.primary,
     fontSize: 14,
-    fontFamily: 'Roboto-SemiBold',
+    fontFamily: Fonts.semiBold,
   },
   sectionEmptyCard: {
     flexDirection: 'row',
@@ -1350,8 +1513,8 @@ const styles = StyleSheet.create({
   sectionEmptyText: {
     flex: 1,
     color: Colors.textSecondary,
-    fontSize: 13.5,
-    fontFamily: 'Roboto-Medium',
+    fontSize: 13,
+    fontFamily: Fonts.medium,
   },
   previewCard: {
     backgroundColor: Colors.cardBackground,
@@ -1382,7 +1545,7 @@ const styles = StyleSheet.create({
   },
   smallAvatarText: {
     fontSize: 13,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
   },
   smallChevron: {
     marginHorizontal: 6,
@@ -1390,20 +1553,21 @@ const styles = StyleSheet.create({
   previewActorTitle: {
     marginLeft: 8,
     color: Colors.white,
-    fontSize: 15,
-    fontFamily: 'Roboto-Bold',
+    fontSize: 14,
+    fontFamily: Fonts.medium,
     flexShrink: 1,
   },
   previewTimeText: {
     color: Colors.textSecondary,
-    fontSize: 13,
-    fontFamily: 'Roboto-Medium',
+    fontSize: 12,
+    fontFamily: Fonts.regular,
   },
   previewMessage: {
     color: Colors.textNearWhite,
-    fontSize: 14.5,
-    lineHeight: 21,
+    fontSize: 13.5,
+    lineHeight: 20,
     marginBottom: 14,
+    fontFamily: Fonts.regular,
   },
   previewReactionsRow: {
     flexDirection: 'row',
@@ -1422,8 +1586,8 @@ const styles = StyleSheet.create({
   },
   previewReactionTextActive: {
     color: Colors.primary,
-    fontSize: 13,
-    fontFamily: 'Roboto-Bold',
+    fontSize: 12,
+    fontFamily: Fonts.bold,
   },
   previewReactionPill: {
     flexDirection: 'row',
@@ -1438,14 +1602,14 @@ const styles = StyleSheet.create({
   },
   previewReactionText: {
     color: Colors.white,
-    fontSize: 13,
-    fontFamily: 'Roboto-SemiBold',
+    fontSize: 12,
+    fontFamily: Fonts.semiBold,
   },
   pollPreviewQuestion: {
-    fontSize: 16,
-    fontFamily: 'Roboto-Bold',
+    fontSize: 14.5,
+    fontFamily: Fonts.medium,
     color: Colors.white,
-    lineHeight: 22,
+    lineHeight: 21,
     marginBottom: 16,
   },
   pollPreviewOption: {
@@ -1463,21 +1627,21 @@ const styles = StyleSheet.create({
   },
   pollOptionName: {
     color: Colors.white,
-    fontSize: 15,
-    fontFamily: 'Roboto-SemiBold',
+    fontSize: 13.5,
+    fontFamily: Fonts.regular,
   },
   checkIcon: {
     marginLeft: 8,
   },
   pollOptionPercent: {
     color: Colors.textSubtle,
-    fontSize: 14.5,
-    fontFamily: 'Roboto-SemiBold',
+    fontSize: 13,
+    fontFamily: Fonts.semiBold,
   },
   pollOptionPercentActive: {
     color: Colors.primary,
-    fontSize: 14.5,
-    fontFamily: 'Roboto-Bold',
+    fontSize: 13,
+    fontFamily: Fonts.bold,
   },
   pollTrack: {
     height: 6,
@@ -1497,9 +1661,9 @@ const styles = StyleSheet.create({
   },
   pollPreviewFooter: {
     color: Colors.textSubtle,
-    fontSize: 13,
+    fontSize: 12,
     marginTop: 2,
-    fontFamily: 'Roboto-Regular',
+    fontFamily: Fonts.regular,
   },
   milestonePreviewPhoto: {
     width: '100%',
@@ -1519,12 +1683,12 @@ const styles = StyleSheet.create({
   milestoneCategoryText: {
     color: Colors.primary,
     fontSize: 11,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     letterSpacing: 0.6,
   },
   milestoneTitle: {
-    fontSize: 15,
-    fontFamily: 'Roboto-Bold',
+    fontSize: 14,
+    fontFamily: Fonts.medium,
     color: Colors.white,
     marginBottom: 6,
   },
@@ -1535,32 +1699,9 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   milestoneSubtext: {
-    fontSize: 13,
+    fontSize: 12,
     color: Colors.textSecondary,
     flex: 1,
-  },
-  milestoneReactPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: '#243A5E',
-  },
-  milestoneReactPillActive: {
-    borderColor: Colors.primary,
-    backgroundColor: 'rgba(240, 145, 58, 0.1)',
-  },
-  milestoneReactText: {
-    fontSize: 12,
-    fontFamily: 'Roboto-Medium',
-    color: Colors.textSecondary,
-  },
-  milestoneReactTextActive: {
-    color: Colors.primary,
-    fontFamily: 'Roboto-Bold',
   },
 });
 

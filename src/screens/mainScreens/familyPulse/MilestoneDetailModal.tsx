@@ -8,7 +8,6 @@ import {
   ScrollView,
   RefreshControl,
   Image,
-  ActivityIndicator,
   Pressable,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -38,14 +37,17 @@ import PulseDialog, {
 import ThreeDotsLoader from '../../../components/ThreeDotsLoader';
 import CircleThreeDotsLoader from '../../../components/CircleThreeDotsLoader';
 import {
+  getManagedDependents,
   extractPulseMembersFromFamilyState,
   isJestTestEnv,
+  getReactionMeta,
   mapApiMilestoneToUi,
   PULSE_REACTIONS,
   reactionApiToUiId,
   scheduleAfterTransition,
 } from './pulseApiHelpers';
 import { FamilyMemberPulse, MilestoneItem } from './types';
+import { Fonts } from '../../../units';
 
 export interface MilestoneDetailModalProps {
   visible: boolean;
@@ -107,12 +109,27 @@ export const MilestoneDetailModal: React.FC<MilestoneDetailModalProps> = ({
   // Sync with live Redux store milestone when available
   const activeMilestone: MilestoneItem | null = useMemo(() => {
     if (!milestone) return null;
-    const live = pulseState?.milestones?.find((m) => m.id === milestone.id);
+    const live =
+      pulseState?.milestones?.find((m) => m.id === milestone.id) ||
+      (pulseState?.home?.latestMilestone?.id === milestone.id
+        ? pulseState.home.latestMilestone
+        : undefined);
     if (live) {
       return mapApiMilestoneToUi(live, memberLookup, myMemberId);
     }
     return milestone;
-  }, [milestone, pulseState?.milestones, memberLookup, myMemberId]);
+  }, [
+    milestone,
+    pulseState?.milestones,
+    pulseState?.home?.latestMilestone,
+    memberLookup,
+    myMemberId,
+  ]);
+
+  const managedDependents = useMemo(
+    () => getManagedDependents(familyState, membersList),
+    [familyState, membersList]
+  );
 
   const targetMember = useMemo(() => {
     if (!activeMilestone?.memberId) return undefined;
@@ -249,9 +266,20 @@ export const MilestoneDetailModal: React.FC<MilestoneDetailModalProps> = ({
     }
   };
 
-  const handleSelectReaction = async (_reactionId: string, apiCode: string) => {
+  const handleSelectReaction = async (
+    _reactionId: string,
+    apiCode: string,
+    memberId?: string
+  ) => {
     if (!activeMilestone) return;
     if (!isUUID(activeMilestone.id)) return;
+    if (memberId) {
+      const childRes = await dispatch(
+        reactToMilestoneThunk({ id: activeMilestone.id, reaction: apiCode, memberId })
+      );
+      if (reactToMilestoneThunk.fulfilled.match(childRes)) onMilestoneUpdated?.();
+      return;
+    }
     const currentMine = activeMilestone.reactions?.mine?.toUpperCase();
     if (currentMine === apiCode.toUpperCase()) {
       const res = await dispatch(removeMilestoneReactionThunk(activeMilestone.id));
@@ -268,9 +296,13 @@ export const MilestoneDetailModal: React.FC<MilestoneDetailModalProps> = ({
     }
   };
 
-  const handleRemoveReaction = async () => {
+  const handleRemoveReaction = async (memberId?: string) => {
     if (!activeMilestone || !isUUID(activeMilestone.id)) return;
-    const res = await dispatch(removeMilestoneReactionThunk(activeMilestone.id));
+    const res = await dispatch(
+      removeMilestoneReactionThunk(
+        memberId ? { id: activeMilestone.id, memberId } : activeMilestone.id
+      )
+    );
     if (removeMilestoneReactionThunk.fulfilled.match(res)) {
       onMilestoneUpdated?.();
     }
@@ -384,6 +416,12 @@ export const MilestoneDetailModal: React.FC<MilestoneDetailModalProps> = ({
   const canAddMorePhotos = photos.length < 6;
   const currentReactionUiId = reactionApiToUiId(activeMilestone.reactions?.mine);
   const currentReactionDef = PULSE_REACTIONS.find((r) => r.id === currentReactionUiId);
+  // What the family reacted with, most used first (shown when I haven't reacted yet).
+  const topReactionDefs = (activeMilestone.reactions?.counts || [])
+    .filter((c) => c.count > 0)
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 3)
+    .map((c) => getReactionMeta(c.reaction));
   const isSavedInLifeProfile =
     savedLifeProfileLocally !== null
       ? savedLifeProfileLocally
@@ -483,29 +521,51 @@ export const MilestoneDetailModal: React.FC<MilestoneDetailModalProps> = ({
               <TouchableOpacity
                 style={[
                   styles.reactButton,
-                  Boolean(activeMilestone.reactions?.mine) && styles.reactButtonActive,
+                  currentReactionDef && {
+                    borderColor: currentReactionDef.color,
+                    backgroundColor: currentReactionDef.tintBg,
+                  },
                 ]}
                 onPress={() => setShowReactionPack(true)}
                 activeOpacity={0.8}
                 accessibilityRole="button"
                 accessibilityLabel="React to milestone"
               >
-                <Feather
-                  name={(currentReactionDef?.iconName as any) || 'heart'}
-                  size={15}
-                  color={
-                    activeMilestone.reactions?.mine
-                      ? Colors.primary
-                      : Colors.textSecondary
-                  }
-                />
+                {(currentReactionDef
+                  ? [currentReactionDef]
+                  : topReactionDefs.length > 0
+                  ? topReactionDefs
+                  : []
+                ).map((def) =>
+                  def.iconType === 'material' ? (
+                    <MaterialIcons
+                      key={def.id}
+                      name={def.iconName as any}
+                      size={16}
+                      color={def.color}
+                    />
+                  ) : (
+                    <Feather
+                      key={def.id}
+                      name={def.iconName as any}
+                      size={15}
+                      color={def.color}
+                    />
+                  )
+                )}
+                {!currentReactionDef && topReactionDefs.length === 0 && (
+                  <Feather name="plus" size={15} color={Colors.textSecondary} />
+                )}
                 <Text
                   style={[
                     styles.reactButtonText,
-                    Boolean(activeMilestone.reactions?.mine) && styles.reactButtonTextActive,
+                    currentReactionDef && { color: currentReactionDef.color },
                   ]}
                 >
-                  {currentReactionDef?.label || 'React'} · {activeMilestone.reactionsCount}
+                  {currentReactionDef?.label || 'React'}
+                  {activeMilestone.reactionsCount > 0
+                    ? ` · ${activeMilestone.reactionsCount}`
+                    : ''}
                 </Text>
               </TouchableOpacity>
             </View>
@@ -715,6 +775,7 @@ export const MilestoneDetailModal: React.FC<MilestoneDetailModalProps> = ({
           selectedReactionId={currentReactionUiId}
           reactionsSummary={activeMilestone.reactions}
           members={membersList}
+          actors={managedDependents}
           onClose={() => setShowReactionPack(false)}
           onSelectReaction={handleSelectReaction}
           onRemoveReaction={handleRemoveReaction}
@@ -753,7 +814,7 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     fontSize: 19,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     color: Colors.white,
   },
   deleteIconBtn: {
@@ -803,17 +864,17 @@ const styles = StyleSheet.create({
   },
   personInitial: {
     fontSize: 15,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     color: Colors.white,
   },
   personName: {
     fontSize: 14,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     color: Colors.white,
   },
   dateText: {
     fontSize: 12,
-    fontFamily: 'Roboto-Medium',
+    fontFamily: Fonts.medium,
     color: '#8A97AB',
     marginTop: 2,
   },
@@ -827,20 +888,20 @@ const styles = StyleSheet.create({
   },
   typePillText: {
     fontSize: 10.5,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     color: Colors.primary,
     letterSpacing: 0.6,
   },
   titleText: {
     fontSize: 20,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     color: Colors.white,
     lineHeight: 27,
     marginBottom: 6,
   },
   metaText: {
     fontSize: 13,
-    fontFamily: 'Roboto-Medium',
+    fontFamily: Fonts.medium,
     color: '#8A97AB',
     marginBottom: 14,
   },
@@ -862,18 +923,10 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#253957',
   },
-  reactButtonActive: {
-    borderColor: Colors.primary,
-    backgroundColor: 'rgba(240, 145, 58, 0.14)',
-  },
   reactButtonText: {
     fontSize: 13.5,
-    fontFamily: 'Roboto-Medium',
+    fontFamily: Fonts.medium,
     color: Colors.textSecondary,
-  },
-  reactButtonTextActive: {
-    color: Colors.primary,
-    fontFamily: 'Roboto-Bold',
   },
   sectionHeaderRow: {
     flexDirection: 'row',
@@ -883,13 +936,13 @@ const styles = StyleSheet.create({
   },
   sectionTitle: {
     fontSize: 12,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     color: '#8A97AB',
     letterSpacing: 0.8,
   },
   sectionMeta: {
     fontSize: 12,
-    fontFamily: 'Roboto-Medium',
+    fontFamily: Fonts.medium,
     color: '#8A97AB',
   },
   photosGrid: {
@@ -924,7 +977,7 @@ const styles = StyleSheet.create({
   },
   addPhotoText: {
     fontSize: 12,
-    fontFamily: 'Roboto-SemiBold',
+    fontFamily: Fonts.semiBold,
     color: Colors.primary,
   },
   emptyPhotosText: {
@@ -952,7 +1005,7 @@ const styles = StyleSheet.create({
   },
   lifeTitle: {
     fontSize: 16,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     color: Colors.white,
   },
   statusChip: {
@@ -971,7 +1024,7 @@ const styles = StyleSheet.create({
   },
   statusChipText: {
     fontSize: 11.5,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
   },
   statusChipTextSaved: {
     color: Colors.accentTeal,
@@ -987,7 +1040,7 @@ const styles = StyleSheet.create({
   },
   visibilityLabel: {
     fontSize: 11.5,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     color: '#8A97AB',
     letterSpacing: 0.7,
     marginBottom: 8,
@@ -1011,12 +1064,12 @@ const styles = StyleSheet.create({
   },
   visibilityChipText: {
     fontSize: 13,
-    fontFamily: 'Roboto-Medium',
+    fontFamily: Fonts.medium,
     color: '#CAD4DF',
   },
   visibilityChipTextActive: {
     color: Colors.primary,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
   },
   lifeActionBtn: {
     height: 46,
@@ -1027,7 +1080,7 @@ const styles = StyleSheet.create({
   },
   lifeActionBtnText: {
     fontSize: 14.5,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     color: Colors.white,
   },
   lifeListContainer: {
@@ -1039,7 +1092,7 @@ const styles = StyleSheet.create({
   },
   lifeListHeader: {
     fontSize: 11.5,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     color: '#8A97AB',
     letterSpacing: 0.6,
     marginBottom: 2,
@@ -1052,7 +1105,7 @@ const styles = StyleSheet.create({
   lifeListItemText: {
     fontSize: 13.5,
     color: Colors.white,
-    fontFamily: 'Roboto-Medium',
+    fontFamily: Fonts.medium,
     flex: 1,
   },
   sheetOverlay: {
@@ -1080,7 +1133,7 @@ const styles = StyleSheet.create({
   },
   sheetTitle: {
     fontSize: 18,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     color: Colors.white,
     marginBottom: 4,
   },
@@ -1115,7 +1168,7 @@ const styles = StyleSheet.create({
   },
   sheetActionText: {
     fontSize: 13,
-    fontFamily: 'Roboto-SemiBold',
+    fontFamily: Fonts.semiBold,
     color: Colors.white,
   },
   sheetCancelBtn: {
@@ -1129,7 +1182,7 @@ const styles = StyleSheet.create({
   },
   sheetCancelText: {
     fontSize: 15,
-    fontFamily: 'Roboto-SemiBold',
+    fontFamily: Fonts.semiBold,
     color: Colors.white,
   },
 });

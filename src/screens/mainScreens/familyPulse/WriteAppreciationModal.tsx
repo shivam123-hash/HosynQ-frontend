@@ -27,6 +27,7 @@ import PulseDialog, {
   INITIAL_PULSE_DIALOG_STATE,
   PulseDialogState,
 } from './PulseDialog';
+import { Fonts } from '../../../units';
 
 export interface WriteAppreciationModalProps {
   visible: boolean;
@@ -352,14 +353,14 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: 24,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     letterSpacing: -0.3,
     color: Colors.white,
     marginBottom: 20,
   },
   sectionKicker: {
     fontSize: 12,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     color: Colors.textSecondary,
     letterSpacing: 0.8,
     marginBottom: 16,
@@ -392,16 +393,16 @@ const styles = StyleSheet.create({
   },
   avatarText: {
     fontSize: 17,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
   },
   memberName: {
     fontSize: 13.5,
-    fontFamily: 'Roboto-Medium',
+    fontFamily: Fonts.medium,
     color: Colors.textSecondary,
     marginTop: 8,
   },
   memberNameSelected: {
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     color: Colors.white,
   },
   inputContainer: {
@@ -452,12 +453,12 @@ const styles = StyleSheet.create({
   },
   chipText: {
     fontSize: 14,
-    fontFamily: 'Roboto-Medium',
+    fontFamily: Fonts.medium,
     color: '#C5D2E0',
   },
   chipTextActive: {
     color: Colors.primary,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
   },
   privacyRow: {
     flexDirection: 'row',
@@ -481,7 +482,7 @@ const styles = StyleSheet.create({
   },
   postBtnText: {
     fontSize: 16,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     color: Colors.white,
   },
 });

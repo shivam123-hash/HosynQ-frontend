@@ -4,11 +4,9 @@ import {
   Text,
   TouchableOpacity,
   StyleSheet,
-  Modal,
   ScrollView,
   RefreshControl,
   Image,
-  ActivityIndicator,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Feather from '@react-native-vector-icons/feather';
@@ -29,12 +27,15 @@ import PulseModalContainer from './PulseModalContainer';
 import ReactionPackModal from './ReactionPackModal';
 import MilestoneDetailModal from './MilestoneDetailModal';
 import {
+  getManagedDependents,
   extractPulseMembersFromFamilyState,
   isJestTestEnv,
   mapApiMilestoneToUi,
   reactionApiToUiId,
   scheduleAfterTransition,
 } from './pulseApiHelpers';
+import { Fonts } from '../../../units';
+import { ReactionSummaryPill } from './ReactionSummaryPill';
 
 export interface MilestonesModalProps {
   visible: boolean;
@@ -145,6 +146,16 @@ export const MilestonesModal: React.FC<MilestonesModalProps> = ({
     );
   }, [milestonesProp, pulseState?.milestones, memberLookup, myMemberId]);
 
+  // Reaction sheet follows the live list (own taps and family's live reactions).
+  const liveReactionTarget = useMemo(
+    () =>
+      reactionTargetMilestone
+        ? sourceList.find((m) => m.id === reactionTargetMilestone.id) ||
+          reactionTargetMilestone
+        : null,
+    [reactionTargetMilestone, sourceList]
+  );
+
   const filteredMilestones = useMemo(() => {
     if (activeFilter === 'all') return sourceList;
     if (activeFilter === 'family') {
@@ -183,9 +194,24 @@ export const MilestonesModal: React.FC<MilestonesModalProps> = ({
     setSelectedDetailMilestone(item);
   };
 
-  const handleSelectReaction = async (_reactionId: string, apiCode: string) => {
+  const managedDependents = useMemo(
+    () => getManagedDependents(familyState, membersList),
+    [familyState, membersList]
+  );
+
+  const handleSelectReaction = async (
+    _reactionId: string,
+    apiCode: string,
+    memberId?: string
+  ) => {
     if (!reactionTargetMilestone || !isUUID(reactionTargetMilestone.id)) return;
-    const currentMine = reactionTargetMilestone.reactions?.mine?.toUpperCase();
+    if (memberId) {
+      await dispatch(
+        reactToMilestoneThunk({ id: reactionTargetMilestone.id, reaction: apiCode, memberId })
+      );
+      return;
+    }
+    const currentMine = liveReactionTarget?.reactions?.mine?.toUpperCase();
     if (currentMine === apiCode.toUpperCase()) {
       await dispatch(removeMilestoneReactionThunk(reactionTargetMilestone.id));
     } else {
@@ -205,33 +231,13 @@ export const MilestonesModal: React.FC<MilestonesModalProps> = ({
     return <Ionicons name="trophy-outline" size={18} color={Colors.primary} />;
   };
 
-  const renderReactionPill = (item: MilestoneItem) => {
-    const hasReacted = Boolean(item.reactions?.mine);
-    return (
-      <TouchableOpacity
-        style={[styles.reactionBadge, hasReacted && styles.reactionBadgeActive]}
-        onPress={() => setReactionTargetMilestone(item)}
-        hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-        activeOpacity={0.8}
-        accessibilityRole="button"
-        accessibilityLabel={`React to ${item.title}`}
-      >
-        <Feather
-          name="heart"
-          size={12}
-          color={hasReacted ? Colors.primary : '#8A97AB'}
-        />
-        <Text
-          style={[
-            styles.reactionBadgeText,
-            hasReacted && styles.reactionBadgeTextActive,
-          ]}
-        >
-          {item.reactionsCount}
-        </Text>
-      </TouchableOpacity>
-    );
-  };
+  const renderReactionPill = (item: MilestoneItem) => (
+    <ReactionSummaryPill
+      reactions={item.reactions}
+      onPress={() => setReactionTargetMilestone(item)}
+      accessibilityLabel={`React to ${item.title}`}
+    />
+  );
 
   const isLoading =
     milestonesProp === undefined &&
@@ -467,16 +473,21 @@ export const MilestonesModal: React.FC<MilestonesModalProps> = ({
           asModal={false}
           targetTitle={reactionTargetMilestone?.title}
           selectedReactionId={reactionApiToUiId(
-            reactionTargetMilestone?.reactions?.mine
+            liveReactionTarget?.reactions?.mine
           )}
-          reactionsSummary={reactionTargetMilestone?.reactions}
+          reactionsSummary={liveReactionTarget?.reactions}
           members={membersList}
+          actors={managedDependents}
           onClose={() => setReactionTargetMilestone(null)}
           onSelectReaction={handleSelectReaction}
-          onRemoveReaction={async () => {
+          onRemoveReaction={async (memberId) => {
             if (reactionTargetMilestone && isUUID(reactionTargetMilestone.id)) {
               await dispatch(
-                removeMilestoneReactionThunk(reactionTargetMilestone.id)
+                removeMilestoneReactionThunk(
+                  memberId
+                    ? { id: reactionTargetMilestone.id, memberId }
+                    : reactionTargetMilestone.id
+                )
               );
             }
           }}
@@ -512,7 +523,7 @@ const styles = StyleSheet.create({
   headerTitle: {
     flex: 1,
     fontSize: 20,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     color: Colors.white,
     letterSpacing: -0.3,
     textAlign: 'center',
@@ -553,11 +564,11 @@ const styles = StyleSheet.create({
   },
   filterChipTextActive: {
     color: '#0B1A2F',
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
   },
   filterChipTextInactive: {
     color: '#CAD4DF',
-    fontFamily: 'Roboto-Medium',
+    fontFamily: Fonts.medium,
   },
   scrollArea: {
     flex: 1,
@@ -585,13 +596,13 @@ const styles = StyleSheet.create({
   },
   emptyTitle: {
     fontSize: 17,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     color: Colors.white,
     marginBottom: 6,
   },
   emptySubtitle: {
     fontSize: 13.5,
-    fontFamily: 'Roboto-Medium',
+    fontFamily: Fonts.medium,
     color: '#8A97AB',
     textAlign: 'center',
     lineHeight: 20,
@@ -601,7 +612,7 @@ const styles = StyleSheet.create({
   },
   monthHeader: {
     fontSize: 12,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     color: '#8A97AB',
     letterSpacing: 0.8,
     marginBottom: 12,
@@ -637,12 +648,12 @@ const styles = StyleSheet.create({
   categoryTagText: {
     color: Colors.primary,
     fontSize: 12,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     letterSpacing: 0.8,
   },
   featuredTitle: {
-    fontSize: 17,
-    fontFamily: 'Roboto-Bold',
+    fontSize: 16,
+    fontFamily: Fonts.bold,
     color: Colors.white,
     marginBottom: 8,
     letterSpacing: -0.2,
@@ -656,7 +667,7 @@ const styles = StyleSheet.create({
   featuredSubtext: {
     fontSize: 13,
     color: '#8A97AB',
-    fontFamily: 'Roboto-Medium',
+    fontFamily: Fonts.medium,
     flex: 1,
   },
   standardRow: {
@@ -692,44 +703,20 @@ const styles = StyleSheet.create({
     marginRight: 8,
   },
   standardTitle: {
-    fontSize: 15,
-    fontFamily: 'Roboto-Bold',
+    fontSize: 14,
+    fontFamily: Fonts.medium,
     color: Colors.white,
     marginBottom: 4,
   },
   standardSubtitle: {
-    fontSize: 13,
+    fontSize: 12,
     color: '#8A97AB',
-    fontFamily: 'Roboto-Medium',
+    fontFamily: Fonts.medium,
   },
   rowRightMeta: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-  },
-  reactionBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 9,
-    paddingVertical: 4,
-    borderRadius: 12,
-    backgroundColor: '#15253E',
-    borderWidth: 1,
-    borderColor: '#253957',
-  },
-  reactionBadgeActive: {
-    borderColor: Colors.primary,
-    backgroundColor: 'rgba(240, 145, 58, 0.14)',
-  },
-  reactionBadgeText: {
-    fontSize: 12,
-    fontFamily: 'Roboto-Medium',
-    color: '#8A97AB',
-  },
-  reactionBadgeTextActive: {
-    color: Colors.primary,
-    fontFamily: 'Roboto-Bold',
   },
   loadMoreBtn: {
     marginTop: 8,
@@ -742,7 +729,7 @@ const styles = StyleSheet.create({
   },
   loadMoreText: {
     fontSize: 13.5,
-    fontFamily: 'Roboto-SemiBold',
+    fontFamily: Fonts.semiBold,
     color: Colors.primary,
   },
   bottomBar: {
@@ -770,7 +757,7 @@ const styles = StyleSheet.create({
   addMilestoneBtnText: {
     color: Colors.white,
     fontSize: 16,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
   },
 });
 

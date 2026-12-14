@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Feather from '@react-native-vector-icons/feather';
+import { Fonts } from '../../../units';
 
 export interface InvitationSentModalProps {
   visible: boolean;
@@ -210,7 +211,7 @@ const styles = StyleSheet.create({
   },
   headlineText: {
     fontSize: 22,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     color: '#FFFFFF',
     letterSpacing: -0.2,
     textAlign: 'center',
@@ -243,7 +244,7 @@ const styles = StyleSheet.create({
   },
   avatarText: {
     fontSize: 18,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     color: '#D4B8F5',
   },
   inviteeInfo: {
@@ -252,7 +253,7 @@ const styles = StyleSheet.create({
   },
   inviteeName: {
     fontSize: 16,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     color: '#FFFFFF',
     letterSpacing: -0.1,
   },
@@ -271,7 +272,7 @@ const styles = StyleSheet.create({
   },
   waitingBadgeText: {
     fontSize: 13,
-    fontFamily: 'Roboto-SemiBold',
+    fontFamily: Fonts.semiBold,
     color: '#F7C08E',
   },
   bottomActionsContainer: {
@@ -291,7 +292,7 @@ const styles = StyleSheet.create({
   },
   doneButtonText: {
     fontSize: 16,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     color: '#FFFFFF',
   },
   inviteAnotherButton: {
@@ -302,7 +303,7 @@ const styles = StyleSheet.create({
   },
   inviteAnotherText: {
     fontSize: 15,
-    fontFamily: 'Roboto-SemiBold',
+    fontFamily: Fonts.semiBold,
     color: '#F0913A',
   },
 });

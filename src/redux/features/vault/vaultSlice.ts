@@ -1,4 +1,5 @@
 import { createSlice, createAsyncThunk, PayloadAction } from '@reduxjs/toolkit';
+import { isMutationFulfilled } from '../../cacheFreshness';
 import vaultServices, {
   CreateVaultItemPayload,
   ListVaultItemsQuery,
@@ -17,6 +18,9 @@ export interface VaultState {
   selectedItem: VaultItemApi | null;
   lastScan: VaultScanDocumentResponse | null;
   hasLoadedHome: boolean;
+  /** When the Vault home last arrived; with homeStale decides if opening Vault calls the API. */
+  homeFetchedAt?: number | null;
+  homeStale?: boolean;
   hasLoadedLifeProfileDocs: boolean;
   hasLoadedItems: boolean;
   loadingHome: boolean;
@@ -35,6 +39,8 @@ const initialState: VaultState = {
   selectedItem: null,
   lastScan: null,
   hasLoadedHome: false,
+  homeFetchedAt: null,
+  homeStale: false,
   hasLoadedLifeProfileDocs: false,
   hasLoadedItems: false,
   loadingHome: false,
@@ -205,6 +211,8 @@ const vaultSlice = createSlice({
         state.loadingHome = false;
         state.hasLoadedHome = true;
         state.home = action.payload;
+        state.homeFetchedAt = Date.now();
+        state.homeStale = false;
       })
       .addCase(fetchVaultHomeThunk.rejected, (state, action) => {
         state.loadingHome = false;
@@ -325,6 +333,20 @@ const vaultSlice = createSlice({
         state.submitting = false;
         state.error = action.payload || 'Failed to remove Vault item.';
       });
+
+    // An item was added, edited or removed → refresh the Vault home on next open.
+    builder.addMatcher(
+      isMutationFulfilled('vault', [
+        'vault/fetchHome',
+        'vault/fetchItems',
+        'vault/fetchDetail',
+        'vault/fetchLifeProfileDocs',
+        'vault/scanDocument',
+      ]),
+      (state) => {
+        state.homeStale = true;
+      }
+    );
   },
 });
 

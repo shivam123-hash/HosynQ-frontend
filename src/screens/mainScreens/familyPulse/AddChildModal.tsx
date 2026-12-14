@@ -8,59 +8,51 @@ import {
   ScrollView,
   TextInput,
   StatusBar,
-  Switch,
   Platform,
   Alert,
-  ActivityIndicator,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Feather from '@react-native-vector-icons/feather';
-import { useAppDispatch, useAppSelector, RootState } from '../../../redux/store';
+import { useAppDispatch, useAppSelector } from '../../../redux/store';
 import {
   addManagedMemberThunk,
   updateChildAvatarThunk,
 } from '../../../redux/features/family/familySlice';
 import {
   AppCalendarDatePickerModal,
-  formatDate,
   parseDateTimeString,
   ThreeDotsLoader,
 } from '../../../components';
+import {
+  ChooseAvatarBottomSheet,
+  AvatarSelection,
+} from '../../BasicProfileScreens/components';
+import { Fonts } from '../../../units';
 
 export type ChildRelationship = 'Daughter' | 'Son' | 'Grandchild' | 'Other';
+
+export interface AddedChild {
+  id: string;
+  fullName: string;
+}
 
 export interface AddChildModalProps {
   visible: boolean;
   onClose: () => void;
-  onAddChild?: (childData: {
-    name: string;
-    dob: string;
-    relationship: ChildRelationship;
-    selectedColor: string;
-    canSignIn: boolean;
-  }) => void;
+  /** Called once the child exists and the photo step is done or skipped. */
+  onChildAdded?: (child: AddedChild) => void;
   isScreen?: boolean;
 }
 
-const AVATAR_COLORS = [
-  '#F7A8C8', // Pink
-  '#8EB7F5', // Soft Blue
-  '#9BD4AA', // Mint
-  '#F3C049', // Warm Yellow
-  '#C9A8EF', // Lavender
-  '#80D0D1', // Soft Teal
-];
-
-function parseToIsoDate(dateStr: string): string {
-  if (!dateStr) return new Date().toISOString().split('T')[0];
+/** "14 Mar 2022" -> "2022-03-14"; null when no valid date was picked. */
+function toIsoDate(dateStr: string): string | null {
+  if (!dateStr) return null;
   const parsed = parseDateTimeString(dateStr, 'date');
-  if (parsed && !isNaN(parsed.getTime())) {
-    const year = parsed.getFullYear();
-    const month = String(parsed.getMonth() + 1).padStart(2, '0');
-    const day = String(parsed.getDate()).padStart(2, '0');
-    return `${year}-${month}-${day}`;
-  }
-  return '2018-05-14';
+  if (!parsed || isNaN(parsed.getTime())) return null;
+  const year = parsed.getFullYear();
+  const month = String(parsed.getMonth() + 1).padStart(2, '0');
+  const day = String(parsed.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
 }
 
 function calculateAgeText(childName: string, dateStr: string): string {
@@ -100,101 +92,129 @@ function calculateAgeText(childName: string, dateStr: string): string {
 export const AddChildModal: React.FC<AddChildModalProps> = ({
   visible,
   onClose,
-  onAddChild,
+  onChildAdded,
   isScreen = false,
 }) => {
   const insets = useSafeAreaInsets();
   const dispatch = useAppDispatch();
   const { actionLoading } = useAppSelector((state) => state.family);
 
-  const [selectedColor, setSelectedColor] = useState<string>('#F7A8C8');
-  const [name, setName] = useState('Myra');
-  const [dob, setDob] = useState('14 Mar 2022');
+  const [name, setName] = useState('');
+  const [dob, setDob] = useState('');
   const [relationship, setRelationship] =
     useState<ChildRelationship>('Daughter');
-  const [canSignIn, setCanSignIn] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
 
   const [isNameFocused, setIsNameFocused] = useState(false);
   const [isDatePickerVisible, setIsDatePickerVisible] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  // Set once the child is created: the screen stays and the photo sheet opens.
+  const [createdChild, setCreatedChild] = useState<AddedChild | null>(null);
+  const [isSavingAvatar, setIsSavingAvatar] = useState(false);
+
   const ageText = calculateAgeText(name, dob);
+
+  const resetForm = () => {
+    setName('');
+    setDob('');
+    setRelationship('Daughter');
+    setFormError(null);
+    setCreatedChild(null);
+  };
+
+  const handleClose = () => {
+    resetForm();
+    onClose();
+  };
+
+  /** Leaves the screen after the photo step (saved or skipped). */
+  const finish = () => {
+    const child = createdChild;
+    resetForm();
+    if (child) onChildAdded?.(child);
+    onClose();
+  };
 
   const handleAddChild = async () => {
     const trimmedName = name.trim();
     if (!trimmedName) {
-      Alert.alert('Required Field', 'Please enter the child’s name.');
+      setFormError('Please enter the child’s name.');
+      return;
+    }
+    const birthDate = toIsoDate(dob);
+    if (!birthDate) {
+      setFormError('Please select the date of birth.');
       return;
     }
 
-    if (onAddChild) {
-      onAddChild({
-        name: trimmedName,
-        dob,
-        relationship,
-        selectedColor,
-        canSignIn,
-      });
-      return;
-    }
-
+    setFormError(null);
     setIsSubmitting(true);
-    const isoDate = parseToIsoDate(dob);
-    const familyRole =
-      relationship === 'Daughter'
-        ? 'DAUGHTER'
-        : relationship === 'Son'
-        ? 'SON'
-        : 'OTHER';
-    const gender =
-      relationship === 'Son'
-        ? 'MALE'
-        : relationship === 'Daughter'
-        ? 'FEMALE'
-        : 'OTHER';
-
     try {
+      // POST /family/members — same body as the first-time "add child" flow.
       const response = await dispatch(
         addManagedMemberThunk({
           role: 'DEPENDENT_CHILD_PROFILE',
           personal: {
             fullName: trimmedName,
-            familyRole,
-            gender,
-            birthDate: isoDate,
+            birthDate,
+            familyRole: relationship,
           },
         })
       ).unwrap();
 
-      // If created member has ID, save avatar color
-      const createdMemberId =
+      const memberId =
         response?.member?.id || (response?.member as any)?.memberId;
-      if (createdMemberId && selectedColor) {
-        try {
-          await dispatch(
-            updateChildAvatarThunk({
-              memberId: createdMemberId,
-              avatarColor: selectedColor,
-            })
-          ).unwrap();
-        } catch (e) {
-          // Non-fatal if avatar color update fails
-        }
+      if (memberId) {
+        setCreatedChild({
+          id: memberId,
+          fullName: response?.member?.fullName || trimmedName,
+        });
+      } else {
+        // No id back means the photo can't be linked; the child still exists.
+        Alert.alert('Child added', `${trimmedName} has been added to your family.`);
+        handleClose();
       }
-
-      setIsSubmitting(false);
-      Alert.alert(
-        'Child Added',
-        `${trimmedName} has been added to your family.`
-      );
-      onClose();
     } catch (err: any) {
+      setFormError(
+        typeof err === 'string' ? err : 'Could not add the child. Please try again.'
+      );
+    } finally {
       setIsSubmitting(false);
-      Alert.alert('Failed to Add Child', err || 'Could not add child profile.');
     }
   };
 
-  const isBusy = isSubmitting || actionLoading;
+  // Same upload as the basic-profile avatar, with the new child's memberId.
+  const handleSaveChildAvatar = async (avatar: AvatarSelection) => {
+    if (!createdChild) return;
+    setIsSavingAvatar(true);
+    try {
+      await dispatch(
+        updateChildAvatarThunk(
+          avatar.type === 'image'
+            ? {
+                memberId: createdChild.id,
+                file: {
+                  uri: avatar.uri,
+                  type: avatar.mime || 'image/jpeg',
+                  name: avatar.fileName || 'avatar.jpg',
+                },
+              }
+            : { memberId: createdChild.id, avatarColor: avatar.colorKey }
+        )
+      ).unwrap();
+      finish();
+    } catch (err: any) {
+      Alert.alert(
+        'Photo not saved',
+        typeof err === 'string' ? err : 'Could not save the photo. Please try again.'
+      );
+    } finally {
+      setIsSavingAvatar(false);
+    }
+  };
+
+  const isBusy = isSubmitting || actionLoading || Boolean(createdChild);
 
   const topPadding =
     Math.max(
@@ -210,7 +230,7 @@ export const AddChildModal: React.FC<AddChildModalProps> = ({
       <View style={styles.header}>
         <TouchableOpacity
           style={styles.headerButtonLeft}
-          onPress={onClose}
+          onPress={createdChild ? finish : handleClose}
           activeOpacity={0.7}
           accessibilityRole="button"
           accessibilityLabel="Close"
@@ -228,44 +248,6 @@ export const AddChildModal: React.FC<AddChildModalProps> = ({
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
-        {/* Photo Picker & Color Palette Row */}
-        <View style={styles.avatarSectionRow}>
-          <TouchableOpacity
-            style={styles.cameraCircle}
-            activeOpacity={0.8}
-            accessibilityRole="button"
-            accessibilityLabel="Add child photo"
-          >
-            <Feather name="camera" size={22} color="#F0913A" />
-          </TouchableOpacity>
-
-          <View style={styles.colorPaletteGroup}>
-            <Text style={styles.colorPaletteLabel}>
-              Add a photo or pick a colour
-            </Text>
-
-            <View style={styles.dotsRow}>
-              {AVATAR_COLORS.map((color) => {
-                const isSelected = selectedColor === color;
-                return (
-                  <TouchableOpacity
-                    key={color}
-                    style={[
-                      styles.colorDot,
-                      { backgroundColor: color },
-                      isSelected && styles.colorDotSelected,
-                    ]}
-                    onPress={() => setSelectedColor(color)}
-                    activeOpacity={0.8}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Pick color ${color}`}
-                  />
-                );
-              })}
-            </View>
-          </View>
-        </View>
-
         {/* Input 1: Name */}
         <Text style={styles.inputLabel}>Name</Text>
         <View
@@ -277,7 +259,10 @@ export const AddChildModal: React.FC<AddChildModalProps> = ({
           <TextInput
             style={styles.textInput}
             value={name}
-            onChangeText={setName}
+            onChangeText={(t) => {
+              setName(t);
+              setFormError(null);
+            }}
             placeholder="Child's full name"
             placeholderTextColor="#6E8096"
             selectionColor="#F0913A"
@@ -366,23 +351,6 @@ export const AddChildModal: React.FC<AddChildModalProps> = ({
           </Text>
         </View>
 
-        {/* Toggle Card */}
-        <View style={styles.toggleCard}>
-          <View style={styles.toggleTextGroup}>
-            <Text style={styles.toggleTitle}>
-              Can sign in on their own phone
-            </Text>
-            <Text style={styles.toggleSubtitle}>Needs decision for V1</Text>
-          </View>
-
-          <Switch
-            value={canSignIn}
-            onValueChange={setCanSignIn}
-            trackColor={{ false: '#24364D', true: '#F0913A' }}
-            thumbColor="#FFFFFF"
-            accessibilityLabel="Can sign in on their own phone toggle"
-          />
-        </View>
       </ScrollView>
 
       {/* Pinned Bottom Button */}
@@ -392,6 +360,9 @@ export const AddChildModal: React.FC<AddChildModalProps> = ({
           { paddingBottom: Math.max(insets.bottom, 16) + 4 },
         ]}
       >
+        {formError ? (
+          <Text style={styles.formErrorText}>{formError}</Text>
+        ) : null}
         <TouchableOpacity
           style={[styles.addChildButton, isBusy && styles.buttonDisabled]}
           onPress={handleAddChild}
@@ -416,9 +387,22 @@ export const AddChildModal: React.FC<AddChildModalProps> = ({
         maximumDate={new Date()}
         onConfirm={(selectedDate, formattedDate) => {
           setDob(formattedDate);
+          setFormError(null);
           setIsDatePickerVisible(false);
         }}
         onClose={() => setIsDatePickerVisible(false)}
+      />
+
+      {/* After the child is created: add their photo or pick a colour */}
+      <ChooseAvatarBottomSheet
+        visible={Boolean(createdChild)}
+        fullName={createdChild?.fullName}
+        subtitle={`${createdChild?.fullName || 'Your child'} is added. Add a photo, or keep their initial on a colour.`}
+        photoCaption="Photo"
+        initialCaption="Initial"
+        loading={isSavingAvatar}
+        onClose={finish}
+        onSaveAvatar={handleSaveChildAvatar}
       />
     </View>
   );
@@ -432,7 +416,7 @@ export const AddChildModal: React.FC<AddChildModalProps> = ({
       visible={visible}
       animationType="slide"
       transparent={false}
-      onRequestClose={onClose}
+      onRequestClose={createdChild ? finish : handleClose}
     >
       {mainContent}
     </Modal>
@@ -466,7 +450,7 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     fontSize: 20,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     color: '#FFFFFF',
     letterSpacing: -0.2,
     textAlign: 'center',
@@ -479,51 +463,10 @@ const styles = StyleSheet.create({
     paddingTop: 12,
     paddingBottom: 24,
   },
-  avatarSectionRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 8,
-  },
-  cameraCircle: {
-    width: 66,
-    height: 66,
-    borderRadius: 33,
-    borderWidth: 1.5,
-    borderColor: '#F0913A',
-    borderStyle: 'dashed',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#14253E',
-  },
-  colorPaletteGroup: {
-    marginLeft: 16,
-    flex: 1,
-  },
-  colorPaletteLabel: {
-    fontSize: 13,
-    color: '#CAD4DF',
-    fontFamily: 'Roboto-Medium',
-    marginBottom: 10,
-  },
-  dotsRow: {
-    flexDirection: 'row',
-    gap: 8,
-    flexWrap: 'wrap',
-  },
-  colorDot: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-  },
-  colorDotSelected: {
-    borderWidth: 2.5,
-    borderColor: '#FFFFFF',
-    transform: [{ scale: 1.15 }],
-  },
   inputLabel: {
     fontSize: 14,
     color: '#CAD4DF',
-    fontFamily: 'Roboto-Medium',
+    fontFamily: Fonts.medium,
     marginTop: 18,
     marginBottom: 8,
     textTransform: 'uppercase',
@@ -545,14 +488,14 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 15,
     color: '#FFFFFF',
-    fontFamily: 'Roboto-Medium',
+    fontFamily: Fonts.medium,
     padding: 0,
   },
   textInputDisplay: {
     flex: 1,
     fontSize: 15,
     color: '#FFFFFF',
-    fontFamily: 'Roboto-Medium',
+    fontFamily: Fonts.medium,
   },
   placeholderText: {
     color: '#6F8099',
@@ -566,7 +509,7 @@ const styles = StyleSheet.create({
   roleSectionLabel: {
     fontSize: 12,
     color: '#8997AB',
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     letterSpacing: 1.2,
     textTransform: 'uppercase',
     marginTop: 18,
@@ -597,11 +540,11 @@ const styles = StyleSheet.create({
   },
   roleChipTextActive: {
     color: '#0B1A2F',
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
   },
   roleChipTextInactive: {
     color: '#C8D1DC',
-    fontFamily: 'Roboto-Medium',
+    fontFamily: Fonts.medium,
   },
   infoNoticeBox: {
     flexDirection: 'row',
@@ -623,33 +566,6 @@ const styles = StyleSheet.create({
     color: '#8A9BAE',
     lineHeight: 18,
   },
-  toggleCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: '#11223A',
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: '#1F3352',
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    marginTop: 16,
-    marginBottom: 20,
-  },
-  toggleTextGroup: {
-    flex: 1,
-    marginRight: 12,
-  },
-  toggleTitle: {
-    fontSize: 15,
-    fontFamily: 'Roboto-Bold',
-    color: '#FFFFFF',
-  },
-  toggleSubtitle: {
-    fontSize: 12,
-    color: '#8A9BAE',
-    marginTop: 2,
-  },
   pinnedBottomContainer: {
     borderTopWidth: 1,
     borderTopColor: '#1D314E',
@@ -664,9 +580,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  formErrorText: {
+    color: '#F87171',
+    fontSize: 13,
+    fontFamily: Fonts.regular,
+    textAlign: 'center',
+    marginBottom: 10,
+  },
   addChildButtonText: {
     fontSize: 16,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     color: '#FFFFFF',
   },
   buttonDisabled: {

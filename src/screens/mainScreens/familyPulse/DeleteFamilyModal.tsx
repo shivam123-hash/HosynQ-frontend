@@ -17,6 +17,7 @@ import Feather from '@react-native-vector-icons/feather';
 import { useAppDispatch, useAppSelector, RootState } from '../../../redux/store';
 import { deleteFamilyThunk } from '../../../redux/features/family/familySlice';
 import ThreeDotsLoader from '../../../components/ThreeDotsLoader';
+import { Fonts } from '../../../units';
 
 export interface DeleteFamilyModalProps {
   visible?: boolean;
@@ -355,7 +356,7 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     fontSize: 17,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     color: '#FFFFFF',
     letterSpacing: -0.2,
     textAlign: 'center',
@@ -391,12 +392,12 @@ const styles = StyleSheet.create({
   },
   ownerBadgeText: {
     fontSize: 12,
-    fontFamily: 'Roboto-SemiBold',
+    fontFamily: Fonts.semiBold,
     color: '#F06A6D',
   },
   title: {
     fontSize: 22,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     color: '#FFFFFF',
     letterSpacing: -0.3,
     marginBottom: 8,
@@ -409,7 +410,7 @@ const styles = StyleSheet.create({
   },
   sectionLabel: {
     fontSize: 11,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     color: '#8A9BAE',
     letterSpacing: 1.2,
     textTransform: 'uppercase',
@@ -432,14 +433,14 @@ const styles = StyleSheet.create({
   },
   itemCross: {
     fontSize: 15,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     color: '#F06A6D',
     fontWeight: '800',
   },
   itemText: {
     fontSize: 14.5,
     color: '#E0E7F0',
-    fontFamily: 'Roboto-Medium',
+    fontFamily: Fonts.medium,
   },
   divider: {
     height: 1,
@@ -449,7 +450,7 @@ const styles = StyleSheet.create({
   inputLabel: {
     fontSize: 13,
     color: '#8A9BAE',
-    fontFamily: 'Roboto-Medium',
+    fontFamily: Fonts.medium,
     marginBottom: 8,
     textTransform: 'uppercase',
   },
@@ -468,7 +469,7 @@ const styles = StyleSheet.create({
   },
   textInput: {
     fontSize: 15,
-    fontFamily: 'Roboto-SemiBold',
+    fontFamily: Fonts.semiBold,
     color: '#FFFFFF',
     fontWeight: '600',
   },
@@ -481,7 +482,7 @@ const styles = StyleSheet.create({
   },
   downloadText: {
     fontSize: 13.5,
-    fontFamily: 'Roboto-SemiBold',
+    fontFamily: Fonts.semiBold,
     color: '#F0923A',
   },
   bottomBar: {
@@ -508,7 +509,7 @@ const styles = StyleSheet.create({
   },
   deleteButtonText: {
     fontSize: 15.5,
-    fontFamily: 'Roboto-SemiBold',
+    fontFamily: Fonts.semiBold,
     color: '#FFFFFF',
   },
   cancelButton: {
@@ -518,7 +519,7 @@ const styles = StyleSheet.create({
   },
   cancelButtonText: {
     fontSize: 14.5,
-    fontFamily: 'Roboto-Medium',
+    fontFamily: Fonts.medium,
     color: '#8A9BAE',
   },
 });

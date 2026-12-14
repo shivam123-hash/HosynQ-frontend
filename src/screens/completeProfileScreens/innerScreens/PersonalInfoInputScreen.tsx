@@ -29,6 +29,7 @@ import {
   parseDateTimeString,
 } from '../../../components';
 import { PersonalInfoHeader } from '../components';
+import { EmailVerifyField, PhoneVerifyField } from '../components/ContactVerifyFields';
 import VisibilityDropdown from '../../../components/VisibilityDropdown';
 import {
   PersonalInfoInputFormData,
@@ -436,33 +437,21 @@ const PersonalInfoInputScreen: React.FC<PersonalInfoInputScreenProps> = ({
             <Text style={styles.helperText}>Max 20 characters</Text>
           </View>
 
-          {/* Email * */}
-          <View style={styles.fieldGroup} onLayout={trackFieldPosition('email')}>
-            <Text style={styles.fieldLabel}>Email</Text>
-            <View style={styles.inputWithIcon}>
-              <TextInput
-                style={[styles.inputBox, styles.inputFlex, errors.email && styles.inputError]}
-                value={formData.email}
-                onChangeText={(t) => updateField('email', t)}
-                onBlur={() =>
-                  formData.email.trim() &&
-                  setErrors((prev) => ({ ...prev, email: validateEmail(formData.email) }))
-                }
-                placeholder="Enter email"
-                placeholderTextColor="#64748B"
-                keyboardType="email-address"
-                autoCapitalize="none"
-                autoCorrect={false}
-              />
-              <Feather
-                name="mail"
-                size={18}
-                color="#64748B"
-                style={styles.rightIcon}
-              />
-            </View>
-            {errors.email ? <Text style={styles.errorText}>{errors.email}</Text> : null}
-          </View>
+          {/* Phone (optional) and Email, each with Verify / Clear */}
+          <PhoneVerifyField
+            value={formData.phoneNumber}
+            onChangeText={(digits) => updateField('phoneNumber', digits)}
+          />
+          <EmailVerifyField
+            value={formData.email}
+            onChangeText={(t) => updateField('email', t)}
+            onBlur={() =>
+              formData.email.trim() &&
+              setErrors((prev) => ({ ...prev, email: validateEmail(formData.email) }))
+            }
+            error={errors.email}
+            onLayout={trackFieldPosition('email')}
+          />
 
           {/* Family role * */}
           <View style={styles.fieldGroup}>

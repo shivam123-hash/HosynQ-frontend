@@ -27,10 +27,13 @@ import {
 import { fetchChatThreads } from '../../../redux/features/chat/chatSlice';
 import {
   MOOD_API_MAP,
+  getManagedDependents,
   isJestTestEnv,
   mapApiMoodToUiType,
 } from './pulseApiHelpers';
+import { FamilyMemberPulse } from './types';
 import { FamilyHubSkeleton } from '../../../components/SkeletonLoader';
+import { Fonts } from '../../../units';
 
 export interface FamilyHubModalProps {
   visible: boolean;
@@ -203,6 +206,27 @@ export const FamilyHubModal: React.FC<FamilyHubModalProps> = ({
     (state: RootState) => state.family
   );
   const pulseState = useAppSelector((state: RootState) => state.pulse);
+  const familyState = useAppSelector((state: RootState) => state.family);
+
+  // Child profiles an owner/admin checks in for, with today's mood from Pulse.
+  const moodDependents = useMemo<FamilyMemberPulse[]>(() => {
+    const todays: any[] = (pulseState?.home as any)?.moods?.members || [];
+    return getManagedDependents(familyState).map((child) => {
+      const entry = todays.find((m) => m?.memberId === child.id);
+      const type = entry?.mood ? mapApiMoodToUiType(entry.mood) : undefined;
+      return type
+        ? {
+            ...child,
+            mood: {
+              type,
+              apiMood: entry.mood,
+              label: MOOD_API_MAP[type].label,
+              note: entry.note ?? null,
+            },
+          }
+        : child;
+    });
+  }, [familyState, pulseState?.home]);
   const familyChat = useAppSelector(
     (state: RootState) => state.chat?.threads?.familyChat ?? null
   );
@@ -761,13 +785,15 @@ export const FamilyHubModal: React.FC<FamilyHubModalProps> = ({
           currentMood={selectedMood}
           saving={pulseState?.submittingMood}
           onClose={() => setShowMoodModal(false)}
-          onSelectMood={(mood, note) => {
-            setSelectedMood(mood);
+          actors={moodDependents}
+          onSelectMood={(mood, note, memberId) => {
+            if (!memberId) setSelectedMood(mood);
             if (!isTestEnv) {
               dispatch(
                 setTodayMoodThunk({
                   mood: MOOD_API_MAP[mood].api,
                   note: note?.trim() ? note.trim().slice(0, 140) : null,
+                  ...(memberId ? { memberId } : {}),
                 })
               );
             }
@@ -833,7 +859,7 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     fontSize: 26,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     color: Colors.white,
     letterSpacing: -0.4,
   },
@@ -872,7 +898,7 @@ const styles = StyleSheet.create({
   familyAvatarText: {
     color: Colors.black,
     fontSize: 19,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
   },
   familyTextGroup: {
     flex: 1,
@@ -880,14 +906,14 @@ const styles = StyleSheet.create({
   },
   familyName: {
     fontSize: Platform.OS === 'ios' ? 15 : 12,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     color: Colors.white,
     letterSpacing: -0.2,
     marginBottom: 3,
   },
   familyMeta: {
     fontSize: Platform.OS === 'ios' ? 11 : 10,
-    fontFamily: 'Roboto-Regular',
+    fontFamily: Fonts.regular,
     color: Colors.textSubtle,
   },
   familyIdBadge: {
@@ -903,7 +929,7 @@ const styles = StyleSheet.create({
   familyIdText: {
     color: Colors.white,
     fontSize: Platform.OS === 'ios' ? 13 : 10,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     letterSpacing: 0.2,
     marginRight: 6,
   },
@@ -936,7 +962,7 @@ const styles = StyleSheet.create({
   },
   memberAvatarInitial: {
     fontSize: 17,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
   },
   statusDot: {
     width: 13,
@@ -956,14 +982,14 @@ const styles = StyleSheet.create({
   },
   memberNameText: {
     fontSize: 12.5,
-    fontFamily: 'Roboto-SemiBold',
+    fontFamily: Fonts.semiBold,
     color: Colors.white,
     marginBottom: 2,
     textAlign: 'center',
   },
   memberLocationText: {
     fontSize: 11.5,
-    fontFamily: 'Roboto-Regular',
+    fontFamily: Fonts.regular,
     color: Colors.textSubtle,
     textAlign: 'center',
   },
@@ -982,7 +1008,7 @@ const styles = StyleSheet.create({
   },
   addMemberText: {
     fontSize: 12.5,
-    fontFamily: 'Roboto-SemiBold',
+    fontFamily: Fonts.semiBold,
     color: Colors.primary,
     marginBottom: 2,
     textAlign: 'center',
@@ -1065,7 +1091,7 @@ const styles = StyleSheet.create({
   counterBadgeText: {
     color: Colors.black,
     fontSize: 13,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
   },
   chatCornerBadge: {
     position: 'absolute',
@@ -1083,12 +1109,12 @@ const styles = StyleSheet.create({
   chatCornerBadgeText: {
     color: Colors.black,
     fontSize: 10,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     lineHeight: 12,
   },
   gridCardTitle: {
     fontSize: Platform.OS === 'ios' ? 16 : 14,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     color: Colors.white,
     marginBottom: 4,
   },
@@ -1125,14 +1151,14 @@ const styles = StyleSheet.create({
   },
   vaultTitle: {
     fontSize: Platform.OS === 'ios' ? 17 : 15,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     color: Colors.white,
     letterSpacing: -0.2,
     marginBottom: 4,
   },
   vaultSubtitle: {
     fontSize: Platform.OS === 'ios' ? 13 : 11,
-    fontFamily: 'Roboto-Regular',
+    fontFamily: Fonts.regular,
     color: Colors.textSubtle,
     lineHeight: 18,
   },
@@ -1147,7 +1173,7 @@ const styles = StyleSheet.create({
   },
   moodSectionTitle: {
     fontSize: 17,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     color: Colors.white,
     letterSpacing: -0.2,
     marginBottom: 14,
@@ -1179,11 +1205,11 @@ const styles = StyleSheet.create({
   },
   moodChipTextActive: {
     color: Colors.black,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
   },
   moodChipTextInactive: {
     color: Colors.white,
-    fontFamily: 'Roboto-Medium',
+    fontFamily: Fonts.medium,
   },
   pendingRequestCard: {
     backgroundColor: Colors.cardBackground,

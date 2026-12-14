@@ -74,6 +74,8 @@ export interface PollItem {
   voterIds?: string[];
   eligibleCount?: number;
   topOptionIds?: string[];
+  /** Members whose vote another owner/admin cast; I can't change it for them. */
+  lockedVoterIds?: string[];
   canVote?: boolean;
   canManage?: boolean;
   options: PollOption[];

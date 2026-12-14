@@ -29,6 +29,7 @@ import PulseDialog, {
   INITIAL_PULSE_DIALOG_STATE,
   PulseDialogState,
 } from './PulseDialog';
+import { Fonts } from '../../../units';
 
 export interface CreatePollModalProps {
   visible: boolean;
@@ -46,11 +47,46 @@ export interface CreatePollModalProps {
   }) => void;
 }
 
-const buildFuturePresetIso = (daysOffset: number, hour = 20): string => {
-  const d = new Date();
+/** Now plus `daysOffset` whole days, at the same clock time (seconds dropped). */
+const buildFuturePresetIso = (daysOffset: number, from: Date = new Date()): string => {
+  const d = new Date(from.getTime());
+  d.setSeconds(0, 0);
   d.setDate(d.getDate() + daysOffset);
-  d.setHours(hour, 0, 0, 0);
   return d.toISOString();
+};
+
+const formatCloseTime = (iso: string): string =>
+  new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+
+/** Close presets, relative to the moment the sheet opens. */
+export const buildClosePresets = (now: Date = new Date()) => {
+  const in1 = buildFuturePresetIso(1, now);
+  const in3 = buildFuturePresetIso(3, now);
+  const in7 = buildFuturePresetIso(7, now);
+  return [
+    { id: 'none', label: 'No deadline', sublabel: 'Stays open until manually closed', iso: '' },
+    { id: '24h', label: `Tomorrow · ${formatCloseTime(in1)}`, sublabel: '24 hours from now', iso: in1 },
+    { id: '3d', label: formatCloseLabel(in3), sublabel: 'In 3 days', iso: in3 },
+    { id: '1w', label: formatCloseLabel(in7), sublabel: 'In 1 week', iso: in7 },
+  ];
+};
+
+/** "8:30 PM" on a YYYY-MM-DD date, in the phone's local time zone. */
+export const buildLocalCloseIso = (isoDate: string, timeLabel?: string): string | null => {
+  const [y, mo, d] = isoDate.split('-').map((n) => parseInt(n, 10));
+  if (!y || !mo || !d) return null;
+  let hh = 20;
+  let mm = 0;
+  const match = (timeLabel || '').trim().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)?$/i);
+  if (match) {
+    hh = parseInt(match[1], 10);
+    mm = parseInt(match[2], 10);
+    const mer = match[3]?.toUpperCase();
+    if (mer === 'PM' && hh < 12) hh += 12;
+    if (mer === 'AM' && hh === 12) hh = 0;
+  }
+  const local = new Date(y, mo - 1, d, hh, mm, 0, 0);
+  return Number.isNaN(local.getTime()) ? null : local.toISOString();
 };
 
 const formatCloseLabel = (iso: string): string => {
@@ -88,15 +124,9 @@ export const CreatePollModal: React.FC<CreatePollModalProps> = ({
     [membersProp, familyState]
   );
 
-  const presets = useMemo(
-    () => [
-      { id: 'none', label: 'No deadline', sublabel: 'Stays open until manually closed', iso: '' },
-      { id: '24h', label: 'Tomorrow · 8:00 PM', sublabel: '24 hours from now', iso: buildFuturePresetIso(1) },
-      { id: '3d', label: `${formatCloseLabel(buildFuturePresetIso(3))}`, sublabel: 'In 3 days', iso: buildFuturePresetIso(3) },
-      { id: '1w', label: `${formatCloseLabel(buildFuturePresetIso(7))}`, sublabel: 'In 1 week', iso: buildFuturePresetIso(7) },
-    ],
-    []
-  );
+  // Rebuilt each time the sheet opens, so "24 hours from now" really is.
+  const [presets, setPresets] = useState(() => buildClosePresets());
+  const [selectedPresetId, setSelectedPresetId] = useState<string | null>('none');
 
   const [question, setQuestion] = useState('');
   const [options, setOptions] = useState<string[]>(['', '']);
@@ -123,6 +153,7 @@ export const CreatePollModal: React.FC<CreatePollModalProps> = ({
       setAllowMultiple(false);
       setClosesText('No deadline');
       setClosesAtIso('');
+      setSelectedPresetId('none');
       const allIds = members.map((m) => m.id);
       setSelectedVoterIds(allIds);
       setWhoCanVote(
@@ -140,7 +171,13 @@ export const CreatePollModal: React.FC<CreatePollModalProps> = ({
     [members]
   );
 
-  const handleSelectPreset = (label: string, iso: string) => {
+  const openClosesSheet = () => {
+    setPresets(buildClosePresets());
+    setShowClosesModal(true);
+  };
+
+  const handleSelectPreset = (id: string, label: string, iso: string) => {
+    setSelectedPresetId(id);
     setClosesText(label);
     setClosesAtIso(iso);
     setShowClosesModal(false);
@@ -461,7 +498,7 @@ export const CreatePollModal: React.FC<CreatePollModalProps> = ({
             <TouchableOpacity
               style={styles.settingActionRow}
               activeOpacity={0.7}
-              onPress={() => setShowClosesModal(true)}
+              onPress={openClosesSheet}
               accessibilityRole="button"
               accessibilityLabel="Change when poll closes"
             >
@@ -549,7 +586,7 @@ export const CreatePollModal: React.FC<CreatePollModalProps> = ({
 
               <View style={styles.sheetCard}>
                 {presets.map((preset, idx) => {
-                  const isSelected = closesText === preset.label;
+                  const isSelected = selectedPresetId === preset.id;
                   const isLast = idx === presets.length - 1;
                   return (
                     <TouchableOpacity
@@ -558,7 +595,7 @@ export const CreatePollModal: React.FC<CreatePollModalProps> = ({
                         styles.sheetRow,
                         !isLast && styles.sheetRowDivider,
                       ]}
-                      onPress={() => handleSelectPreset(preset.label, preset.iso)}
+                      onPress={() => handleSelectPreset(preset.id, preset.label, preset.iso)}
                       activeOpacity={0.7}
                     >
                       <View style={styles.sheetRowTextGroup}>
@@ -602,8 +639,13 @@ export const CreatePollModal: React.FC<CreatePollModalProps> = ({
         {/* Full Date & Time Picker */}
         <DueDateTimeModal
           visible={showCustomDueModal}
-          initialDate={new Date().toISOString().slice(0, 10)}
-          initialTime="8:00 PM"
+          initialDate={(() => {
+            // Opens on tomorrow at the current clock time, like the 24h preset.
+            const d = new Date();
+            d.setDate(d.getDate() + 1);
+            return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+          })()}
+          initialTime={formatCloseTime(new Date().toISOString())}
           onClose={() => setShowCustomDueModal(false)}
           onSave={(_newDate, newFormatted, newTime, isoDate) => {
             const formatted = newTime
@@ -611,9 +653,10 @@ export const CreatePollModal: React.FC<CreatePollModalProps> = ({
               : newFormatted;
             setClosesText(formatted);
             if (isoDate) {
-              const target = new Date(`${isoDate}T20:00:00.000Z`);
-              if (!Number.isNaN(target.getTime())) {
-                setClosesAtIso(target.toISOString());
+              const target = buildLocalCloseIso(isoDate, newTime);
+              if (target) {
+                setClosesAtIso(target);
+                setSelectedPresetId(null);
               }
             }
             setShowCustomDueModal(false);
@@ -809,7 +852,7 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     fontSize: 20,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     color: Colors.white,
     letterSpacing: -0.3,
     textAlign: 'center',
@@ -829,7 +872,7 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: Colors.textSecondary,
     marginBottom: 8,
-    fontFamily: 'Roboto-Medium',
+    fontFamily: Fonts.medium,
   },
   questionInputContainer: {
     backgroundColor: Colors.cardBackground,
@@ -848,7 +891,7 @@ const styles = StyleSheet.create({
   questionInput: {
     color: Colors.white,
     fontSize: 15,
-    fontFamily: 'Roboto-Medium',
+    fontFamily: Fonts.medium,
     padding: 0,
     paddingVertical: 0,
     textAlignVertical: 'center',
@@ -862,7 +905,7 @@ const styles = StyleSheet.create({
   },
   sectionHeaderUpper: {
     fontSize: 12,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     color: Colors.textSecondary,
     letterSpacing: 0.6,
   },
@@ -888,7 +931,7 @@ const styles = StyleSheet.create({
   optionTextInput: {
     color: Colors.white,
     fontSize: 15,
-    fontFamily: 'Roboto-Medium',
+    fontFamily: Fonts.medium,
     flex: 1,
     marginRight: 10,
     padding: 0,
@@ -916,7 +959,7 @@ const styles = StyleSheet.create({
   addOptionText: {
     color: Colors.primary,
     fontSize: 15,
-    fontFamily: 'Roboto-SemiBold',
+    fontFamily: Fonts.semiBold,
   },
   addOptionInputRow: {
     flexDirection: 'row',
@@ -945,7 +988,7 @@ const styles = StyleSheet.create({
   },
   saveOptionText: {
     color: Colors.black,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     fontSize: 13,
   },
   settingsCard: {
@@ -967,7 +1010,7 @@ const styles = StyleSheet.create({
   settingTitle: {
     fontSize: 15,
     color: Colors.white,
-    fontFamily: 'Roboto-Medium',
+    fontFamily: Fonts.medium,
   },
   settingActionRow: {
     flexDirection: 'row',
@@ -991,13 +1034,13 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: '#8FA0B5',
     marginBottom: 3,
-    fontFamily: 'Roboto-Regular',
+    fontFamily: Fonts.regular,
     lineHeight: 16,
   },
   settingValueText: {
     fontSize: 15,
     color: Colors.white,
-    fontFamily: 'Roboto-SemiBold',
+    fontFamily: Fonts.semiBold,
     lineHeight: 20,
   },
   settingChevronWrapper: {
@@ -1031,7 +1074,7 @@ const styles = StyleSheet.create({
   postButtonText: {
     color: Colors.white,
     fontSize: 16,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
   },
   modalOverlay: {
     flex: 1,
@@ -1064,7 +1107,7 @@ const styles = StyleSheet.create({
   },
   sheetTitle: {
     fontSize: 22,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     color: Colors.white,
     marginBottom: 4,
   },
@@ -1094,11 +1137,11 @@ const styles = StyleSheet.create({
   filterChipText: {
     fontSize: 13,
     color: '#C5D2E0',
-    fontFamily: 'Roboto-Medium',
+    fontFamily: Fonts.medium,
   },
   filterChipTextActive: {
     color: Colors.primary,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
   },
   sheetCard: {
     backgroundColor: Colors.cardBackground,
@@ -1128,7 +1171,7 @@ const styles = StyleSheet.create({
   },
   sheetRowTitle: {
     fontSize: 15,
-    fontFamily: 'Roboto-SemiBold',
+    fontFamily: Fonts.semiBold,
     color: Colors.white,
   },
   sheetRowSub: {
@@ -1141,7 +1184,7 @@ const styles = StyleSheet.create({
   },
   sheetRowCustomText: {
     fontSize: 15,
-    fontFamily: 'Roboto-SemiBold',
+    fontFamily: Fonts.semiBold,
     color: Colors.primary,
     flex: 1,
   },
@@ -1176,14 +1219,14 @@ const styles = StyleSheet.create({
   },
   voterAvatarText: {
     fontSize: 15,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
   },
   voterInfoCol: {
     flex: 1,
   },
   voterName: {
     fontSize: 15,
-    fontFamily: 'Roboto-SemiBold',
+    fontFamily: Fonts.semiBold,
     color: Colors.white,
   },
   voterRole: {
@@ -1201,7 +1244,7 @@ const styles = StyleSheet.create({
   sheetDoneBtnText: {
     color: Colors.white,
     fontSize: 16,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
   },
 });
 

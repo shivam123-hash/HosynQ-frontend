@@ -18,7 +18,10 @@ import CommonBtn from '../../../components/CommonBtn';
 import CommonInput from '../../../components/CommonInput';
 import KeyboardAvoidingWrapper from '../../../components/KeyboardAvoidingWrapper';
 import { useAppDispatch, useAppSelector } from '../../../redux';
-import { sendOtp, clearAuthError } from '../../../redux/features/mobileFlow/authSlice';
+import {
+  sendOtp,
+  clearAuthError,
+} from '../../../redux/features/mobileFlow/authSlice';
 import {
   INDIA_COUNTRY_CODE,
   isValidIndianMobile,
@@ -45,10 +48,11 @@ const MobileNumberScreen: React.FC<MobileNumberScreenProps> = ({
   const navigation = useNavigation<AuthNavigationProp<'MobileNumber'>>();
   const dispatch = useAppDispatch();
   const { loading: reduxLoading, error: reduxError } = useAppSelector(
-    (state) => state.auth
+    state => state.auth,
   );
 
-  const [mobileNumber, setMobileNumber] = useState('+91 ');
+  // Empty until a digit is typed, so the "+91  0000000000" placeholder shows.
+  const [mobileNumber, setMobileNumber] = useState('');
   const [localError, setLocalError] = useState<string | null>(null);
 
   const digits = stripIndiaCountryCode(mobileNumber);
@@ -74,7 +78,7 @@ const MobileNumberScreen: React.FC<MobileNumberScreenProps> = ({
 
   const handlePhoneChange = (text: string) => {
     const cleanDigits = stripIndiaCountryCode(text);
-    setMobileNumber(`${INDIA_COUNTRY_CODE} ${cleanDigits}`);
+    setMobileNumber(cleanDigits ? `${INDIA_COUNTRY_CODE} ${cleanDigits}` : '');
 
     // Live validation: wrong first digit or too many digits shows right away.
     setLocalError(validateIndianMobile(cleanDigits, { partial: true }));
@@ -97,7 +101,9 @@ const MobileNumberScreen: React.FC<MobileNumberScreenProps> = ({
     const fullPhoneNumber = toIndianE164(cleanDigits);
 
     try {
-      const res = await dispatch(sendOtp({ phoneNumber: fullPhoneNumber })).unwrap();
+      const res = await dispatch(
+        sendOtp({ phoneNumber: fullPhoneNumber }),
+      ).unwrap();
 
       if (onGetOtp) {
         onGetOtp(res);
@@ -109,12 +115,16 @@ const MobileNumberScreen: React.FC<MobileNumberScreenProps> = ({
           resendCooldownSeconds: res.resendCooldownSeconds || 60,
         });
       }
-    } catch {
-    }
+    } catch {}
   };
 
   return (
-    <View style={[styles.container, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
+    <View
+      style={[
+        styles.container,
+        { paddingTop: insets.top, paddingBottom: insets.bottom },
+      ]}
+    >
       <StatusBar barStyle="light-content" />
 
       {/* Top Header with Orange Round Back Button */}
@@ -157,8 +167,12 @@ const MobileNumberScreen: React.FC<MobileNumberScreenProps> = ({
             maxLength={18}
             activeBackgroundColor={Colors.cardBackground}
             inactiveBackgroundColor="transparent"
-            activeBorderColor={errorMessage ? Colors.authError : Colors.inputActiveBorder}
-            inactiveBorderColor={errorMessage ? Colors.authError : Colors.border}
+            activeBorderColor={
+              errorMessage ? Colors.authError : Colors.inputActiveBorder
+            }
+            inactiveBorderColor={
+              errorMessage ? Colors.authError : Colors.border
+            }
             textColor={Colors.text}
             placeholderTextColor={Colors.textSecondary}
             inputContainerStyle={styles.inputContainerCustom}
@@ -167,7 +181,12 @@ const MobileNumberScreen: React.FC<MobileNumberScreenProps> = ({
           {/* Error Message if any */}
           {errorMessage ? (
             <View style={styles.errorRow}>
-              <Feather name="alert-circle" size={16} color={Colors.authError} style={styles.errorIcon} />
+              <Feather
+                name="alert-circle"
+                size={16}
+                color={Colors.authError}
+                style={styles.errorIcon}
+              />
               <Text style={styles.errorText}>{errorMessage}</Text>
             </View>
           ) : null}
@@ -178,8 +197,12 @@ const MobileNumberScreen: React.FC<MobileNumberScreenProps> = ({
             onPress={handleGetOtp}
             loading={loading}
             disabled={isButtonDisabled}
-            backgroundColor={!isButtonDisabled ? Colors.primary : Colors.authButtonDisabledBg}
-            textColor={!isButtonDisabled ? Colors.white : Colors.authButtonDisabledText}
+            backgroundColor={
+              !isButtonDisabled ? Colors.primary : Colors.authButtonDisabledBg
+            }
+            textColor={
+              !isButtonDisabled ? Colors.white : Colors.authButtonDisabledText
+            }
             height={56}
             borderRadius={28}
             marginTop={errorMessage ? 14 : 20}

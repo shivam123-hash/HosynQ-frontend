@@ -11,6 +11,8 @@ import tasksReducer from '../src/redux/features/tasks/tasksSlice';
 import listsReducer from '../src/redux/features/lists/listsSlice';
 import calendarReducer from '../src/redux/features/calendar/calendarSlice';
 import apiClient from '../src/services/apiClient';
+import nacl from 'tweetnacl';
+import { base64ToBytes, bytesToBase64, utf8Decode } from '../src/services/justUsCrypto';
 import chatServices from '../src/services/chatServices';
 import {
   ChatsScreen,
@@ -107,6 +109,8 @@ beforeEach(() => {
   // Any non-chat API call (e.g. family fetches) must never hit the network
   jest.spyOn(apiClient, 'get').mockRejectedValue(new Error('offline in tests'));
   jest.spyOn(apiClient, 'post').mockRejectedValue(new Error('offline in tests'));
+  // Just Us key upload (PUT /chat/key)
+  jest.spyOn(apiClient, 'put').mockResolvedValue({ data: { success: true } } as any);
   jest.spyOn(console, 'log').mockImplementation(() => {});
 
   mockedChat.getThreads.mockResolvedValue({
@@ -755,6 +759,84 @@ describe('Chat Flow & Screens (CHT-01 through CHT-11)', () => {
     expect(texts).toContain('Yes! Lonavala for the weekend?');
     expect(texts).toContain('Booked the table for Saturday. Don’t tell the kids!');
     expect(texts).toContain('Perfect. I’ll ask Dadi to babysit.');
+  });
+
+  it('JustUsModal: lock button sends a quick message encrypted, shield opens an in-app sheet', async () => {
+    mockedChat.getMessages.mockResolvedValue(messagesResponse([]) as any);
+    mockedChat.sendMessage.mockResolvedValue({ success: true, message: null } as any);
+    const rohanPhone = nacl.box.keyPair();
+    const rohanKey = bytesToBase64(rohanPhone.publicKey);
+
+    const renderer = await renderWithProvider(
+      <JustUsModal
+        visible={true}
+        onClose={jest.fn()}
+        threadId="thread-ju"
+        partner={{ memberId: 'rohan', fullName: 'Rohan', publicKey: rohanKey }}
+        isAvailable={true}
+      />
+    );
+    const button = (label: string) =>
+      renderer.root
+        .findAllByType(TouchableOpacity)
+        .find((b) => b.props.accessibilityLabel === label)!;
+    const allTexts = () =>
+      renderer.root.findAllByType(Text).map((t) => [].concat(t.props.children).join(''));
+
+    // Left shield: an in-app sheet, not a native alert
+    await ReactTestRenderer.act(async () => button('About Just Us').props.onPress());
+    expect(allTexts()).toContain('Just Us is private');
+
+    // Right lock: the quick messages list, same as Family chat
+    await ReactTestRenderer.act(async () => button('Quick messages').props.onPress());
+    const onMyWay = renderer.root
+      .findAllByType(TouchableOpacity)
+      .find((b) =>
+        b.findAllByType(Text).some((t) => [].concat(t.props.children).join('') === 'On my way')
+      )!;
+    expect(onMyWay).toBeTruthy();
+    await ReactTestRenderer.act(async () => onMyWay.props.onPress());
+
+    expect(mockedChat.sendMessage).toHaveBeenCalledTimes(1);
+    const [threadId, payload] = mockedChat.sendMessage.mock.calls[0] as any[];
+    expect(threadId).toBe('thread-ju');
+    // Only the encrypted envelope goes to the server, never plain text
+    expect(payload.text).toBeUndefined();
+    expect(typeof payload.ciphertext).toBe('string');
+    expect(payload.ciphertext).not.toContain('On my way');
+    // ...and only Rohan's phone (or mine) can open it
+    const env = JSON.parse(payload.ciphertext);
+    const opened = nacl.box.open(
+      base64ToBytes(env.c)!,
+      base64ToBytes(env.n)!,
+      base64ToBytes(env.s)!,
+      rohanPhone.secretKey
+    );
+    expect(utf8Decode(opened!)).toBe('On my way');
+  });
+
+  it('JustUsModal: does not send until the partner has a key', async () => {
+    mockedChat.getMessages.mockResolvedValue(messagesResponse([]) as any);
+    const renderer = await renderWithProvider(
+      <JustUsModal
+        visible={true}
+        onClose={jest.fn()}
+        threadId="thread-ju"
+        partner={{ memberId: 'rohan', fullName: 'Rohan', publicKey: null }}
+        isAvailable={true}
+      />
+    );
+    const button = (label: string) =>
+      renderer.root.findAllByType(TouchableOpacity).find((b) => b.props.accessibilityLabel === label)!;
+    await ReactTestRenderer.act(async () => button('Quick messages').props.onPress());
+    const onMyWay = renderer.root
+      .findAllByType(TouchableOpacity)
+      .find((b) => b.findAllByType(Text).some((t) => [].concat(t.props.children).join('') === 'On my way'))!;
+    await ReactTestRenderer.act(async () => onMyWay.props.onPress());
+
+    expect(mockedChat.sendMessage).not.toHaveBeenCalled();
+    const all = renderer.root.findAllByType(Text).map((t) => [].concat(t.props.children).join(''));
+    expect(all).toContain('Waiting for Rohan');
   });
 
   it('renders JustUsModal (CHT-11) in unavailable decision mode', async () => {

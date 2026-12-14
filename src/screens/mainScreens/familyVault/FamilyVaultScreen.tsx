@@ -22,6 +22,8 @@ import {
   VaultItemApi,
 } from '../../../services/vaultServices';
 import { VaultHomeSkeleton } from '../../../components/SkeletonLoader';
+import FadeInView from '../../../components/FadeInView';
+import { isCacheFresh } from '../../../redux/cacheFreshness';
 import CircleThreeDotsLoader from '../../../components/CircleThreeDotsLoader';
 import AddEditVaultItemModal from './AddEditVaultItemModal';
 import {
@@ -104,6 +106,14 @@ export const FamilyVaultScreen: React.FC<FamilyVaultScreenProps> = ({
   // drew, redrew and redrew within a second, which read as a flicker.
   useEffect(() => {
     if (homeOverride || (isJestTestEnv() && vaultState.hasLoadedHome)) return;
+    // Cached Vault shows at once; call the API only when missing, older than a
+    // minute, or an item was added/edited/removed.
+    if (
+      vaultState.home &&
+      isCacheFresh(vaultState.homeFetchedAt, vaultState.homeStale)
+    ) {
+      return;
+    }
     const cancel = scheduleVaultAfterTransition(() => {
       dispatch(fetchVaultHomeThunk(30));
       if (members.length === 0 && !isJestTestEnv()) {
@@ -146,6 +156,8 @@ export const FamilyVaultScreen: React.FC<FamilyVaultScreenProps> = ({
   }, [dispatch, searchOpen, searchQuery]);
 
   const home = homeOverride || vaultState.home;
+  // Each open, sections slide down into place one after another (like Home).
+  const animateEntrance = !homeOverride && !isJestTestEnv();
   const isInitialLoading =
     !homeOverride &&
     !home &&
@@ -441,6 +453,7 @@ export const FamilyVaultScreen: React.FC<FamilyVaultScreenProps> = ({
             </View>
           )}
 
+          <FadeInView index={0} enabled={animateEntrance}>
           {urgentItem && (
             <View style={styles.alertBanner}>
               <Feather name="alert-triangle" size={18} color="#F7C08E" />
@@ -463,6 +476,8 @@ export const FamilyVaultScreen: React.FC<FamilyVaultScreenProps> = ({
             </View>
           )}
 
+          </FadeInView>
+          <FadeInView index={1} enabled={animateEntrance}>
           <View style={styles.grid}>
             {categoryCards.map((cat) => (
               <TouchableOpacity
@@ -482,6 +497,8 @@ export const FamilyVaultScreen: React.FC<FamilyVaultScreenProps> = ({
             ))}
           </View>
 
+          </FadeInView>
+          <FadeInView index={2} enabled={animateEntrance}>
           <Text style={styles.sectionHeading}>RECENTLY ADDED</Text>
           {recentItems.length === 0 ? (
             <View style={styles.emptyCard}>
@@ -549,6 +566,7 @@ export const FamilyVaultScreen: React.FC<FamilyVaultScreenProps> = ({
               })}
             </View>
           )}
+          </FadeInView>
         </ScrollView>
       )}
 

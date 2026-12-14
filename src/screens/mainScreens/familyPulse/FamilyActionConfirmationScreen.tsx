@@ -8,6 +8,7 @@ import {
 } from './FamilyActionConfirmationModal';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../../../navigation/types';
+import { Fonts } from '../../../units';
 
 export type FamilyActionConfirmationScreenProps = Partial<
   NativeStackScreenProps<RootStackParamList, 'FamilyActionConfirmation'>
@@ -166,7 +167,7 @@ const styles = StyleSheet.create({
   },
   variantTabText: {
     fontSize: 12,
-    fontFamily: 'Roboto-SemiBold',
+    fontFamily: Fonts.semiBold,
     color: '#8A9BAE',
   },
   variantTabTextActive: {

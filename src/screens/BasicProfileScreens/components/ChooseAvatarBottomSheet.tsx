@@ -44,6 +44,10 @@ export interface ChooseAvatarBottomSheetProps {
   loading?: boolean;
   onClose: () => void;
   onSaveAvatar: (avatar: AvatarSelection) => void | Promise<void>;
+  /** Copy overrides, e.g. when choosing an avatar for a child instead of yourself. */
+  subtitle?: string;
+  photoCaption?: string;
+  initialCaption?: string;
 }
 
 const ChooseAvatarBottomSheet: React.FC<ChooseAvatarBottomSheetProps> = ({
@@ -53,6 +57,9 @@ const ChooseAvatarBottomSheet: React.FC<ChooseAvatarBottomSheetProps> = ({
   loading = false,
   onClose,
   onSaveAvatar,
+  subtitle = 'Use a photo, or keep your initial on a colour.',
+  photoCaption = 'Your photo',
+  initialCaption = 'Your initial',
 }) => {
   const [selectedAvatar, setSelectedAvatar] = useState<AvatarSelection | null>(
     currentAvatar || null
@@ -162,9 +169,7 @@ const ChooseAvatarBottomSheet: React.FC<ChooseAvatarBottomSheetProps> = ({
 
           {/* Title & Subtitle */}
           <Text style={styles.title}>Choose an avatar</Text>
-          <Text style={styles.subtitle}>
-            Use a photo, or keep your initial on a colour.
-          </Text>
+          <Text style={styles.subtitle}>{subtitle}</Text>
 
           {/* Live preview of what will be saved: the picked photo, or the initial on the picked colour */}
           <View style={styles.previewWrapper} testID="avatar-preview">
@@ -187,7 +192,7 @@ const ChooseAvatarBottomSheet: React.FC<ChooseAvatarBottomSheetProps> = ({
               )}
             </View>
             <Text style={styles.previewCaption}>
-              {selectedAvatar?.type === 'image' ? 'Your photo' : 'Your initial'}
+              {selectedAvatar?.type === 'image' ? photoCaption : initialCaption}
             </Text>
           </View>
 

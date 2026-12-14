@@ -1,4 +1,5 @@
 import { createSlice, createAsyncThunk, PayloadAction } from '@reduxjs/toolkit';
+import { isMutationFulfilled } from '../../cacheFreshness';
 import pulseServices, {
   AppreciationFilter,
   CreateAppreciationPayload,
@@ -42,6 +43,10 @@ export interface PulseState {
   reactionRollbacks: Record<string, PulseReactionsSummary>;
   pollRollbacks: Record<string, PulsePollApiItem>;
   hasLoadedHome: boolean;
+  /** When /pulse home last arrived; with homeStale decides if opening Pulse calls the API again. */
+  homeFetchedAt: number | null;
+  /** Something changed that the cached home doesn't show yet. */
+  homeStale: boolean;
   hasLoadedAppreciations: boolean;
   hasLoadedActivePolls: boolean;
   hasLoadedClosedPolls: boolean;
@@ -75,6 +80,8 @@ const initialState: PulseState = {
   reactionRollbacks: {},
   pollRollbacks: {},
   hasLoadedHome: false,
+  homeFetchedAt: null,
+  homeStale: false,
   hasLoadedAppreciations: false,
   hasLoadedActivePolls: false,
   hasLoadedClosedPolls: false,
@@ -90,6 +97,13 @@ const initialState: PulseState = {
   uploadingPhoto: false,
   error: null,
 };
+
+/** Remove-reaction thunks take an id, or `{ id, memberId }` to act for a dependent child. */
+export type PulseReactionTargetArg = string | { id: string; memberId?: string };
+const targetArgId = (arg: PulseReactionTargetArg) =>
+  typeof arg === 'string' ? arg : arg.id;
+const targetArgMemberId = (arg: PulseReactionTargetArg) =>
+  typeof arg === 'string' ? undefined : arg.memberId;
 
 const extractErrorMessage = (err: any, fallback: string): string => {
   const msg = err?.response?.data?.message || err?.message || fallback;
@@ -114,10 +128,10 @@ export const setTodayMoodThunk = createAsyncThunk<
   PulseMoodsSummary,
   SetTodayMoodPayload,
   { rejectValue: string }
->('pulse/setTodayMood', async (payload, { dispatch, rejectWithValue }) => {
+>('pulse/setTodayMood', async (payload, { rejectWithValue }) => {
   try {
     const res = await pulseServices.setTodayMood(payload);
-    dispatch(fetchPulseHomeThunk());
+    // The answer already carries every member's mood for today: no home reload.
     return res.moods;
   } catch (err: any) {
     return rejectWithValue(extractErrorMessage(err, 'Failed to update today’s mood.'));
@@ -164,14 +178,14 @@ export const fetchAppreciationsThunk = createAsyncThunk<
 /** 6. React to an appreciation */
 export const reactToAppreciationThunk = createAsyncThunk<
   { id: string; reactions: PulseReactionsSummary },
-  { id: string; reaction: string },
+  { id: string; reaction: string; memberId?: string },
   { rejectValue: string }
->('pulse/reactAppreciation', async ({ id, reaction }, { rejectWithValue }) => {
+>('pulse/reactAppreciation', async ({ id, reaction, memberId }, { rejectWithValue }) => {
   if (!isUUID(id)) {
     return rejectWithValue('Invalid appreciation ID.');
   }
   try {
-    const res = await pulseServices.reactToAppreciation(id, reaction);
+    const res = await pulseServices.reactToAppreciation(id, reaction, memberId);
     return { id, reactions: res.reactions };
   } catch (err: any) {
     return rejectWithValue(extractErrorMessage(err, 'Failed to update reaction.'));
@@ -181,14 +195,15 @@ export const reactToAppreciationThunk = createAsyncThunk<
 /** 7. Remove my reaction from an appreciation */
 export const removeAppreciationReactionThunk = createAsyncThunk<
   { id: string; reactions: PulseReactionsSummary },
-  string,
+  PulseReactionTargetArg,
   { rejectValue: string }
->('pulse/removeAppreciationReaction', async (id, { rejectWithValue }) => {
+>('pulse/removeAppreciationReaction', async (arg, { rejectWithValue }) => {
+  const id = targetArgId(arg);
   if (!isUUID(id)) {
     return rejectWithValue('Invalid appreciation ID.');
   }
   try {
-    const res = await pulseServices.removeAppreciationReaction(id);
+    const res = await pulseServices.removeAppreciationReaction(id, targetArgMemberId(arg));
     return { id, reactions: res.reactions };
   } catch (err: any) {
     return rejectWithValue(extractErrorMessage(err, 'Failed to remove reaction.'));
@@ -267,14 +282,14 @@ export const fetchPollResultsThunk = createAsyncThunk<
 /** 12. Vote on a poll */
 export const voteOnPollThunk = createAsyncThunk<
   PulsePollApiItem,
-  { pollId: string; optionIds: string[] },
+  { pollId: string; optionIds: string[]; memberId?: string },
   { rejectValue: string }
->('pulse/votePoll', async ({ pollId, optionIds }, { dispatch, rejectWithValue }) => {
+>('pulse/votePoll', async ({ pollId, optionIds, memberId }, { dispatch, rejectWithValue }) => {
   if (!isUUID(pollId)) {
     return rejectWithValue('Invalid poll ID.');
   }
   try {
-    const res = await pulseServices.voteOnPoll(pollId, optionIds);
+    const res = await pulseServices.voteOnPoll(pollId, optionIds, memberId);
     dispatch(fetchPulseHomeThunk());
     return res.poll;
   } catch (err: any) {
@@ -424,14 +439,14 @@ export const uploadMilestonePhotoThunk = createAsyncThunk<
 /** 21. React to a milestone */
 export const reactToMilestoneThunk = createAsyncThunk<
   { id: string; reactions: PulseReactionsSummary },
-  { id: string; reaction: string },
+  { id: string; reaction: string; memberId?: string },
   { rejectValue: string }
->('pulse/reactMilestone', async ({ id, reaction }, { rejectWithValue }) => {
+>('pulse/reactMilestone', async ({ id, reaction, memberId }, { rejectWithValue }) => {
   if (!isUUID(id)) {
     return rejectWithValue('Invalid milestone ID.');
   }
   try {
-    const res = await pulseServices.reactToMilestone(id, reaction);
+    const res = await pulseServices.reactToMilestone(id, reaction, memberId);
     return { id, reactions: res.reactions };
   } catch (err: any) {
     return rejectWithValue(extractErrorMessage(err, 'Failed to react to milestone.'));
@@ -441,14 +456,15 @@ export const reactToMilestoneThunk = createAsyncThunk<
 /** 23. Remove my reaction from a milestone */
 export const removeMilestoneReactionThunk = createAsyncThunk<
   { id: string; reactions: PulseReactionsSummary },
-  string,
+  PulseReactionTargetArg,
   { rejectValue: string }
->('pulse/removeMilestoneReaction', async (id, { rejectWithValue }) => {
+>('pulse/removeMilestoneReaction', async (arg, { rejectWithValue }) => {
+  const id = targetArgId(arg);
   if (!isUUID(id)) {
     return rejectWithValue('Invalid milestone ID.');
   }
   try {
-    const res = await pulseServices.removeMilestoneReaction(id);
+    const res = await pulseServices.removeMilestoneReaction(id, targetArgMemberId(arg));
     return { id, reactions: res.reactions };
   } catch (err: any) {
     return rejectWithValue(extractErrorMessage(err, 'Failed to remove milestone reaction.'));
@@ -498,6 +514,31 @@ const mergePollIntoLists = (
   }
 };
 
+export interface PulseReactionReceivedPayload {
+  kind: 'appreciation' | 'milestone';
+  id: string;
+  actorMemberId?: string;
+  myMemberId?: string;
+  reactions: {
+    total: number;
+    counts: Array<{ reaction: string; count: number }>;
+    memberIds?: string[];
+  };
+}
+
+/** Takes the family's new counts but keeps this device's own `mine`. */
+const mergeRemoteReactions = (
+  current: PulseReactionsSummary | null | undefined,
+  incoming: PulseReactionReceivedPayload['reactions']
+): PulseReactionsSummary =>
+  ({
+    ...(current || {}),
+    total: incoming.total,
+    counts: incoming.counts || [],
+    memberIds: incoming.memberIds ?? current?.memberIds,
+    mine: current?.mine ?? null,
+  } as PulseReactionsSummary);
+
 const pulseSlice = createSlice({
   name: 'pulse',
   initialState,
@@ -511,6 +552,39 @@ const pulseSlice = createSlice({
     ) => {
       state.selectedPoll = action.payload;
     },
+    /** Live reaction from another family member (socket). Patches only that one item; no refetch. */
+    pulseReactionReceived: (
+      state,
+      action: PayloadAction<PulseReactionReceivedPayload>
+    ) => {
+      const { kind, id, actorMemberId, myMemberId, reactions } = action.payload;
+      if (!id || !reactions) return;
+      // My own change is already applied from the API response.
+      if (actorMemberId && myMemberId && actorMemberId === myMemberId) return;
+
+      if (kind === 'appreciation') {
+        const idx = state.appreciations.findIndex((a) => a.id === id);
+        if (idx >= 0) {
+          const item = state.appreciations[idx];
+          item.reactions = mergeRemoteReactions(item.reactions, reactions);
+        }
+        const latest = state.home?.latestAppreciation;
+        if (latest && latest.id === id) {
+          latest.reactions = mergeRemoteReactions(latest.reactions, reactions);
+        }
+        return;
+      }
+
+      const idx = state.milestones.findIndex((m) => m.id === id);
+      if (idx >= 0) {
+        const item = state.milestones[idx];
+        item.reactions = mergeRemoteReactions(item.reactions, reactions);
+      }
+      const latest = state.home?.latestMilestone;
+      if (latest && latest.id === id) {
+        latest.reactions = mergeRemoteReactions(latest.reactions, reactions);
+      }
+    },
   },
   extraReducers: (builder) => {
     builder
@@ -523,6 +597,8 @@ const pulseSlice = createSlice({
         state.loadingHome = false;
         state.hasLoadedHome = true;
         state.home = action.payload;
+        state.homeFetchedAt = Date.now();
+        state.homeStale = false;
       })
       .addCase(fetchPulseHomeThunk.rejected, (state, action) => {
         state.loadingHome = false;
@@ -590,7 +666,9 @@ const pulseSlice = createSlice({
 
       // 6 & 7. Appreciation reactions (optimistic with rollback on error)
       .addCase(reactToAppreciationThunk.pending, (state, action) => {
-        const { id, reaction } = action.meta.arg;
+        const { id, reaction, memberId } = action.meta.arg;
+        // Acting for a child: their old reaction isn't known here, so wait for the server summary.
+        if (memberId) return;
         const target =
           state.appreciations.find((a) => a.id === id) ||
           (state.home?.latestAppreciation?.id === id
@@ -643,7 +721,8 @@ const pulseSlice = createSlice({
         state.error = action.payload || 'Failed to update reaction.';
       })
       .addCase(removeAppreciationReactionThunk.pending, (state, action) => {
-        const id = action.meta.arg;
+        const id = targetArgId(action.meta.arg);
+        if (targetArgMemberId(action.meta.arg)) return;
         const target =
           state.appreciations.find((a) => a.id === id) ||
           (state.home?.latestAppreciation?.id === id
@@ -676,7 +755,7 @@ const pulseSlice = createSlice({
         }
       })
       .addCase(removeAppreciationReactionThunk.rejected, (state, action) => {
-        const id = action.meta.arg;
+        const id = targetArgId(action.meta.arg);
         const prev = state.reactionRollbacks[id];
         if (prev) {
           state.appreciations = state.appreciations.map((a) =>
@@ -774,7 +853,9 @@ const pulseSlice = createSlice({
 
       // 12 & 13. Vote / Close poll (optimistic vote with rollback on error)
       .addCase(voteOnPollThunk.pending, (state, action) => {
-        const { pollId, optionIds } = action.meta.arg;
+        const { pollId, optionIds, memberId } = action.meta.arg;
+        // A child's vote: the server's poll (with that child's choice) replaces it on success.
+        if (memberId) return;
         const target =
           (state.selectedPoll?.id === pollId ? state.selectedPoll : null) ||
           state.activePolls.find((p) => p.id === pollId) ||
@@ -923,7 +1004,9 @@ const pulseSlice = createSlice({
 
       // 21 & 23. Milestone reactions (optimistic with rollback)
       .addCase(reactToMilestoneThunk.pending, (state, action) => {
-        const { id, reaction } = action.meta.arg;
+        const { id, reaction, memberId } = action.meta.arg;
+        // Acting for a child: their old reaction isn't known here, so wait for the server summary.
+        if (memberId) return;
         const target =
           state.milestones.find((m) => m.id === id) ||
           (state.home?.latestMilestone?.id === id
@@ -976,7 +1059,8 @@ const pulseSlice = createSlice({
         state.error = action.payload || 'Failed to react to milestone.';
       })
       .addCase(removeMilestoneReactionThunk.pending, (state, action) => {
-        const id = action.meta.arg;
+        const id = targetArgId(action.meta.arg);
+        if (targetArgMemberId(action.meta.arg)) return;
         const target =
           state.milestones.find((m) => m.id === id) ||
           (state.home?.latestMilestone?.id === id
@@ -1009,7 +1093,7 @@ const pulseSlice = createSlice({
         }
       })
       .addCase(removeMilestoneReactionThunk.rejected, (state, action) => {
-        const id = action.meta.arg;
+        const id = targetArgId(action.meta.arg);
         const prev = state.reactionRollbacks[id];
         if (prev) {
           state.milestones = state.milestones.map((m) =>
@@ -1033,8 +1117,34 @@ const pulseSlice = createSlice({
           state.home.latestMilestone = null;
         }
       });
+
+    // Posts, polls, milestones or mood changed → refresh Pulse home on next open.
+    // Reactions and votes patch the cached home themselves, so they don't count.
+    builder.addMatcher(
+      isMutationFulfilled('pulse', [
+        'pulse/fetchHome',
+        'pulse/fetchAppreciations',
+        'pulse/fetchPolls',
+        'pulse/fetchPollResults',
+        'pulse/fetchMilestones',
+        'pulse/fetchLifeProfileMilestones',
+        'pulse/reactAppreciation',
+        'pulse/removeAppreciationReaction',
+        'pulse/reactMilestone',
+        'pulse/removeMilestoneReaction',
+        'pulse/votePoll',
+        'pulse/setTodayMood',
+      ]),
+      (state) => {
+        state.homeStale = true;
+      }
+    );
   },
 });
 
-export const { clearPulseError, setSelectedPollLocal } = pulseSlice.actions;
+export const {
+  clearPulseError,
+  setSelectedPollLocal,
+  pulseReactionReceived,
+} = pulseSlice.actions;
 export default pulseSlice.reducer;

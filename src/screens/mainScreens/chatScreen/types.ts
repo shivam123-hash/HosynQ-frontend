@@ -61,7 +61,7 @@ export interface QuickMessageItem {
 
 export interface SelectableShareItem {
   id: string;
-  type: 'task' | 'event' | 'list';
+  type: 'task' | 'event' | 'list' | 'poll';
   title: string;
   subtitle: string;
   iconName: string;

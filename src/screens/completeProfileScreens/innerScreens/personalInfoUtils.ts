@@ -6,6 +6,8 @@ export interface PersonalInfoInputFormData {
   // Common ABOUT YOU
   fullName: string;
   nickname: string;
+  /** 10 digits, no +91. Shown with Verify; verified through auth/phone/attach, not saved in this section. */
+  phoneNumber: string;
   email: string;
   familyRole: string;
   gender: string;
@@ -106,6 +108,7 @@ export interface PersonalInfoInputFormData {
 export const DEFAULT_PERSONAL_INPUT_DATA: PersonalInfoInputFormData = {
   fullName: '',
   nickname: '',
+  phoneNumber: '',
   email: '',
   familyRole: '',
   gender: '',

@@ -47,6 +47,11 @@ import { TaskDetailModal } from '../tasksScreen/components';
 import { TaskItem } from '../tasksScreen/types';
 import { isUUID } from '../tasksScreen/taskApiHelpers';
 import { ListDetailModal } from '../tasksScreen/components';
+import PollResultsModal from '../familyPulse/PollResultsModal';
+import {
+  fetchPollResultsThunk,
+  setSelectedPollLocal,
+} from '../../../redux/features/pulse/pulseSlice';
 import { ListGroup } from '../tasksScreen/types';
 import { mapApiListSummaryToUiList } from '../tasksScreen/listApiHelpers';
 import { deleteList } from '../../../redux/features/lists/listsSlice';
@@ -151,6 +156,7 @@ export const ChatConversationModal: React.FC<ChatConversationModalProps> = ({
   // Direct-to-Direct detail modals states (Zero flicker / stay inside chat)
   const [selectedTaskForDetail, setSelectedTaskForDetail] = useState<TaskItem | null>(null);
   const [selectedListForDetail, setSelectedListForDetail] = useState<ListGroup | null>(null);
+  const [selectedPollIdForDetail, setSelectedPollIdForDetail] = useState<string | null>(null);
   const [selectedEventForDetail, setSelectedEventForDetail] = useState<CalendarEvent | null>(null);
 
   // Active thread ID resolution: Always resolve real backend UUID (never stay stuck on placeholder 'family')
@@ -338,7 +344,13 @@ export const ChatConversationModal: React.FC<ChatConversationModalProps> = ({
 
       const clientId = generateUUID();
       const itemType =
-        item.type === 'task' ? 'TASK' : item.type === 'event' ? 'EVENT' : 'LIST';
+        item.type === 'task'
+          ? 'TASK'
+          : item.type === 'event'
+          ? 'EVENT'
+          : item.type === 'poll'
+          ? 'POLL'
+          : 'LIST';
 
       (dispatch(
         sendChatMessage({
@@ -440,6 +452,11 @@ export const ChatConversationModal: React.FC<ChatConversationModalProps> = ({
               itemCount: card?.list?.totalCount || 0,
             };
         setSelectedListForDetail(listData);
+      } else if (item.type === 'POLL') {
+        // Show the shared card's poll at once, then load the latest tally.
+        if (card?.poll) dispatch(setSelectedPollLocal(card.poll));
+        setSelectedPollIdForDetail(item.id);
+        if (isUUID(item.id)) dispatch(fetchPollResultsThunk(item.id));
       } else if (item.type === 'EVENT') {
         const found = calendarState?.feed?.events?.find((e: any) => e.id === item.id);
         const eventData: CalendarEvent = found
@@ -827,7 +844,9 @@ export const ChatConversationModal: React.FC<ChatConversationModalProps> = ({
           ? 'event'
           : msg.item?.type === 'LIST'
             ? 'list'
-            : 'task';
+            : msg.item?.type === 'POLL'
+              ? 'poll'
+              : 'task';
       return (
         <View style={styles.sharedCardUnavailable}>
           <Text style={styles.sharedCardUnavailableText}>
@@ -930,6 +949,70 @@ export const ChatConversationModal: React.FC<ChatConversationModalProps> = ({
             <Text style={styles.markDoneBtnText}>
               {task.done ? 'Completed · View task' : 'View task'}
             </Text>
+          </View>
+        </TouchableOpacity>
+      );
+    }
+
+    if (card.type === 'POLL' && card.poll) {
+      const pl = card.poll;
+      const closed = String(pl.status || '').toUpperCase() === 'CLOSED';
+      const mine = new Set<string>(pl.myOptionIds || []);
+      const options: any[] = (pl.options || []).slice(0, 3);
+      const moreCount = Math.max(0, (pl.options || []).length - options.length);
+      return (
+        <TouchableOpacity
+          style={styles.sharedCardPoll}
+          onPress={() => handleCardAction(msg)}
+          activeOpacity={0.85}
+          accessibilityRole="button"
+          accessibilityLabel={`Poll: ${pl.question}`}
+        >
+          <View style={styles.sharedTagRow}>
+            <Feather
+              name="bar-chart-2"
+              size={14}
+              color={Colors.primary}
+              style={styles.sharedTagIcon}
+            />
+            <Text style={styles.sharedTagPoll}>{closed ? 'POLL · CLOSED' : 'POLL'}</Text>
+          </View>
+          <Text style={styles.sharedItemTitle}>{pl.question}</Text>
+          {options.map((opt) => {
+            const isMine = mine.has(opt.id);
+            return (
+              <View key={opt.id} style={styles.pollCardOption}>
+                <View style={styles.pollCardOptionRow}>
+                  <Text
+                    style={[styles.pollCardOptionText, isMine && styles.pollCardOptionTextMine]}
+                    numberOfLines={1}
+                  >
+                    {opt.label}
+                    {isMine ? '  ✓' : ''}
+                  </Text>
+                  <Text style={styles.pollCardOptionPct}>{opt.percent || 0}%</Text>
+                </View>
+                <View style={styles.pollCardTrack}>
+                  <View
+                    style={[
+                      styles.pollCardFill,
+                      isMine && styles.pollCardFillMine,
+                      { width: `${Math.min(100, opt.percent || 0)}%` },
+                    ]}
+                  />
+                </View>
+              </View>
+            );
+          })}
+          {moreCount > 0 && (
+            <Text style={styles.sharedItemSubtitle}>+{moreCount} more option{moreCount === 1 ? '' : 's'}</Text>
+          )}
+          <Text style={styles.pollCardFooter}>
+            {pl.voterCount || 0} of {pl.eligibleCount || 0} voted
+          </Text>
+          <View style={styles.openPollBtn}>
+            <Text style={styles.openListBtnText}>{closed ? 'See results' : 'Open poll'}</Text>
+            <Feather name="arrow-right" size={14} color={Colors.white} style={styles.openPollBtnIcon} />
           </View>
         </TouchableOpacity>
       );
@@ -1344,6 +1427,20 @@ export const ChatConversationModal: React.FC<ChatConversationModalProps> = ({
               }
             }}
           />
+
+          {/* Shared poll: results on top of chat; refresh the card tally on close */}
+          {Boolean(selectedPollIdForDetail) && (
+            <PollResultsModal
+              visible
+              pollId={selectedPollIdForDetail}
+              onClose={() => {
+                setSelectedPollIdForDetail(null);
+                if (activeThreadId) {
+                  dispatch(fetchChatMessages({ threadId: activeThreadId }));
+                }
+              }}
+            />
+          )}
 
           {/* Direct-to-Direct Event Detail Modal (Zero-flicker on top of chat) */}
           <EventDetailModal
@@ -1820,6 +1917,77 @@ const styles = StyleSheet.create({
     borderColor: Colors.accentTeal,
     padding: 16,
     width: 260,
+  },
+  sharedCardPoll: {
+    backgroundColor: Colors.cardElevated,
+    borderRadius: 20,
+    borderWidth: 1.5,
+    borderColor: Colors.primary,
+    padding: 16,
+    width: 270,
+  },
+  sharedTagPoll: {
+    fontSize: 11,
+    fontFamily: 'Roboto-Bold',
+    color: Colors.primary,
+    letterSpacing: 0.8,
+  },
+  pollCardOption: {
+    marginTop: 10,
+  },
+  pollCardOptionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 6,
+  },
+  pollCardOptionText: {
+    flex: 1,
+    fontSize: 13,
+    fontFamily: 'Roboto-Regular',
+    color: Colors.white,
+    marginRight: 8,
+  },
+  pollCardOptionTextMine: {
+    fontFamily: 'Roboto-Medium',
+    color: Colors.primary,
+  },
+  pollCardOptionPct: {
+    fontSize: 12,
+    fontFamily: 'Roboto-Medium',
+    color: '#8A97AB',
+  },
+  pollCardTrack: {
+    height: 5,
+    backgroundColor: Colors.surfaceNavyDark,
+    borderRadius: 3,
+    overflow: 'hidden',
+  },
+  pollCardFill: {
+    height: '100%',
+    borderRadius: 3,
+    backgroundColor: '#7D8DA6',
+  },
+  pollCardFillMine: {
+    backgroundColor: Colors.primary,
+  },
+  pollCardFooter: {
+    marginTop: 12,
+    fontSize: 12,
+    fontFamily: 'Roboto-Regular',
+    color: '#8A97AB',
+  },
+  openPollBtn: {
+    marginTop: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: Colors.primary,
+  },
+  openPollBtnIcon: {
+    marginLeft: 6,
   },
   sharedCardTask: {
     backgroundColor: Colors.cardElevated,

@@ -4,10 +4,8 @@ import {
   Text,
   TouchableOpacity,
   StyleSheet,
-  Modal,
   TouchableWithoutFeedback,
   TextInput,
-  ActivityIndicator,
   Animated,
 } from 'react-native';
 import { useSwipeDownToClose } from '../../../hooks/useSwipeDownToClose';
@@ -16,7 +14,9 @@ import Feather from '@react-native-vector-icons/feather';
 import Colors from '../../../units/Colors';
 import PulseModalContainer from './PulseModalContainer';
 import CircleThreeDotsLoader from '../../../components/CircleThreeDotsLoader';
-import { MoodType } from './types';
+import { FamilyMemberPulse, MoodType } from './types';
+import { ActorPickerList, PulseActorOption } from './ActorPicker';
+import { Fonts } from '../../../units';
 
 export interface TodayMoodModalProps {
   visible: boolean;
@@ -25,7 +25,17 @@ export interface TodayMoodModalProps {
   currentNote?: string | null;
   saving?: boolean;
   onClose: () => void;
-  onSelectMood: (mood: MoodType, note?: string) => void | Promise<void>;
+  /** memberId is set when an owner/admin sets a dependent child's mood. */
+  onSelectMood: (mood: MoodType, note?: string, memberId?: string) => void | Promise<void>;
+  /**
+   * Dependent children (with today's mood) the owner/admin can check in for.
+   * When given, the sheet first asks whose mood it is.
+   */
+  actors?: FamilyMemberPulse[];
+  /** Me, for the "You" row of that list. */
+  myMember?: FamilyMemberPulse;
+  /** Open straight on one person: 'me' or a child's memberId. */
+  initialActorId?: string | null;
 }
 
 const MOOD_MINT_GREEN = '#4CC38A';
@@ -76,31 +86,103 @@ export const TodayMoodModal: React.FC<TodayMoodModalProps> = ({
   saving = false,
   onClose,
   onSelectMood,
+  actors = [],
+  myMember,
+  initialActorId = null,
 }) => {
   const insets = useSafeAreaInsets();
+  const hasActors = actors.length > 0;
+  const [step, setStep] = useState<'who' | 'pick'>('pick');
+  const [actingFor, setActingFor] = useState<FamilyMemberPulse | null>(null);
   // Swipe the sheet down to close it, as well as tapping outside.
   const { translateY, panHandlers } = useSwipeDownToClose(onClose);
   const [selectedMood, setSelectedMood] = useState<MoodType>(currentMood);
   const [showNoteInput, setShowNoteInput] = useState(false);
   const [note, setNote] = useState(currentNote || '');
 
-  useEffect(() => {
-    if (visible) {
+  const startFor = (child: FamilyMemberPulse | null) => {
+    setActingFor(child);
+    if (child) {
+      setSelectedMood((child.mood?.type || '') as MoodType);
+      setNote(child.mood?.note || '');
+    } else {
       if (currentMood) setSelectedMood(currentMood);
       setNote(currentNote || '');
-      setShowNoteInput(false);
     }
-  }, [visible, currentMood, currentNote]);
+    setShowNoteInput(false);
+    setStep('pick');
+  };
+
+  useEffect(() => {
+    if (!visible) return;
+    const child = initialActorId
+      ? actors.find((a) => a.id === initialActorId) || null
+      : null;
+    if (child || initialActorId === 'me' || !hasActors) {
+      startFor(child);
+    } else {
+      setActingFor(null);
+      setShowNoteInput(false);
+      setStep('who');
+    }
+    // Reset only when the sheet opens or the person it opens on changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible, initialActorId]);
+
+  // Keep "You" in sync with my saved mood while the sheet is open.
+  useEffect(() => {
+    if (visible && !actingFor) {
+      if (currentMood) setSelectedMood(currentMood);
+      setNote(currentNote || '');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentMood, currentNote]);
 
   const handleSelect = (mood: MoodType) => {
     setSelectedMood(mood);
-    onSelectMood(mood, note.trim() || undefined);
+    onSelectMood(mood, note.trim() || undefined, actingFor?.id);
   };
 
   const handleSaveNote = () => {
-    onSelectMood(selectedMood, note.trim());
+    if (!selectedMood) {
+      setShowNoteInput(false);
+      return;
+    }
+    onSelectMood(selectedMood, note.trim(), actingFor?.id);
     setShowNoteInput(false);
   };
+
+  const moodRowStatus = (m?: FamilyMemberPulse['mood']) =>
+    m ? `${m.label}${m.note ? ` · “${m.note}”` : ''}` : 'Not checked in yet';
+
+  const actorOptions: PulseActorOption[] = [
+    {
+      key: 'me',
+      name: myMember?.name || 'You',
+      initial: myMember?.initial || 'Y',
+      bgColor: myMember?.bgColor || Colors.avatarBrown,
+      textColor: myMember?.textColor,
+      isYou: true,
+      statusText: moodRowStatus(
+        currentMood && myMember?.mood
+          ? { ...myMember.mood, type: currentMood }
+          : myMember?.mood
+      ),
+      statusTone: myMember?.mood ? 'done' : 'muted',
+    },
+    ...actors.map<PulseActorOption>((child) => ({
+      key: child.id,
+      memberId: child.id,
+      name: child.name,
+      initial: child.initial,
+      bgColor: child.bgColor,
+      textColor: child.textColor,
+      statusText: moodRowStatus(child.mood),
+      statusTone: child.mood ? 'done' : 'muted',
+    })),
+  ];
+
+  const childName = actingFor?.name;
 
   return (
     <PulseModalContainer
@@ -123,9 +205,45 @@ export const TodayMoodModal: React.FC<TodayMoodModalProps> = ({
             >
               <View style={styles.dragHandle} />
 
-              <Text style={styles.title}>How are you today?</Text>
+              {step === 'who' ? (
+                <>
+                  <Text style={styles.title}>Whose mood?</Text>
+                  <Text style={styles.subtitle}>
+                    Check in for yourself or for a child profile you look after.
+                  </Text>
+                  <ActorPickerList
+                    actors={actorOptions}
+                    onSelect={(actor) =>
+                      startFor(
+                        actor.memberId
+                          ? actors.find((c) => c.id === actor.memberId) || null
+                          : null
+                      )
+                    }
+                  />
+                </>
+              ) : (
+              <>
+              <View style={styles.titleRow}>
+                {hasActors && (
+                  <TouchableOpacity
+                    onPress={() => setStep('who')}
+                    hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                    accessibilityRole="button"
+                    accessibilityLabel="Back to whose mood"
+                    style={styles.backBtn}
+                  >
+                    <Feather name="chevron-left" size={20} color={Colors.white} />
+                  </TouchableOpacity>
+                )}
+                <Text style={[styles.title, styles.titleInRow]} numberOfLines={1}>
+                  {childName ? `How is ${childName} today?` : 'How are you today?'}
+                </Text>
+              </View>
               <Text style={styles.subtitle}>
-                One tap. Your family sees it in Pulse until midnight.
+                {childName
+                  ? `One tap. Your family sees ${childName}'s mood in Pulse until midnight.`
+                  : 'One tap. Your family sees it in Pulse until midnight.'}
               </Text>
 
               {/* Mood Buttons Row */}
@@ -187,7 +305,13 @@ export const TodayMoodModal: React.FC<TodayMoodModalProps> = ({
                 )}
                 <Text style={styles.statusText}>
                   {saving
-                    ? 'Updating your mood with your family...'
+                    ? childName
+                      ? `Updating ${childName}'s mood with your family...`
+                      : 'Updating your mood with your family...'
+                    : !selectedMood
+                    ? `Pick how ${childName || 'you'} feel${childName ? 's' : ''} today.`
+                    : childName
+                    ? `Shared as ${childName}'s mood. You can change it any time today.`
                     : 'Shared with your family. You can change it any time today.'}
                 </Text>
               </View>
@@ -232,6 +356,8 @@ export const TodayMoodModal: React.FC<TodayMoodModalProps> = ({
                   </Text>
                 </TouchableOpacity>
               )}
+              </>
+              )}
             </Animated.View>
           </TouchableWithoutFeedback>
         </View>
@@ -263,9 +389,21 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
     marginBottom: 20,
   },
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  titleInRow: {
+    flexShrink: 1,
+  },
+  backBtn: {
+    marginLeft: -4,
+    marginBottom: 4,
+  },
   title: {
     fontSize: 24,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     letterSpacing: -0.3,
     color: Colors.white,
     textAlign: 'left',
@@ -304,12 +442,12 @@ const styles = StyleSheet.create({
   },
   moodLabel: {
     fontSize: 13.5,
-    fontFamily: 'Roboto-Medium',
+    fontFamily: Fonts.medium,
     color: Colors.textSecondary,
   },
   moodLabelSelected: {
     color: Colors.white,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
   },
   statusRow: {
     flexDirection: 'row',
@@ -337,7 +475,7 @@ const styles = StyleSheet.create({
   },
   addNoteText: {
     fontSize: 16,
-    fontFamily: 'Roboto-SemiBold',
+    fontFamily: Fonts.semiBold,
     color: Colors.primary,
   },
   noteInputContainer: {
@@ -361,7 +499,7 @@ const styles = StyleSheet.create({
   },
   saveNoteBtnText: {
     fontSize: 14,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     color: Colors.primary,
   },
 });

@@ -4,11 +4,8 @@ import {
   Text,
   TouchableOpacity,
   StyleSheet,
-  Modal,
   ScrollView,
-  Share,
   RefreshControl,
-  ActivityIndicator,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Feather from '@react-native-vector-icons/feather';
@@ -20,6 +17,7 @@ import {
   fetchPollResultsThunk,
 } from '../../../redux/features/pulse/pulseSlice';
 import { isUUID } from '../../../redux/features/lists/listsSlice';
+import { sharePollToFamilyChat } from '../../../redux/features/chat/chatSlice';
 import { PollResultsSkeleton } from '../../../components/SkeletonLoader';
 import ThreeDotsLoader from '../../../components/ThreeDotsLoader';
 import Colors from '../../../units/Colors';
@@ -36,6 +34,7 @@ import PulseDialog, {
   INITIAL_PULSE_DIALOG_STATE,
   PulseDialogState,
 } from './PulseDialog';
+import { Fonts } from '../../../units';
 
 export interface PollResultsModalProps {
   visible: boolean;
@@ -69,6 +68,7 @@ export const PollResultsModal: React.FC<PollResultsModalProps> = ({
   const [refreshing, setRefreshing] = useState(false);
   const [showScheduleModal, setShowScheduleModal] = useState(false);
   const [closingPoll, setClosingPoll] = useState(false);
+  const [sharingToChat, setSharingToChat] = useState(false);
   const [dialog, setDialog] = useState<PulseDialogState>(INITIAL_PULSE_DIALOG_STATE);
 
   const resolvedPollId = pollId || pollProp?.id || null;
@@ -126,15 +126,40 @@ export const PollResultsModal: React.FC<PollResultsModalProps> = ({
 
   const poll = apiPoll || pollProp || null;
 
-  const handleShare = async () => {
-    if (!poll) return;
-    const winnerText = poll.options[0]?.text || '';
-    try {
-      await Share.share({
-        message: `HosynQ Poll Results: ${poll.question} - Winner: ${winnerText}`,
+  /** Posts the poll card into Family chat (POST /chat/threads/:id/messages, itemType POLL). */
+  const handleShareInChat = async () => {
+    if (!poll || sharingToChat) return;
+    if (onShareInChat) {
+      onShareInChat(poll);
+      return;
+    }
+    if (isTestEnv || !isUUID(poll.id)) return;
+    setSharingToChat(true);
+    const res = await dispatch(sharePollToFamilyChat({ pollId: poll.id }));
+    setSharingToChat(false);
+    if (sharePollToFamilyChat.fulfilled.match(res)) {
+      setDialog({
+        visible: true,
+        type: 'success',
+        iconName: 'check-circle',
+        title: 'Shared in Family chat',
+        description:
+          poll.status === 'closed'
+            ? 'Your family can see the results in chat.'
+            : 'Your family can open it from chat and vote.',
+        primaryButtonText: 'OK',
+        secondaryButtonText: '',
       });
-    } catch {
-      // Ignored
+    } else {
+      setDialog({
+        visible: true,
+        type: 'danger',
+        iconName: 'alert-circle',
+        title: 'Not shared',
+        description: (res.payload as string) || 'Check your connection and try again.',
+        primaryButtonText: 'OK',
+        secondaryButtonText: '',
+      });
     }
   };
 
@@ -212,8 +237,13 @@ export const PollResultsModal: React.FC<PollResultsModalProps> = ({
     });
   }, [poll]);
 
-  const winningOption = sortedOptions[0];
-  const otherOptions = sortedOptions.slice(1);
+  // Every option sharing the highest count wins; two or more of them is a tie (draw).
+  const maxVotes = Math.max(0, ...sortedOptions.map((o) => o.votes || 0));
+  const winners = maxVotes > 0 ? sortedOptions.filter((o) => (o.votes || 0) === maxVotes) : [];
+  const isTie = winners.length > 1;
+  const otherOptions = sortedOptions.filter((o) => !winners.includes(o));
+  const winningOption = winners[0] || sortedOptions[0];
+  const planTitle = isTie ? winners.map((o) => o.text).join(' or ') : winningOption?.text || '';
 
   const showSkeleton =
     !pollProp &&
@@ -255,10 +285,11 @@ export const PollResultsModal: React.FC<PollResultsModalProps> = ({
             )}
             <TouchableOpacity
               style={styles.circleButton}
-              onPress={handleShare}
+              onPress={handleShareInChat}
+              disabled={sharingToChat}
               activeOpacity={0.7}
               accessibilityRole="button"
-              accessibilityLabel="Share results"
+              accessibilityLabel="Share in Family chat"
             >
               <Feather name="upload" size={20} color={Colors.white} />
             </TouchableOpacity>
@@ -330,67 +361,93 @@ export const PollResultsModal: React.FC<PollResultsModalProps> = ({
               </View>
 
               {/* Question Title */}
-              <Text style={styles.questionTitle}>{poll.question}</Text>
+              <Text
+                style={[
+                  styles.questionTitle,
+                  (poll.allowMultiple || (poll.voterIds?.length ?? 0) > 0) &&
+                    styles.questionTitleTight,
+                ]}
+              >
+                {poll.question}
+              </Text>
+              {(poll.allowMultiple || (poll.voterIds?.length ?? 0) > 0) && (
+                <Text style={styles.questionMeta}>
+                  {[
+                    poll.allowMultiple ? 'Pick one or more' : null,
+                    (poll.voterIds?.length ?? 0) > 0
+                      ? `Limited poll · ${poll.eligibleCount || poll.voterIds?.length} can vote`
+                      : null,
+                  ]
+                    .filter(Boolean)
+                    .join('  ·  ')}
+                </Text>
+              )}
 
-              {/* Most Voted Winner Card */}
-              {winningOption && (
+              {/* Most Voted Winner Card (all tied options share it) */}
+              {winners.length > 0 && (
                 <View style={styles.winnerCard}>
                   <View style={styles.mostVotesHeader}>
                     <Ionicons
-                      name="trophy-outline"
+                      name={isTie ? 'git-compare-outline' : 'trophy-outline'}
                       size={16}
                       color={Colors.primary}
                       style={styles.trophyIcon}
                     />
-                    <Text style={styles.mostVotesLabel}>MOST VOTES</Text>
-                  </View>
-
-                  <View style={styles.optionTitleRow}>
-                    <View style={styles.optionNameWithCheck}>
-                      <Text style={styles.winnerOptionText}>{winningOption.text}</Text>
-                      {winningOption.isUserVoted && (
-                        <Feather
-                          name="check-circle"
-                          size={16}
-                          color={Colors.primary}
-                          style={styles.checkCircle}
-                        />
-                      )}
-                    </View>
-                    <Text style={styles.winnerPercentageText}>
-                      {`${winningOption.votes} vote${winningOption.votes === 1 ? '' : 's'} · ${winningOption.percentage}%`}
+                    <Text style={styles.mostVotesLabel}>
+                      {isTie ? `IT’S A TIE · ${winners.length} OPTIONS` : 'MOST VOTES'}
                     </Text>
                   </View>
 
-                  <View style={styles.progressBarTrack}>
+                  {winners.map((opt, wIdx) => (
                     <View
-                      style={[
-                        styles.progressBarFill,
-                        {
-                          width: `${winningOption.percentage}%`,
-                          backgroundColor: Colors.primary,
-                        },
-                      ]}
-                    />
-                  </View>
-
-                  {winningOption.voterInitials && winningOption.voterInitials.length > 0 && (
-                    <View style={styles.votersRow}>
-                      {winningOption.voterInitials.map((voter, idx) => (
-                        <View
-                          key={`winner-voter-${idx}`}
-                          style={[
-                            styles.voterAvatar,
-                            styles.voterAvatarWinner,
-                            idx > 0 && styles.voterAvatarOverlap,
-                            { backgroundColor: voter.bgColor },
-                          ]}
-                        >
-                          <Text style={styles.voterAvatarText}>{voter.initial}</Text>
+                      key={`winner-${opt.id}`}
+                      style={wIdx > 0 ? styles.winnerItemSpaced : undefined}
+                    >
+                      <View style={styles.optionTitleRow}>
+                        <View style={styles.optionNameWithCheck}>
+                          <Text style={styles.winnerOptionText}>{opt.text}</Text>
+                          {opt.isUserVoted && (
+                            <Feather
+                              name="check-circle"
+                              size={16}
+                              color={Colors.primary}
+                              style={styles.checkCircle}
+                            />
+                          )}
                         </View>
-                      ))}
+                        <Text style={styles.winnerPercentageText}>
+                          {`${opt.votes} vote${opt.votes === 1 ? '' : 's'} · ${opt.percentage}%`}
+                        </Text>
+                      </View>
+
+                      <View style={styles.progressBarTrack}>
+                        <View
+                          style={[
+                            styles.progressBarFill,
+                            { width: `${opt.percentage}%`, backgroundColor: Colors.primary },
+                          ]}
+                        />
+                      </View>
+
+                      {opt.voterInitials && opt.voterInitials.length > 0 && (
+                        <View style={styles.votersRow}>
+                          {opt.voterInitials.map((voter, idx) => (
+                            <View
+                              key={`winner-voter-${opt.id}-${idx}`}
+                              style={[
+                                styles.voterAvatar,
+                                styles.voterAvatarWinner,
+                                idx > 0 && styles.voterAvatarOverlap,
+                                { backgroundColor: voter.bgColor },
+                              ]}
+                            >
+                              <Text style={styles.voterAvatarText}>{voter.initial}</Text>
+                            </View>
+                          ))}
+                        </View>
+                      )}
                     </View>
-                  )}
+                  ))}
                 </View>
               )}
 
@@ -445,11 +502,13 @@ export const PollResultsModal: React.FC<PollResultsModalProps> = ({
               )}
 
               {/* AI Plan Recommendation Card */}
-              {winningOption && (
+              {winners.length > 0 && (
                 <View style={styles.aiPlanCard}>
                   <Text style={styles.aiPlanSparkle}>✦</Text>
                   <Text style={styles.aiPlanText}>
-                    {`Make it a plan? Add “${winningOption.text}” directly to the family calendar.`}
+                    {isTie
+                      ? 'It’s a draw. Wait for more votes, or agree on one and add it to the family calendar.'
+                      : `Make it a plan? Add “${winningOption.text}” directly to the family calendar.`}
                   </Text>
                 </View>
               )}
@@ -488,7 +547,7 @@ export const PollResultsModal: React.FC<PollResultsModalProps> = ({
               style={styles.calendarButton}
               onPress={() => {
                 if (isTestEnv && onAddToCalendar) {
-                  onAddToCalendar(winningOption.text);
+                  onAddToCalendar(planTitle);
                 } else {
                   setShowScheduleModal(true);
                 }
@@ -506,10 +565,15 @@ export const PollResultsModal: React.FC<PollResultsModalProps> = ({
 
             <TouchableOpacity
               style={styles.chatButton}
-              onPress={() => onShareInChat?.(poll)}
+              onPress={handleShareInChat}
+              disabled={sharingToChat}
               activeOpacity={0.7}
+              accessibilityRole="button"
+              accessibilityState={{ busy: sharingToChat }}
             >
-              <Text style={styles.chatButtonText}>Share in Family chat</Text>
+              <Text style={styles.chatButtonText}>
+                {sharingToChat ? 'Sharing…' : 'Share in Family chat'}
+              </Text>
             </TouchableOpacity>
           </View>
         )}
@@ -517,7 +581,7 @@ export const PollResultsModal: React.FC<PollResultsModalProps> = ({
         <SchedulePollEventModal
           visible={showScheduleModal}
           asModal={false}
-          defaultTitle={winningOption?.text || ''}
+          defaultTitle={planTitle}
           pollQuestion={poll?.question}
           members={members}
           onClose={() => setShowScheduleModal(false)}
@@ -565,7 +629,7 @@ const styles = StyleSheet.create({
   browseAllBtnText: {
     color: Colors.white,
     fontSize: 13.5,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
   },
   container: {
     flex: 1,
@@ -596,7 +660,7 @@ const styles = StyleSheet.create({
   headerTitle: {
     flex: 1,
     fontSize: 20,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     color: Colors.white,
     letterSpacing: -0.3,
     textAlign: 'center',
@@ -635,7 +699,7 @@ const styles = StyleSheet.create({
   closedBadgeText: {
     color: '#BDC6D1',
     fontSize: 12,
-    fontFamily: 'Roboto-SemiBold',
+    fontFamily: Fonts.semiBold,
   },
   activeBadgeText: {
     color: Colors.primary,
@@ -643,15 +707,24 @@ const styles = StyleSheet.create({
   votedSubtitle: {
     color: '#8A97AB',
     fontSize: 13,
-    fontFamily: 'Roboto-Medium',
+    fontFamily: Fonts.medium,
     flexShrink: 1,
   },
   questionTitle: {
     fontSize: 22,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     color: Colors.white,
     letterSpacing: -0.3,
     lineHeight: 28,
+    marginBottom: 20,
+  },
+  questionTitleTight: {
+    marginBottom: 6,
+  },
+  questionMeta: {
+    fontSize: 13,
+    fontFamily: Fonts.medium,
+    color: '#8FA0B5',
     marginBottom: 20,
   },
   winnerCard: {
@@ -673,7 +746,7 @@ const styles = StyleSheet.create({
   mostVotesLabel: {
     color: Colors.primary,
     fontSize: 12,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     letterSpacing: 0.8,
   },
   optionTitleRow: {
@@ -691,7 +764,7 @@ const styles = StyleSheet.create({
   winnerOptionText: {
     color: Colors.white,
     fontSize: 15,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
   },
   checkCircle: {
     marginLeft: 6,
@@ -699,7 +772,7 @@ const styles = StyleSheet.create({
   winnerPercentageText: {
     color: Colors.primary,
     fontSize: 13,
-    fontFamily: 'Roboto-SemiBold',
+    fontFamily: Fonts.semiBold,
   },
   progressBarTrack: {
     height: 5,
@@ -713,7 +786,14 @@ const styles = StyleSheet.create({
     borderRadius: 2.5,
   },
   otherProgressFill: {
-    backgroundColor: '#3A4556',
+    // Visible slate grey for other people's votes (was nearly the track colour).
+    backgroundColor: '#7D8DA6',
+  },
+  winnerItemSpaced: {
+    marginTop: 16,
+    paddingTop: 16,
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(240, 145, 58, 0.25)',
   },
   votersRow: {
     flexDirection: 'row',
@@ -739,7 +819,7 @@ const styles = StyleSheet.create({
   voterAvatarText: {
     color: Colors.white,
     fontSize: 9,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
   },
   otherOptionsCard: {
     backgroundColor: '#122440',
@@ -757,14 +837,14 @@ const styles = StyleSheet.create({
   otherOptionName: {
     color: Colors.white,
     fontSize: 14,
-    fontFamily: 'Roboto-SemiBold',
+    fontFamily: Fonts.semiBold,
     flex: 1,
     marginRight: 8,
   },
   otherPercentageText: {
     color: '#8FA0B5',
     fontSize: 13,
-    fontFamily: 'Roboto-Medium',
+    fontFamily: Fonts.medium,
   },
   aiPlanCard: {
     flexDirection: 'row',
@@ -787,7 +867,7 @@ const styles = StyleSheet.create({
     fontSize: 14,
     lineHeight: 20,
     flex: 1,
-    fontFamily: 'Roboto-Medium',
+    fontFamily: Fonts.medium,
   },
   closePollBtn: {
     height: 48,
@@ -802,7 +882,7 @@ const styles = StyleSheet.create({
   closePollBtnText: {
     color: Colors.primary,
     fontSize: 14.5,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
   },
   emptyCard: {
     backgroundColor: Colors.cardBackground,
@@ -815,7 +895,7 @@ const styles = StyleSheet.create({
   },
   emptyTitle: {
     fontSize: 17,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     color: Colors.white,
     marginBottom: 6,
   },
@@ -852,7 +932,7 @@ const styles = StyleSheet.create({
   calendarButtonText: {
     color: Colors.white,
     fontSize: 16,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
   },
   chatButton: {
     paddingVertical: 8,
@@ -862,7 +942,7 @@ const styles = StyleSheet.create({
   chatButtonText: {
     color: Colors.primary,
     fontSize: 15,
-    fontFamily: 'Roboto-SemiBold',
+    fontFamily: Fonts.semiBold,
   },
 });
 

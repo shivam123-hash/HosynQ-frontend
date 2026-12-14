@@ -21,6 +21,7 @@ import {
 } from '../../../redux/features/family/familySlice';
 import { JoinRequestsSkeleton } from '../../../components/SkeletonLoader';
 import ThreeDotsLoader from '../../../components/ThreeDotsLoader';
+import { Fonts } from '../../../units';
 
 export type RequestRole = 'Adult' | 'Admin';
 
@@ -447,7 +448,7 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     fontSize: 20,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     color: '#FFFFFF',
     letterSpacing: -0.2,
     textAlign: 'center',
@@ -506,7 +507,7 @@ const styles = StyleSheet.create({
   },
   avatarText: {
     fontSize: 18,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     color: '#FFFFFF',
   },
   avatarTextUnknown: {
@@ -518,7 +519,7 @@ const styles = StyleSheet.create({
   },
   cardName: {
     fontSize: 16,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     color: '#FFFFFF',
     letterSpacing: -0.1,
   },
@@ -591,11 +592,11 @@ const styles = StyleSheet.create({
   },
   roleChipText: {
     fontSize: 13,
-    fontFamily: 'Roboto-SemiBold',
+    fontFamily: Fonts.semiBold,
   },
   roleChipTextActive: {
     color: '#0B1A2F',
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
   },
   roleChipTextInactive: {
     color: '#8A9BAE',
@@ -618,7 +619,7 @@ const styles = StyleSheet.create({
   },
   declineButtonText: {
     fontSize: 15,
-    fontFamily: 'Roboto-SemiBold',
+    fontFamily: Fonts.semiBold,
     color: '#FFFFFF',
   },
   approveButton: {
@@ -631,7 +632,7 @@ const styles = StyleSheet.create({
   },
   approveButtonText: {
     fontSize: 15,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: Fonts.bold,
     color: '#FFFFFF',
   },
   footerNotice: {

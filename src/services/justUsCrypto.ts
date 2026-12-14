@@ -1,0 +1,274 @@
+import nacl from 'tweetnacl';
+import * as Keychain from 'react-native-keychain';
+import apiClient from './apiClient';
+import API_ROUTES from '../redux/endPoints/endPoints';
+
+/**
+ * Just Us end-to-end encryption.
+ *
+ * Each phone makes one X25519 key pair. The secret half stays in the Keychain/Keystore;
+ * the public half goes to the server (PUT /chat/key) so the partner can seal messages for us.
+ * A message is sealed with NaCl box (X25519 + XSalsa20-Poly1305) between my secret key and
+ * the partner's public key, so only the two phones can open it, never the server.
+ *
+ * The envelope also names both public keys, so a message still opens on my phone after the
+ * partner changes theirs. If my own key is lost (reinstall, logout), older messages cannot be
+ * opened on this phone.
+ */
+
+const KEY_SERVICE = 'hosynq.justus.chatkey';
+const KEY_USERNAME = 'justus';
+const ENVELOPE_VERSION = 1;
+/** Longest Just Us message; keeps the sealed envelope under the server's 16000 limit. */
+export const JUST_US_MAX_LENGTH = 2000;
+
+export interface JustUsEnvelope {
+  v: number;
+  /** nonce */
+  n: string;
+  /** sealed bytes */
+  c: string;
+  /** sender's public key */
+  s: string;
+  /** recipient's public key */
+  r: string;
+}
+
+// ---------- bytes <-> text ----------
+
+const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+const B64_LOOKUP: Record<string, number> = {};
+for (let i = 0; i < B64.length; i++) B64_LOOKUP[B64[i]] = i;
+
+export const bytesToBase64 = (bytes: Uint8Array): string => {
+  let out = '';
+  let i = 0;
+  for (; i + 2 < bytes.length; i += 3) {
+    const n = (bytes[i] << 16) | (bytes[i + 1] << 8) | bytes[i + 2];
+    out += B64[(n >> 18) & 63] + B64[(n >> 12) & 63] + B64[(n >> 6) & 63] + B64[n & 63];
+  }
+  const rest = bytes.length - i;
+  if (rest === 1) {
+    const n = bytes[i] << 16;
+    out += B64[(n >> 18) & 63] + B64[(n >> 12) & 63] + '==';
+  } else if (rest === 2) {
+    const n = (bytes[i] << 16) | (bytes[i + 1] << 8);
+    out += B64[(n >> 18) & 63] + B64[(n >> 12) & 63] + B64[(n >> 6) & 63] + '=';
+  }
+  return out;
+};
+
+export const base64ToBytes = (input: string): Uint8Array | null => {
+  const clean = input.replace(/=+$/, '');
+  if (clean.length % 4 === 1) return null;
+  const out = new Uint8Array(Math.floor((clean.length * 3) / 4));
+  let buffer = 0;
+  let bits = 0;
+  let o = 0;
+  for (let i = 0; i < clean.length; i++) {
+    const v = B64_LOOKUP[clean[i]];
+    if (v === undefined) return null;
+    buffer = (buffer << 6) | v;
+    bits += 6;
+    if (bits >= 8) {
+      bits -= 8;
+      out[o++] = (buffer >> bits) & 0xff;
+    }
+  }
+  return out;
+};
+
+export const utf8Encode = (text: string): Uint8Array => {
+  const out: number[] = [];
+  for (let i = 0; i < text.length; i++) {
+    let code = text.charCodeAt(i);
+    if (code >= 0xd800 && code <= 0xdbff && i + 1 < text.length) {
+      const low = text.charCodeAt(i + 1);
+      if (low >= 0xdc00 && low <= 0xdfff) {
+        code = 0x10000 + ((code - 0xd800) << 10) + (low - 0xdc00);
+        i++;
+      }
+    }
+    if (code < 0x80) out.push(code);
+    else if (code < 0x800) out.push(0xc0 | (code >> 6), 0x80 | (code & 63));
+    else if (code < 0x10000)
+      out.push(0xe0 | (code >> 12), 0x80 | ((code >> 6) & 63), 0x80 | (code & 63));
+    else
+      out.push(
+        0xf0 | (code >> 18),
+        0x80 | ((code >> 12) & 63),
+        0x80 | ((code >> 6) & 63),
+        0x80 | (code & 63)
+      );
+  }
+  return new Uint8Array(out);
+};
+
+export const utf8Decode = (bytes: Uint8Array): string => {
+  let out = '';
+  for (let i = 0; i < bytes.length; ) {
+    const b = bytes[i++];
+    let code: number;
+    if (b < 0x80) code = b;
+    else if (b < 0xe0) code = ((b & 31) << 6) | (bytes[i++] & 63);
+    else if (b < 0xf0) code = ((b & 15) << 12) | ((bytes[i++] & 63) << 6) | (bytes[i++] & 63);
+    else
+      code =
+        ((b & 7) << 18) |
+        ((bytes[i++] & 63) << 12) |
+        ((bytes[i++] & 63) << 6) |
+        (bytes[i++] & 63);
+    if (code >= 0x10000) {
+      code -= 0x10000;
+      out += String.fromCharCode(0xd800 + (code >> 10), 0xdc00 + (code & 1023));
+    } else {
+      out += String.fromCharCode(code);
+    }
+  }
+  return out;
+};
+
+// ---------- my key pair ----------
+
+let cachedKeyPair: nacl.BoxKeyPair | null = null;
+let loadingKeyPair: Promise<nacl.BoxKeyPair> | null = null;
+let uploadedPublicKey: string | null = null;
+let uploading: Promise<void> | null = null;
+const openedCache = new Map<string, string | null>();
+const keyListeners = new Set<() => void>();
+
+/** Screens re-render when the key finishes loading, so sealed messages open. */
+export const onChatKeyReady = (listener: () => void): (() => void) => {
+  keyListeners.add(listener);
+  return () => {
+    keyListeners.delete(listener);
+  };
+};
+
+/** This phone's key pair if already loaded (no Keychain read). */
+export const getCachedChatKeyPair = (): nacl.BoxKeyPair | null => cachedKeyPair;
+
+export const getMyChatPublicKey = (): string | null =>
+  cachedKeyPair ? bytesToBase64(cachedKeyPair.publicKey) : null;
+
+/** Reads the key pair from the Keychain, or makes and stores one the first time. */
+export const loadChatKeyPair = (): Promise<nacl.BoxKeyPair> => {
+  if (cachedKeyPair) return Promise.resolve(cachedKeyPair);
+  if (loadingKeyPair) return loadingKeyPair;
+  loadingKeyPair = (async () => {
+    try {
+      const stored = await Keychain.getGenericPassword({ service: KEY_SERVICE });
+      const secret = stored ? base64ToBytes(stored.password) : null;
+      let pair: nacl.BoxKeyPair;
+      if (secret && secret.length === nacl.box.secretKeyLength) {
+        pair = nacl.box.keyPair.fromSecretKey(secret);
+      } else {
+        pair = nacl.box.keyPair();
+        await Keychain.setGenericPassword(KEY_USERNAME, bytesToBase64(pair.secretKey), {
+          service: KEY_SERVICE,
+          accessible: Keychain.ACCESSIBLE.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
+        });
+      }
+      cachedKeyPair = pair;
+      openedCache.clear();
+      keyListeners.forEach((l) => l());
+      return pair;
+    } finally {
+      loadingKeyPair = null;
+    }
+  })();
+  return loadingKeyPair;
+};
+
+/**
+ * Makes sure the server has this phone's public key, so the partner can write to us.
+ * Sends it once per app session; safe to call from several screens.
+ */
+export const ensureChatKeyUploaded = (): Promise<void> => {
+  if (uploading) return uploading;
+  uploading = (async () => {
+    try {
+      const pair = await loadChatKeyPair();
+      const publicKey = bytesToBase64(pair.publicKey);
+      if (uploadedPublicKey === publicKey) return;
+      await apiClient.put(API_ROUTES.CHAT_KEY, { publicKey });
+      uploadedPublicKey = publicKey;
+    } catch {
+      // Retried the next time a chat screen opens.
+    } finally {
+      uploading = null;
+    }
+  })();
+  return uploading;
+};
+
+/** Logout: the next person to sign in on this phone gets a key of their own. */
+export const clearChatKey = async (): Promise<void> => {
+  cachedKeyPair = null;
+  loadingKeyPair = null;
+  uploadedPublicKey = null;
+  openedCache.clear();
+  try {
+    await Keychain.resetGenericPassword({ service: KEY_SERVICE });
+  } catch {
+    // Nothing stored.
+  }
+};
+
+// ---------- seal / open ----------
+
+/** Seals text for the partner. Needs my key loaded and the partner's public key. */
+export const sealJustUsText = (text: string, partnerPublicKey: string): string => {
+  const pair = cachedKeyPair;
+  if (!pair) throw new Error('Your Just Us key is not ready yet.');
+  const theirs = base64ToBytes(partnerPublicKey);
+  if (!theirs || theirs.length !== nacl.box.publicKeyLength) {
+    throw new Error('Partner key is not valid.');
+  }
+  const nonce = nacl.randomBytes(nacl.box.nonceLength);
+  const sealed = nacl.box(utf8Encode(text), nonce, theirs, pair.secretKey);
+  const envelope: JustUsEnvelope = {
+    v: ENVELOPE_VERSION,
+    n: bytesToBase64(nonce),
+    c: bytesToBase64(sealed),
+    s: bytesToBase64(pair.publicKey),
+    r: partnerPublicKey,
+  };
+  return JSON.stringify(envelope);
+};
+
+/**
+ * Opens a sealed message on this phone. Works for messages I sent and ones I received.
+ * Returns null when it cannot be opened here (my key changed, or not a v1 envelope).
+ */
+export const openJustUsText = (ciphertext?: string | null): string | null => {
+  if (!ciphertext) return null;
+  const pair = cachedKeyPair;
+  if (!pair) return null;
+  if (openedCache.has(ciphertext)) return openedCache.get(ciphertext) ?? null;
+
+  let result: string | null = null;
+  try {
+    const env = JSON.parse(ciphertext) as JustUsEnvelope;
+    if (env?.v === ENVELOPE_VERSION) {
+      const mine = bytesToBase64(pair.publicKey);
+      // The other side is whichever key is not mine.
+      const other = env.s === mine ? env.r : env.s;
+      const otherKey = other ? base64ToBytes(other) : null;
+      const nonce = base64ToBytes(env.n);
+      const sealed = base64ToBytes(env.c);
+      if (otherKey && nonce && sealed) {
+        const opened = nacl.box.open(sealed, nonce, otherKey, pair.secretKey);
+        result = opened ? utf8Decode(opened) : null;
+      }
+    }
+  } catch {
+    result = null;
+  }
+  openedCache.set(ciphertext, result);
+  return result;
+};
+
+/** The partner's public key, whichever shape the thread/partner object carries it in. */
+export const partnerPublicKeyOf = (partner: any): string | null =>
+  partner?.publicKey || partner?.user?.chatPublicKey || partner?.chatPublicKey || null;

@@ -365,7 +365,11 @@ describe('Family Hub and Pulse Screens (FAM-01, PUL-01 through PUL-13)', () => {
 
     let modalTexts = extractTextNodes(renderer);
     expect(modalTexts).toContain('Poll closes');
-    expect(modalTexts).toContain('Tomorrow · 8:00 PM');
+    // The 24h preset follows the current clock time, not a fixed 8:00 PM.
+    const tomorrowLabel = `Tomorrow · ${new Date(
+      Date.now() + 24 * 60 * 60 * 1000
+    ).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`;
+    expect(modalTexts).toContain(tomorrowLabel);
     expect(modalTexts).toContain('Pick custom date & time...');
 
     const presetBtn = renderer.root
@@ -373,7 +377,7 @@ describe('Family Hub and Pulse Screens (FAM-01, PUL-01 through PUL-13)', () => {
       .find((btn) =>
         btn
           .findAllByType(Text)
-          .some((t) => t.props.children === 'Tomorrow · 8:00 PM')
+          .some((t) => t.props.children === tomorrowLabel)
       );
     expect(presetBtn).toBeTruthy();
     await ReactTestRenderer.act(async () => {
@@ -429,7 +433,7 @@ describe('Family Hub and Pulse Screens (FAM-01, PUL-01 through PUL-13)', () => {
     expect(onSubmitPoll).toHaveBeenCalledWith(
       expect.objectContaining({
         question: 'What should we do on Sunday?',
-        closesText: 'Tomorrow · 8:00 PM',
+        closesText: tomorrowLabel,
         whoCanVote: 'Only adults (3)',
       })
     );
