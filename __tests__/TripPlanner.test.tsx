@@ -1,5 +1,5 @@
 import React from 'react';
-import { Text } from 'react-native';
+import { Text, TouchableOpacity } from 'react-native';
 import ReactTestRenderer from 'react-test-renderer';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import {
@@ -312,6 +312,30 @@ describe('TripPlanner Components', () => {
       expect(str).toContain('Not booked');
       expect(str).toContain('REMINDER DATE (OPTIONAL)');
     });
+
+    it('title and details hints follow the chosen category', async () => {
+      const { TextInput } = require('react-native');
+      const renderer = await renderWithProvider(
+        <AddTripBookingModal visible={true} onClose={jest.fn()} onSave={jest.fn()} />
+      );
+      const placeholders = () =>
+        renderer.root.findAllByType(TextInput).map((n: any) => n.props.placeholder);
+      expect(placeholders()).toContain('e.g., Kalka-Shimla train');
+
+      const flightChip = renderer.root
+        .findAll((n: any) => typeof n.props.onPress === 'function' && n.findAll((c: any) => c.type === Text && c.props.children === 'Flight').length > 0)
+        .pop()!;
+      await ReactTestRenderer.act(async () => flightChip.props.onPress());
+      expect(placeholders()).toContain('e.g., Delhi to Goa flight');
+      expect(placeholders()).not.toContain('e.g., Kalka-Shimla train');
+
+      const hotelChip = renderer.root
+        .findAll((n: any) => typeof n.props.onPress === 'function' && n.findAll((c: any) => c.type === Text && c.props.children === 'Hotel').length > 0)
+        .pop()!;
+      await ReactTestRenderer.act(async () => hotelChip.props.onPress());
+      expect(placeholders()).toContain('e.g., Hotel stay in Shimla');
+      expect(placeholders()).toContain('e.g., Dec 10–14 · 4 nights · 2 rooms');
+    });
   });
 
   describe('TRP-05: TripPackingModal', () => {
@@ -340,6 +364,37 @@ describe('TripPlanner Components', () => {
       expect(str).toContain('Warm jackets');
       expect(str).toContain('Aarav’s school books');
       expect(str).toContain('Add packing items');
+    });
+  });
+
+  describe('TRP-05b: "Anyone can pick it up" items', () => {
+    const items = [
+      { id: 's1', title: 'Hot water bottles', category: 'shared', assignedTo: 'Shared', isPacked: false },
+      { id: 'p1', title: 'Gloves', category: 'personal', assignedTo: 'Shivam', assignedInitial: 'S', assignedBg: '#233E67', isPacked: false },
+      { id: 'p2', title: 'Warm clothes', category: 'personal', assignedTo: 'Priya', assignedInitial: 'P', assignedBg: '#233E67', isPacked: false },
+    ] as any;
+
+    it('shows an "everyone" badge on the row and lists it under every person', async () => {
+      const renderer = await renderWithProvider(
+        <TripPackingModal
+          visible={true}
+          destination="Kedarnath"
+          tripMembers={[{ id: 'm1', name: 'Priya' }, { id: 'm2', name: 'Shivam' }] as any}
+          packingItems={items}
+          onClose={jest.fn()}
+          onUpdatePackingItems={jest.fn()}
+        />
+      );
+      const buttons = () => renderer.root.findAllByType(TouchableOpacity);
+      const label = (b: any) => String(b.props.accessibilityLabel || '');
+      expect(buttons().some((b) => label(b).startsWith('Hot water bottles: anyone can pick it up'))).toBe(true);
+
+      const priya = buttons().find((b) => label(b) === 'Filter by Priya')!;
+      await ReactTestRenderer.act(async () => priya.props.onPress());
+      const str = extractRenderedText(renderer);
+      expect(str).toContain('Hot water bottles'); // anyone's item shows for Priya
+      expect(str).toContain('Warm clothes');
+      expect(str).not.toContain('Gloves'); // Shivam's own item does not
     });
   });
 

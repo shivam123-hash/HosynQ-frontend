@@ -1,3 +1,5 @@
+import { useMemberName } from '../../../hooks/useMemberName';
+import { resolveOwnMemberId } from './useLifeProfileIdentity';
 import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
@@ -90,7 +92,7 @@ const InterestsAndActivitiesScreen: React.FC<
   InterestsAndActivitiesScreenProps
 > = ({
   memberId,
-  userName = 'Priya',
+  userName,
   onBack,
   onSave,
   onEnterHosynQ,
@@ -143,27 +145,15 @@ const InterestsAndActivitiesScreen: React.FC<
   const lifeProfileInterests = useAppSelector((state) => state.lifeProfile?.interests);
   const fullProfile = useAppSelector((state) => state.lifeProfile?.full);
 
+  // This member's id (a child's when the owner opened it), else mine; never the profile
+  // left in the store, which may be someone else's.
   const resolvedMemberId =
-    memberId ||
-    fullProfile?.member?.memberId ||
-    fullProfile?.data?.member?.memberId ||
-    (authUser as any)?.lifeProfile?.memberId ||
-    familyState?.myMemberId ||
-    familyState?.family?.myMemberId ||
-    authUser?.memberId ||
-    authUser?.myMemberId ||
-    authUser?.id ||
-    authUser?._id ||
-    'me';
+    memberId || resolveOwnMemberId(authUser, familyState) || 'me';
 
-  const resolvedUserName =
-    (userName && userName !== 'Priya' ? userName : undefined) ||
-    authUser?.name ||
-    authUser?.fullName ||
-    fullProfile?.member?.fullName ||
-    fullProfile?.data?.member?.fullName ||
-    userName ||
-    'Priya';
+  // The member's own name, never the signed-in user's on a child's profile.
+  const memberName = useMemberName(resolvedMemberId === 'me' ? undefined : resolvedMemberId, '');
+  // A name passed in wins; otherwise this member's own name.
+  const resolvedUserName = userName || memberName.firstName;
 
   // API Call Structure: GET {{BaseURL}}/api/v1/family/members/{{memberId}}/life-profile?view=full&section=interests
   useEffect(() => {
@@ -294,7 +284,7 @@ const InterestsAndActivitiesScreen: React.FC<
       {/* Header */}
       <PersonalInfoHeader
         title="Interests and activities"
-        subtitle={`${resolvedUserName} · Section 5 of 5`}
+        subtitle={resolvedUserName ? `${resolvedUserName} · Section 5 of 5` : 'Section 5 of 5'}
         onBack={onBack}
       />
 

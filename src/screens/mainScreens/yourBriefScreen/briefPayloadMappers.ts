@@ -1,4 +1,5 @@
 import type { BriefComingUpItem, DayWorkload, MemberWorkload, MonthStatItem } from './types';
+import { resolveAvatarColorOrUndefined } from '../../../units/avatarColors';
 
 /**
  * GET /home/brief?period=WEEK|MONTH sends its own shapes (dayByDay, whoIsDoingWhat, comingUp,
@@ -87,7 +88,7 @@ export const mapMemberWorkload = (rows: unknown, kind: 'week' | 'month'): Member
       id: String(r?.memberId || r?.id || `member-${idx}`),
       name,
       initials: initialsOf(name),
-      avatarColor: r?.avatarColor || AVATAR_COLORS[idx % AVATAR_COLORS.length],
+      avatarColor: resolveAvatarColorOrUndefined(r?.avatarColor) || AVATAR_COLORS[idx % AVATAR_COLORS.length],
       completedTasks: n,
       totalTasks: max || 1,
       label: kind === 'week' ? `${n} task${n === 1 ? '' : 's'}` : `${n} done`,

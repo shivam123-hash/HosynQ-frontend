@@ -9,7 +9,6 @@ import {
   NativeSyntheticEvent,
   View,
   Text,
-  ActivityIndicator,
   TouchableOpacity,
   AppState,
   Linking,
@@ -18,7 +17,6 @@ import {
 import ComingSoonScreen from '../ComingSoonScreen';
 import Feather from '@react-native-vector-icons/feather';
 import { RFValue } from 'react-native-responsive-fontsize';
-import { isJestTestEnv } from '../familyPulse/pulseApiHelpers';
 import InsetsView from '../../../components/InsetsView';
 import { useNavigation } from '@react-navigation/native';
 import { Colors, Fonts } from '../../../units';
@@ -71,15 +69,19 @@ import {
   HomeScreenSkeleton,
 } from './components';
 import { CreateTaskModal, TaskDetailModal } from '../tasksScreen/components';
-import FadeInView, { useEntranceAfterLoading } from '../../../components/FadeInView';
+import FadeInView, {
+  useEntranceAfterLoading,
+} from '../../../components/FadeInView';
 import { TaskItem as TasksScreenTaskItem } from '../tasksScreen/types';
-import { CreateEventModal, EventDetailModal } from '../calendarScreen/components';
+import {
+  CreateEventModal,
+  EventDetailModal,
+} from '../calendarScreen/components';
 import { CalendarEvent } from '../calendarScreen/types';
 import {
   AddSheetModal,
   CreateReminderModal,
   ScanDocumentModal,
-  AskHosynQModal,
   UploadDocumentModal,
   SelectedUploadFile,
   FamilyVaultModal,
@@ -163,6 +165,13 @@ let locationConsentSent = false;
 /** Home asks for the location permission (for the weather) once per app run. */
 let weatherAsked = false;
 
+/** Empty brief text for the period the card shows (Today / Week / Month). */
+const BRIEF_EMPTY_TEXT: Record<string, string> = {
+  TODAY: 'Nothing is planned or due today.',
+  WEEK: 'Nothing is planned or due this week.',
+  MONTH: 'Nothing is planned or due this month.',
+};
+
 const HomeScreen: React.FC<HomeScreenProps> = ({
   showLifeProfileBanner = false,
   showBottomNavBar = true,
@@ -194,35 +203,42 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
   }
   const [refreshing, setRefreshing] = useState(false);
   const [activeTab, setActiveTab] = useState<NavigationTab>('home');
-  const [internalCreateTaskVisible, setInternalCreateTaskVisible] = useState(false);
+  const [internalCreateTaskVisible, setInternalCreateTaskVisible] =
+    useState(false);
   const [internalAddSheetVisible, setInternalAddSheetVisible] = useState(false);
   const [internalEventVisible, setInternalEventVisible] = useState(false);
   const [internalReminderVisible, setInternalReminderVisible] = useState(false);
-  const [internalRemindersListVisible, setInternalRemindersListVisible] = useState(false);
+  const [internalRemindersListVisible, setInternalRemindersListVisible] =
+    useState(false);
   const [internalScanVisible, setInternalScanVisible] = useState(false);
-  const [internalQrScannerVisible, setInternalQrScannerVisible] = useState(false);
+  const [internalQrScannerVisible, setInternalQrScannerVisible] =
+    useState(false);
   const [internalUploadVisible, setInternalUploadVisible] = useState(false);
   const [internalAskVisible, setInternalAskVisible] = useState(false);
   const [internalVaultVisible, setInternalVaultVisible] = useState(false);
   const [internalPulseVisible, setInternalPulseVisible] = useState(false);
-  const [internalFamilyHubVisible, setInternalFamilyHubVisible] = useState(false);
+  const [internalFamilyHubVisible, setInternalFamilyHubVisible] =
+    useState(false);
   const [internalCompassVisible, setInternalCompassVisible] = useState(false);
-  const [compassInitialScreen, setCompassInitialScreen] = useState<CompassScreenMode>('compass');
+  const [compassInitialScreen, setCompassInitialScreen] =
+    useState<CompassScreenMode>('compass');
   const [internalUploadedFile, setInternalUploadedFile] = useState<
     string | undefined
   >(undefined);
   const [internalUploadedFileObj, setInternalUploadedFileObj] = useState<
     SelectedUploadFile | undefined
   >(undefined);
-  const [selectedTaskForDetail, setSelectedTaskForDetail] = useState<TasksScreenTaskItem | null>(null);
-  const [selectedEventForDetail, setSelectedEventForDetail] = useState<CalendarEvent | null>(null);
+  const [selectedTaskForDetail, setSelectedTaskForDetail] =
+    useState<TasksScreenTaskItem | null>(null);
+  const [selectedEventForDetail, setSelectedEventForDetail] =
+    useState<CalendarEvent | null>(null);
   const [selectedReminderForDetail, setSelectedReminderForDetail] = useState<{
     id: string;
     initial?: ReminderApi | null;
   } | null>(null);
 
   const toTaskDetailItem = (
-    t: Partial<TasksScreenTaskItem> & { title: string }
+    t: Partial<TasksScreenTaskItem> & { title: string },
   ): TasksScreenTaskItem => {
     const assignee = t.assignee || 'Priya';
     return {
@@ -250,37 +266,37 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
   const showToast = (
     message: string,
     type: 'success' | 'cancelled' | 'info' = 'success',
-    actions?: { onUndo?: () => void; onView?: () => void }
+    actions?: { onUndo?: () => void; onView?: () => void },
   ) => {
     setToastConfig({
       visible: true,
       message,
       type,
       onUndo: () => {
-        setToastConfig((p) => ({ ...p, visible: false }));
+        setToastConfig(p => ({ ...p, visible: false }));
         actions?.onUndo?.();
       },
       onView: () => {
-        setToastConfig((p) => ({ ...p, visible: false }));
+        setToastConfig(p => ({ ...p, visible: false }));
         actions?.onView?.();
       },
     });
     setTimeout(() => {
-      setToastConfig((p) => ({ ...p, visible: false }));
+      setToastConfig(p => ({ ...p, visible: false }));
     }, 4500);
   };
 
   const dispatch = useAppDispatch();
-  const authState = useAppSelector((state) => state.auth);
-  const emailAuthState = useAppSelector((state) => state.emailAuth);
-  const baseProfileState = useAppSelector((state) => state.baseProfile);
-  const familyState = useAppSelector((state) => state.family);
-  const tasksState = useAppSelector((state) => state.tasks);
-  const calendarState = useAppSelector((state) => state.calendar);
-  const notificationsState = useAppSelector((state) => state.notifications);
-  const remindersState = useAppSelector((state) => state.reminders);
-  const needsAttentionState = useAppSelector((state) => state.needsAttention);
-  const lifeProfileState = useAppSelector((state) => state.lifeProfile);
+  const authState = useAppSelector(state => state.auth);
+  const emailAuthState = useAppSelector(state => state.emailAuth);
+  const baseProfileState = useAppSelector(state => state.baseProfile);
+  const familyState = useAppSelector(state => state.family);
+  const tasksState = useAppSelector(state => state.tasks);
+  const calendarState = useAppSelector(state => state.calendar);
+  const notificationsState = useAppSelector(state => state.notifications);
+  const remindersState = useAppSelector(state => state.reminders);
+  const needsAttentionState = useAppSelector(state => state.needsAttention);
+  const lifeProfileState = useAppSelector(state => state.lifeProfile);
 
   const authUser = authState?.user || emailAuthState?.user;
   const fullName =
@@ -300,7 +316,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
   const userInitial = firstName ? firstName.charAt(0).toUpperCase() : 'P';
 
   const now = new Date();
-  const homeState = useAppSelector((state) => state.home);
+  const homeState = useAppSelector(state => state.home);
   const homeSections = homeState?.sections || {};
 
   const currentHour = now.getHours();
@@ -325,27 +341,32 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
 
   // Start from what is already loaded, so coming back to the Home tab draws
   // the sections straight away instead of a frame of empty ones.
-  const currentFamily = familyState?.myFamilyData?.family || familyState?.family;
+  const currentFamily =
+    familyState?.myFamilyData?.family || familyState?.family;
   const [attentionItems, setAttentionItems] = useState<AttentionItem[]>(() =>
     isTestEnv
       ? INITIAL_ATTENTION_ITEMS
-      : mapAttentionItems(homeSections, needsAttentionState?.items) ?? []
+      : mapAttentionItems(homeSections, needsAttentionState?.items) ?? [],
   );
   const [upcomingEvents, setUpcomingEvents] = useState<EventItem[]>(() =>
     isTestEnv
       ? INITIAL_UPCOMING_EVENTS
-      : mapUpcomingEvents(homeSections, calendarState?.feed?.events) ?? []
+      : mapUpcomingEvents(homeSections, calendarState?.feed?.events) ?? [],
   );
   const [tasks, setTasks] = useState<TaskItem[]>(() =>
-    isTestEnv ? INITIAL_PENDING_TASKS : mapPendingTasks(homeSections, tasksState) ?? []
+    isTestEnv
+      ? INITIAL_PENDING_TASKS
+      : mapPendingTasks(homeSections, tasksState) ?? [],
   );
   const [recentlyDone, setRecentlyDone] = useState<
     { id: string; title: string; completedBy: string; timeAgo: string }[]
-  >(() => (isTestEnv ? INITIAL_RECENTLY_DONE : mapRecentlyDone(homeSections) ?? []));
+  >(() =>
+    isTestEnv ? INITIAL_RECENTLY_DONE : mapRecentlyDone(homeSections) ?? [],
+  );
   const [familyMembers, setFamilyMembers] = useState<FamilyMemberStatus[]>(() =>
     isTestEnv
       ? INITIAL_FAMILY_MEMBERS
-      : mapFamilyMembers(homeSections, currentFamily?.members, firstName) ?? []
+      : mapFamilyMembers(homeSections, currentFamily?.members, firstName) ?? [],
   );
 
   const {
@@ -384,17 +405,17 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
       // One already on its way (e.g. mount and the first focus together).
       if (!options.isRefresh && home.loading) return undefined;
       const shown = home.sectionOrder.filter(
-        (type) => !HOME_SIDE_LOADED_SECTIONS.includes(type)
+        type => !HOME_SIDE_LOADED_SECTIONS.includes(type),
       ).length;
       const limit = Math.min(HOME_MAX_LIMIT, Math.max(HOME_PAGE_LIMIT, shown));
       return dispatch(
         fetchHomePageThunk({
           query: homeFeedQuery(limit),
           isRefresh: options.isRefresh,
-        })
+        }),
       );
     },
-    [dispatch, isTestEnv]
+    [dispatch, isTestEnv],
   );
 
   /**
@@ -413,7 +434,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
 
         const consents = appStore.getState().consents?.consents || [];
         const hasLocationConsent = consents.some(
-          (c) => c.kind === 'LOCATION' && c.status === 'ACTIVE'
+          c => c.kind === 'LOCATION' && c.status === 'ACTIVE',
         );
         if (!hasLocationConsent && !locationConsentSent) {
           locationConsentSent = true;
@@ -426,12 +447,11 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
           fetchHomeSectionThunk({
             section: 'WEATHER',
             params: { today: homeToday(), lat: coords.lat, lng: coords.lng },
-          })
+          }),
         );
-      } catch {
-      }
+      } catch {}
     },
-    [dispatch, isTestEnv]
+    [dispatch, isTestEnv],
   );
 
   // Feed straight away; weather alongside (asking for location the first time).
@@ -448,7 +468,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
       syncWeather(false);
     }
 
-    const appStateSub = AppState.addEventListener('change', (nextState) => {
+    const appStateSub = AppState.addEventListener('change', nextState => {
       if (nextState === 'active') {
         loadHomeFeed();
         syncWeather(false);
@@ -502,7 +522,11 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
   }, [currentFamily, familyState?.basicFamilyData]);
 
   useEffect(() => {
-    const mapped = mapFamilyMembers(homeSections, currentFamily?.members, firstName);
+    const mapped = mapFamilyMembers(
+      homeSections,
+      currentFamily?.members,
+      firstName,
+    );
     if (mapped) setFamilyMembers(mapped);
   }, [currentFamily, homeSections.FAMILY_PULSE, firstName]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -560,9 +584,17 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
     }
     return Math.min(
       profileTotalSections,
-      Math.max(0, Math.round((profileCompletionPercent / 100) * profileTotalSections))
+      Math.max(
+        0,
+        Math.round((profileCompletionPercent / 100) * profileTotalSections),
+      ),
     );
-  }, [matchesFullProfileMember, fullProfileData, profileCompletionPercent, profileTotalSections]);
+  }, [
+    matchesFullProfileMember,
+    fullProfileData,
+    profileCompletionPercent,
+    profileTotalSections,
+  ]);
 
   const shouldShowLifeProfileBanner =
     Boolean(showLifeProfileBanner) ||
@@ -604,17 +636,28 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
         params: targetMemberId ? { memberId: targetMemberId } : undefined,
       });
     }
-  }, [onContinueProfile, navigation, profileCardSection?.memberId, familyState]);
+  }, [
+    onContinueProfile,
+    navigation,
+    profileCardSection?.memberId,
+    familyState,
+  ]);
 
   const todayMetricsText = useMemo(() => {
     if (todaySection) {
-      return `${todaySection.events ?? 0} events, ${todaySection.tasksPending ?? 0} tasks`;
+      return `${todaySection.events ?? 0} events, ${
+        todaySection.tasksPending ?? 0
+      } tasks`;
     }
     return `${upcomingEvents.length} events, ${tasks.length} tasks`;
   }, [todaySection, upcomingEvents.length, tasks.length]);
 
   const weatherText = useMemo(() => {
-    if (weatherSection?.available && weatherSection.temperatureC !== null && weatherSection.temperatureC !== undefined) {
+    if (
+      weatherSection?.available &&
+      weatherSection.temperatureC !== null &&
+      weatherSection.temperatureC !== undefined
+    ) {
       const temp = Math.round(weatherSection.temperatureC);
       const cond = weatherSection.condition || 'Clear';
       return `${temp}°C, ${cond.toLowerCase()}`;
@@ -624,7 +667,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
 
   const safeText = useMemo(
     () => pulseSummaryText(pulseSection?.counts) ?? 'Everyone is safe',
-    [pulseSection]
+    [pulseSection],
   );
 
   const importantDateText = useMemo(() => {
@@ -677,7 +720,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
                 Linking.openSettings().catch(() => {});
               },
             },
-          ]
+          ],
         );
       }
     } else {
@@ -700,18 +743,22 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
       fetchHomePageThunk({
         query: { ...homeFeedQuery(), before: home.pagination.nextCursor },
         isLoadMore: true,
-      })
+      }),
     );
   }, [dispatch]);
 
   const handleScroll = useCallback(
     (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-      const { layoutMeasurement, contentOffset, contentSize } = event.nativeEvent;
-      if (layoutMeasurement.height + contentOffset.y >= contentSize.height - 350) {
+      const { layoutMeasurement, contentOffset, contentSize } =
+        event.nativeEvent;
+      if (
+        layoutMeasurement.height + contentOffset.y >=
+        contentSize.height - 350
+      ) {
         loadMoreSections();
       }
     },
-    [loadMoreSections]
+    [loadMoreSections],
   );
 
   // When the first page doesn't fill the screen there is nothing to scroll,
@@ -721,7 +768,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
     (e: { nativeEvent: { layout: { height: number } } }) => {
       scrollViewHeight.current = e.nativeEvent.layout.height;
     },
-    []
+    [],
   );
   const handleContentSizeChange = useCallback(
     (_w: number, contentHeight: number) => {
@@ -733,7 +780,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
         loadMoreSections();
       }
     },
-    [homeState.hasLoadedInitial, loadMoreSections]
+    [homeState.hasLoadedInitial, loadMoreSections],
   );
 
   // Timeframe change on brief card (only updates BRIEF section data)
@@ -756,10 +803,10 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
             withinDays: 7,
             previewSize: 5,
           },
-        })
+        }),
       );
     },
-    [dispatch]
+    [dispatch],
   );
 
   // Brief dynamic text & counts
@@ -768,23 +815,26 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
     briefData?.text ||
     (isTestEnv
       ? "Aarav's PTM is at 3:00 PM and Rohan is picking him up. The electricity bill of ₹2,840 is due tomorrow, and Dadi's BP tablets run out on Sunday."
-      : 'Nothing is planned or due today.');
-  const briefTaskCount = briefData?.basedOn?.tasks ?? (tasks.length > 0 ? tasks.length : 0);
-  const briefEventCount = briefData?.basedOn?.events ?? (upcomingEvents.length > 0 ? upcomingEvents.length : 0);
+      : BRIEF_EMPTY_TEXT[homeState.activeBriefPeriod] || BRIEF_EMPTY_TEXT.TODAY);
+  const briefTaskCount =
+    briefData?.basedOn?.tasks ?? (tasks.length > 0 ? tasks.length : 0);
+  const briefEventCount =
+    briefData?.basedOn?.events ??
+    (upcomingEvents.length > 0 ? upcomingEvents.length : 0);
 
   // Task check/uncheck handler with Redux API synchronization
   const handleToggleTask = (taskId: string) => {
     const today = new Date().toISOString().slice(0, 10);
-    const target = tasks.find((t) => t.id === taskId);
+    const target = tasks.find(t => t.id === taskId);
     if (!target) return;
     const willComplete = !target.isCompleted;
 
-    setTasks((prevTasks) =>
-      prevTasks.map((t) => {
+    setTasks(prevTasks =>
+      prevTasks.map(t => {
         if (t.id === taskId) {
           if (willComplete) {
             // Add to recently done
-            setRecentlyDone((prev) => [
+            setRecentlyDone(prev => [
               {
                 id: `done-${Date.now()}`,
                 title: t.title,
@@ -797,7 +847,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
           return { ...t, isCompleted: willComplete };
         }
         return t;
-      })
+      }),
     );
 
     if (isUUID(taskId)) {
@@ -807,7 +857,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
             fetchHomeSectionThunk({
               section: 'PENDING_TASKS',
               params: { today, previewSize: 5 },
-            })
+            }),
           );
         });
       } else {
@@ -816,7 +866,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
             fetchHomeSectionThunk({
               section: 'PENDING_TASKS',
               params: { today, previewSize: 5 },
-            })
+            }),
           );
         });
       }
@@ -825,10 +875,13 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
 
   // Reopen task handler with Redux API synchronization
   const handleReopenTask = (doneId: string) => {
-    const item = recentlyDone.find((r) => r.id === doneId);
+    const item = recentlyDone.find(r => r.id === doneId);
     if (item) {
-      setRecentlyDone((prev) => prev.filter((r) => r.id !== doneId));
-      Alert.alert('Task Reopened', `"${item.title}" moved back to pending tasks.`);
+      setRecentlyDone(prev => prev.filter(r => r.id !== doneId));
+      Alert.alert(
+        'Task Reopened',
+        `"${item.title}" moved back to pending tasks.`,
+      );
       if (isUUID(doneId)) {
         dispatch(reopenTask(doneId));
       }
@@ -861,8 +914,8 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
   };
 
   const handleEditEvent = async (updated: CalendarEvent) => {
-    setUpcomingEvents((prev) =>
-      prev.map((e) =>
+    setUpcomingEvents(prev =>
+      prev.map(e =>
         e.id === updated.id
           ? {
               ...e,
@@ -871,8 +924,8 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
               location: updated.location || e.location,
               category: (updated.category as any) || e.category,
             }
-          : e
-      )
+          : e,
+      ),
     );
     showToast('Event updated');
 
@@ -883,14 +936,15 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
         } catch {
           // ignore serialization error
         }
-        await dispatch(updateCalendarEvent({ id: updated.id, payload })).unwrap();
-      } catch {
-      }
+        await dispatch(
+          updateCalendarEvent({ id: updated.id, payload }),
+        ).unwrap();
+      } catch {}
     }
   };
 
   const handleCancelEvent = (cancelled: CalendarEvent) => {
-    setUpcomingEvents((prev) => prev.filter((e) => e.id !== cancelled.id));
+    setUpcomingEvents(prev => prev.filter(e => e.id !== cancelled.id));
     setSelectedEventForDetail(null);
     showToast('Event cancelled');
   };
@@ -899,8 +953,11 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
   // sections fade in one after another from the top. Content that is already
   // there (tab switch, cache, pull-to-refresh, tests) shows without animation.
   const homeLoadFailed =
-    !homeState.hasLoadedInitial && Boolean(homeState.error) && !homeState.loading;
-  const showHomeSkeleton = !homeState.hasLoadedInitial && !isTestEnv && !homeLoadFailed;
+    !homeState.hasLoadedInitial &&
+    Boolean(homeState.error) &&
+    !homeState.loading;
+  const showHomeSkeleton =
+    !homeState.hasLoadedInitial && !isTestEnv && !homeLoadFailed;
   const animateHomeEntrance = useEntranceAfterLoading(showHomeSkeleton);
 
   return (
@@ -976,7 +1033,12 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
                 accessibilityRole="button"
                 accessibilityLabel="Search"
               >
-                <Feather name="search" size={18} color="#8E9CAE" style={styles.searchIcon} />
+                <Feather
+                  name="search"
+                  size={18}
+                  color="#8E9CAE"
+                  style={styles.searchIcon}
+                />
                 <Text style={styles.searchPlaceholderText}>Search</Text>
               </TouchableOpacity>
             </FadeInView>
@@ -1010,7 +1072,9 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
                 eventCount={briefEventCount}
                 onReadFullBrief={() =>
                   onOpenBrief
-                    ? onOpenBrief((homeState.activeBriefPeriod.toLowerCase() as any))
+                    ? onOpenBrief(
+                        homeState.activeBriefPeriod.toLowerCase() as any,
+                      )
                     : Alert.alert('Daily AI Brief', dynamicBriefText)
                 }
                 onTimeframeChange={handleTimeframeChange}
@@ -1028,219 +1092,246 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
               />
             </FadeInView>
 
-        {/* Needs Attention (Unified API: Reminders, Tasks, Vault, Life Profile, Important Dates) */}
-        <FadeInView index={5} enabled={animateHomeEntrance}>
-          <NeedsAttentionSection
-            items={attentionItems}
-            loading={
-              !isTestEnv &&
-              !needsAttentionState?.hasLoaded &&
-              Boolean(needsAttentionState?.loading)
-            }
-            onViewAll={
-              onOpenNeedsAttention ||
-              (() => navigation?.navigate?.('NeedsAttention'))
-            }
-            onItemPress={(item) => {
-              const src = String(item.source || '').toUpperCase();
-              const targetId = item.rawId || item.reminderId || item.taskId || item.id;
-              if (src === 'REMINDER' && targetId) {
-                const matched =
-                  remindersState?.selectedReminder?.id === targetId
-                    ? remindersState.selectedReminder
-                    : null;
-                setSelectedReminderForDetail({
-                  id: targetId,
-                  initial: matched,
-                });
-                return;
-              }
-              if (src === 'VAULT') {
-                if (navigation?.navigate) {
-                  navigation.navigate('VaultItemDetail', { itemId: targetId });
-                } else {
-                  setInternalVaultVisible(true);
+            {/* Needs Attention (Unified API: Reminders, Tasks, Vault, Life Profile, Important Dates) */}
+            <FadeInView index={5} enabled={animateHomeEntrance}>
+              <NeedsAttentionSection
+                items={attentionItems}
+                loading={
+                  !isTestEnv &&
+                  !needsAttentionState?.hasLoaded &&
+                  Boolean(needsAttentionState?.loading)
                 }
-                return;
-              }
-              if (src === 'LIFE_PROFILE') {
-                if (navigation?.navigate) {
-                  navigation.navigate('VaultDocuments');
-                } else {
-                  setInternalVaultVisible(true);
+                onViewAll={
+                  onOpenNeedsAttention ||
+                  (() => navigation?.navigate?.('NeedsAttention'))
                 }
-                return;
-              }
-              if (src === 'IMPORTANT_DATE') {
-                if (onOpenCalendar) {
-                  onOpenCalendar();
-                } else if (navigation?.navigate) {
-                  navigation.navigate('Home', { initialTab: 'calendar' });
-                }
-                return;
-              }
-              if (src === 'TASK') {
-                const matchedTask =
-                  tasks.find(
-                    (t) =>
-                      t.id === targetId ||
-                      t.title.toLowerCase().includes(item.title.toLowerCase())
-                  ) || null;
-                // Task detail loads the full task itself.
-                const detailTask = toTaskDetailItem(
-                  matchedTask || {
-                    id: targetId,
-                    title: item.title,
-                    dueDate: item.on || 'Due soon',
-                    assignee:
-                      item.people?.[0]?.fullName?.split(' ')[0] || 'Family',
-                    category: (String(item.group || 'household').toLowerCase()) as any,
-                    isCompleted: false,
-                    priority: item.type === 'urgent' ? 'high' : 'medium',
-                    notes: item.subtitle,
+                onItemPress={item => {
+                  const src = String(item.source || '').toUpperCase();
+                  const targetId =
+                    item.rawId || item.reminderId || item.taskId || item.id;
+                  if (src === 'REMINDER' && targetId) {
+                    const matched =
+                      remindersState?.selectedReminder?.id === targetId
+                        ? remindersState.selectedReminder
+                        : null;
+                    setSelectedReminderForDetail({
+                      id: targetId,
+                      initial: matched,
+                    });
+                    return;
                   }
-                );
-                setSelectedTaskForDetail(detailTask);
-                return;
-              }
-              const matchedEvent = upcomingEvents.find((e) =>
-                e.title.toLowerCase().includes(item.title.toLowerCase())
-              );
-              if (matchedEvent) {
-                const calEvent: CalendarEvent = {
-                  id: matchedEvent.id,
-                  title: matchedEvent.title,
-                  date: '2026-10-30',
-                  startTime: `${matchedEvent.time} ${matchedEvent.period}`,
-                  endTime: '',
-                  formattedDate: 'Today · Fri, 30 Oct',
-                  formattedTime: `${matchedEvent.time} ${matchedEvent.period}`,
-                  isAllDay: false,
-                  category: matchedEvent.category || 'Family',
-                  categoryColor: matchedEvent.category === 'Family' ? '#3B82F6' : '#10B981',
-                  location: matchedEvent.location,
-                  goingMemberIds: ['m1'],
-                  goingMembers: [
-                    { id: 'm1', name: 'Priya', initial: 'P', color: '#B45309' },
-                  ],
-                  reminders: '1 hour before',
-                  repeat: 'Doesn’t repeat',
-                  notes: item.subtitle,
-                  comments: [],
-                };
-                setSelectedEventForDetail(calEvent);
-              } else {
-                const matchedTask = tasks.find((t) =>
-                  t.title.toLowerCase().includes(item.title.toLowerCase())
-                );
-                const detailTask = toTaskDetailItem(
-                  matchedTask || {
+                  if (src === 'VAULT') {
+                    if (navigation?.navigate) {
+                      navigation.navigate('VaultItemDetail', {
+                        itemId: targetId,
+                      });
+                    } else {
+                      setInternalVaultVisible(true);
+                    }
+                    return;
+                  }
+                  if (src === 'LIFE_PROFILE') {
+                    if (navigation?.navigate) {
+                      navigation.navigate('VaultDocuments');
+                    } else {
+                      setInternalVaultVisible(true);
+                    }
+                    return;
+                  }
+                  if (src === 'IMPORTANT_DATE') {
+                    if (onOpenCalendar) {
+                      onOpenCalendar();
+                    } else if (navigation?.navigate) {
+                      navigation.navigate('Home', { initialTab: 'calendar' });
+                    }
+                    return;
+                  }
+                  if (src === 'TASK') {
+                    const matchedTask =
+                      tasks.find(
+                        t =>
+                          t.id === targetId ||
+                          t.title
+                            .toLowerCase()
+                            .includes(item.title.toLowerCase()),
+                      ) || null;
+                    // Task detail loads the full task itself.
+                    const detailTask = toTaskDetailItem(
+                      matchedTask || {
+                        id: targetId,
+                        title: item.title,
+                        dueDate: item.on || 'Due soon',
+                        assignee:
+                          item.people?.[0]?.fullName?.split(' ')[0] || 'Family',
+                        category: String(
+                          item.group || 'household',
+                        ).toLowerCase() as any,
+                        isCompleted: false,
+                        priority: item.type === 'urgent' ? 'high' : 'medium',
+                        notes: item.subtitle,
+                      },
+                    );
+                    setSelectedTaskForDetail(detailTask);
+                    return;
+                  }
+                  const matchedEvent = upcomingEvents.find(e =>
+                    e.title.toLowerCase().includes(item.title.toLowerCase()),
+                  );
+                  if (matchedEvent) {
+                    const calEvent: CalendarEvent = {
+                      id: matchedEvent.id,
+                      title: matchedEvent.title,
+                      date: '2026-10-30',
+                      startTime: `${matchedEvent.time} ${matchedEvent.period}`,
+                      endTime: '',
+                      formattedDate: 'Today · Fri, 30 Oct',
+                      formattedTime: `${matchedEvent.time} ${matchedEvent.period}`,
+                      isAllDay: false,
+                      category: matchedEvent.category || 'Family',
+                      categoryColor:
+                        matchedEvent.category === 'Family'
+                          ? '#3B82F6'
+                          : '#10B981',
+                      location: matchedEvent.location,
+                      goingMemberIds: ['m1'],
+                      goingMembers: [
+                        {
+                          id: 'm1',
+                          name: 'Priya',
+                          initial: 'P',
+                          color: '#B45309',
+                        },
+                      ],
+                      reminders: '1 hour before',
+                      repeat: 'Doesn’t repeat',
+                      notes: item.subtitle,
+                      comments: [],
+                    };
+                    setSelectedEventForDetail(calEvent);
+                  } else {
+                    const matchedTask = tasks.find(t =>
+                      t.title.toLowerCase().includes(item.title.toLowerCase()),
+                    );
+                    const detailTask = toTaskDetailItem(
+                      matchedTask || {
+                        id: item.id,
+                        title: item.title,
+                        dueDate: 'Due tomorrow',
+                        assignee: 'Priya',
+                        category: 'household' as any,
+                        isCompleted: false,
+                        priority: item.type === 'urgent' ? 'high' : 'medium',
+                        notes: item.subtitle,
+                      },
+                    );
+                    setSelectedTaskForDetail(detailTask);
+                  }
+                }}
+              />
+            </FadeInView>
+
+            {/* Upcoming Today Events */}
+            <FadeInView index={6} enabled={animateHomeEntrance}>
+              <UpcomingEventsSection
+                events={upcomingEvents}
+                onOpenCalendar={onOpenCalendar}
+                onEventPress={event => {
+                  const calEvent: CalendarEvent = {
+                    id: event.id,
+                    title: event.title,
+                    date: '2026-10-30',
+                    startTime: `${event.time} ${event.period}`,
+                    endTime: '',
+                    formattedDate: 'Today · Fri, 30 Oct',
+                    formattedTime: `${event.time} ${event.period}`,
+                    isAllDay: false,
+                    category: event.category || 'Family',
+                    categoryColor:
+                      event.category === 'Family' ? '#3B82F6' : '#10B981',
+                    location: event.location,
+                    goingMemberIds: ['m1'],
+                    goingMembers: [
+                      {
+                        id: 'm1',
+                        name: 'Priya',
+                        initial: 'P',
+                        color: '#B45309',
+                      },
+                    ],
+                    reminders: '1 hour before',
+                    repeat: 'Doesn’t repeat',
+                    notes: '',
+                    comments: [],
+                  };
+                  setSelectedEventForDetail(calEvent);
+                }}
+              />
+            </FadeInView>
+
+            {/* Pending Tasks with Filtering & Checkboxes */}
+            <FadeInView index={7} enabled={animateHomeEntrance}>
+              <PendingTasksSection
+                tasks={tasks}
+                onAllTasksPress={onAllTasksPress}
+                onToggleTask={handleToggleTask}
+                onTaskPress={t => setSelectedTaskForDetail(toTaskDetailItem(t))}
+              />
+            </FadeInView>
+
+            {/* Recently Done Section */}
+            <FadeInView index={8} enabled={animateHomeEntrance}>
+              <RecentlyDoneSection
+                items={recentlyDone}
+                onReopen={handleReopenTask}
+                onItemPress={item => {
+                  const detailTask = toTaskDetailItem({
                     id: item.id,
                     title: item.title,
-                    dueDate: 'Due tomorrow',
-                    assignee: 'Priya',
-                    category: 'household' as any,
-                    isCompleted: false,
-                    priority: item.type === 'urgent' ? 'high' : 'medium',
-                    notes: item.subtitle,
-                  }
-                );
-                setSelectedTaskForDetail(detailTask);
-              }
-            }}
-          />
-        </FadeInView>
+                    dueDate: 'Today',
+                    assignee: item.completedBy,
+                    isCompleted: true,
+                    priority: 'medium',
+                  });
+                  setSelectedTaskForDetail(detailTask);
+                }}
+              />
+            </FadeInView>
 
-        {/* Upcoming Today Events */}
-        <FadeInView index={6} enabled={animateHomeEntrance}>
-          <UpcomingEventsSection
-            events={upcomingEvents}
-            onOpenCalendar={onOpenCalendar}
-            onEventPress={(event) => {
-              const calEvent: CalendarEvent = {
-                id: event.id,
-                title: event.title,
-                date: '2026-10-30',
-                startTime: `${event.time} ${event.period}`,
-                endTime: '',
-                formattedDate: 'Today · Fri, 30 Oct',
-                formattedTime: `${event.time} ${event.period}`,
-                isAllDay: false,
-                category: event.category || 'Family',
-                categoryColor: event.category === 'Family' ? '#3B82F6' : '#10B981',
-                location: event.location,
-                goingMemberIds: ['m1'],
-                goingMembers: [
-                  { id: 'm1', name: 'Priya', initial: 'P', color: '#B45309' },
-                ],
-                reminders: '1 hour before',
-                repeat: 'Doesn’t repeat',
-                notes: '',
-                comments: [],
-              };
-              setSelectedEventForDetail(calEvent);
-            }}
-          />
-        </FadeInView>
+            {/* Family Pulse Status & AI Suggestion */}
+            <FadeInView index={9} enabled={animateHomeEntrance}>
+              <FamilyPulseSection
+                members={familyMembers}
+                familyName={familyName}
+                memberCount={
+                  pulseSection?.counts?.members ||
+                  currentFamily?.members?.length ||
+                  familyMembers.length ||
+                  2
+                }
+                suggestion={suggestion}
+                todayMetricsText={todayMetricsText}
+                weatherText={weatherText}
+                importantDateText={importantDateText}
+                safeText={safeText}
+                onWeatherPress={handleWeatherPress}
+                onOpenPulse={
+                  onOpenPulse || (() => setInternalPulseVisible(true))
+                }
+                onFamilyPress={openFamilyHub}
+                onMemberPress={_m => openFamilyHub()}
+              />
+            </FadeInView>
 
-        {/* Pending Tasks with Filtering & Checkboxes */}
-        <FadeInView index={7} enabled={animateHomeEntrance}>
-          <PendingTasksSection
-            tasks={tasks}
-            onAllTasksPress={onAllTasksPress}
-            onToggleTask={handleToggleTask}
-            onTaskPress={(t) => setSelectedTaskForDetail(toTaskDetailItem(t))}
-          />
-        </FadeInView>
-
-        {/* Recently Done Section */}
-        <FadeInView index={8} enabled={animateHomeEntrance}>
-          <RecentlyDoneSection
-            items={recentlyDone}
-            onReopen={handleReopenTask}
-            onItemPress={(item) => {
-              const detailTask = toTaskDetailItem({
-                id: item.id,
-                title: item.title,
-                dueDate: 'Today',
-                assignee: item.completedBy,
-                isCompleted: true,
-                priority: 'medium',
-              });
-              setSelectedTaskForDetail(detailTask);
-            }}
-          />
-        </FadeInView>
-
-        {/* Family Pulse Status & AI Suggestion */}
-        <FadeInView index={9} enabled={animateHomeEntrance}>
-          <FamilyPulseSection
-            members={familyMembers}
-            familyName={familyName}
-            memberCount={
-              pulseSection?.counts?.members ||
-              currentFamily?.members?.length ||
-              familyMembers.length ||
-              2
-            }
-            suggestion={suggestion}
-            todayMetricsText={todayMetricsText}
-            weatherText={weatherText}
-            importantDateText={importantDateText}
-            safeText={safeText}
-            onWeatherPress={handleWeatherPress}
-            onOpenPulse={onOpenPulse || (() => setInternalPulseVisible(true))}
-            onFamilyPress={openFamilyHub}
-            onMemberPress={(_m) => openFamilyHub()}
-          />
-        </FadeInView>
-
-        {homeState.loadingMore && (
-          <View style={styles.loadingMoreContainer}>
-            <CircleThreeDotsLoader size={26} dotSize={5} color={Colors.primary} />
-            <Text style={styles.loadingMoreText}>Loading more...</Text>
-          </View>
-        )}
+            {homeState.loadingMore && (
+              <View style={styles.loadingMoreContainer}>
+                <CircleThreeDotsLoader
+                  size={26}
+                  dotSize={5}
+                  color={Colors.primary}
+                />
+                <Text style={styles.loadingMoreText}>Loading more...</Text>
+              </View>
+            )}
           </>
         )}
       </ScrollView>
@@ -1249,7 +1340,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
       {showBottomNavBar && (
         <BottomNavBar
           activeTab={activeTab}
-          onTabChange={(tab) => {
+          onTabChange={tab => {
             setActiveTab(tab);
             if (tab === 'calendar') onOpenCalendar?.();
             if (tab === 'tasks') onAllTasksPress?.();
@@ -1261,7 +1352,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
       <CreateTaskModal
         visible={internalCreateTaskVisible}
         onClose={() => setInternalCreateTaskVisible(false)}
-        onCreateTask={(newTask) => {
+        onCreateTask={newTask => {
           setInternalCreateTaskVisible(false);
           const t: TaskItem = {
             id: `task-${Date.now()}`,
@@ -1272,7 +1363,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
             isCompleted: false,
             priority: 'medium',
           };
-          setTasks((prev) => [t, ...prev]);
+          setTasks(prev => [t, ...prev]);
           showToast('Task added to your family');
         }}
       />
@@ -1342,8 +1433,10 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
             dispatch(
               fetchCalendarFeed({
                 from: new Date().toISOString().slice(0, 10),
-                to: new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10),
-              })
+                to: new Date(Date.now() + 30 * 86400000)
+                  .toISOString()
+                  .slice(0, 10),
+              }),
             );
             setInternalEventVisible(false);
             onOpenCalendar?.();
@@ -1361,7 +1454,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
         onApiSaved={(created, isEdit) => {
           const whenLabel = formatReminderScheduleLabel(
             created.remindOn,
-            created.remindTime
+            created.remindTime,
           );
           showToast(
             isEdit
@@ -1379,7 +1472,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
                     dispatch(deleteReminderThunk(created.id));
                   }
                 : undefined,
-            }
+            },
           );
         }}
         onSaveReminder={(reminder: ReminderItem) => {
@@ -1418,7 +1511,10 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
           setInternalVaultVisible(true);
         }}
         onIgnore={() => {
-          showToast('Ignored. Nothing was added. The file is saved.', 'cancelled');
+          showToast(
+            'Ignored. Nothing was added. The file is saved.',
+            'cancelled',
+          );
         }}
         scannedFileName={internalUploadedFile}
         uploadedFile={internalUploadedFileObj}
@@ -1514,23 +1610,23 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
           visible={Boolean(selectedTaskForDetail)}
           task={selectedTaskForDetail}
           onClose={() => setSelectedTaskForDetail(null)}
-          onToggleComplete={(t) => {
+          onToggleComplete={t => {
             handleToggleTask(t.id);
             setSelectedTaskForDetail(null);
           }}
           onReassign={(task, assignee) => {
-            setTasks((prev) =>
-              prev.map((item) =>
-                item.id === task.id ? { ...item, assignee } : item
-              )
+            setTasks(prev =>
+              prev.map(item =>
+                item.id === task.id ? { ...item, assignee } : item,
+              ),
             );
-            setSelectedTaskForDetail((prev) =>
-              prev ? { ...prev, assignee } : null
+            setSelectedTaskForDetail(prev =>
+              prev ? { ...prev, assignee } : null,
             );
             showToast(`Reassigned to ${assignee}`);
           }}
           onDelete={(t: TasksScreenTaskItem) => {
-            setTasks((prev) => prev.filter((item) => item.id !== t.id));
+            setTasks(prev => prev.filter(item => item.id !== t.id));
             setSelectedTaskForDetail(null);
             showToast('Task deleted');
           }}
@@ -1561,7 +1657,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
               fetchHomeSectionThunk({
                 section: 'NEEDS_ATTENTION',
                 params: { today: homeToday(), withinDays: 7, previewSize: 5 },
-              })
+              }),
             );
           }}
           onDeleted={() => {
@@ -1584,7 +1680,7 @@ const HomeScreen: React.FC<HomeScreenProps> = ({
         title="Scan Document or QR"
         subtitle="Point camera at document or QR code"
         instructionText="Align document or QR code inside the frame"
-        onScanSuccess={(scannedText) => {
+        onScanSuccess={scannedText => {
           setInternalQrScannerVisible(false);
           showToast(`Scanned: ${scannedText.slice(0, 32)}`);
         }}

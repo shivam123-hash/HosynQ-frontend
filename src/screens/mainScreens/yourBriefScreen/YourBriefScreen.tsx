@@ -57,6 +57,8 @@ import {
   nextMonthTitle,
 } from './briefPayloadMappers';
 import { EMPTY_CHECKLIST } from './mockData';
+import { completeTask, reopenTask } from '../../../redux/features/tasks/tasksSlice';
+import { isUUID } from '../tasksScreen/taskApiHelpers';
 
 export interface YourBriefScreenProps {
   initialTimeframe?: BriefTimeframe;
@@ -121,11 +123,15 @@ const YourBriefScreen: React.FC<YourBriefScreenProps> = ({
 
   // Live state initialized to empty values (No dummy data)
   const [tasks, setTasks] = useState<BriefTaskItem[]>([]);
+  const tasksRef = useRef<BriefTaskItem[]>([]);
+  tasksRef.current = tasks;
   const [todayEvents, setTodayEvents] = useState<BriefEventItem[]>([]);
   const [todayAiText, setTodayAiText] = useState<string>('Nothing is planned or due today.');
   const [weekAiText, setWeekAiText] = useState<string>('Nothing is planned or due this week.');
   const [monthAiText, setMonthAiText] = useState<string>('Nothing is planned or due this month.');
   const [watchOutList, setWatchOutList] = useState<BriefWatchOutItem[]>([]);
+  const watchOutListRef = useRef<BriefWatchOutItem[]>([]);
+  watchOutListRef.current = watchOutList;
   const [todaySuggestion, setTodaySuggestion] = useState<BriefSuggestion | null>(null);
   const [weekSuggestion, setWeekSuggestion] = useState<BriefSuggestion | null>(null);
   const [monthSuggestion, setMonthSuggestion] = useState<BriefSuggestion | null>(null);
@@ -465,13 +471,55 @@ const YourBriefScreen: React.FC<YourBriefScreenProps> = ({
     setSelectedEventForDetail(null);
   };
 
-  const handleToggleTask = useCallback((taskId: string) => {
-    setTasks((prev) =>
-      prev.map((t) =>
-        t.id === taskId ? { ...t, isCompleted: !t.isCompleted } : t
-      )
-    );
-  }, []);
+  /**
+   * Completes / reopens a task on the server (from "Due today" or a task opened from
+   * "Watch out for"), then reloads the brief so a done task drops off it.
+   */
+  const handleToggleTask = useCallback(
+    async (taskId: string, currentlyCompleted?: boolean) => {
+      const wasCompleted =
+        currentlyCompleted ??
+        Boolean(tasksRef.current.find((t) => t.id === taskId)?.isCompleted);
+      const willComplete = !wasCompleted;
+      const setCompleted = (value: boolean) =>
+        setTasks((prev) =>
+          prev.map((t) => (t.id === taskId ? { ...t, isCompleted: value } : t))
+        );
+
+      setCompleted(willComplete);
+      if (!isUUID(taskId)) return;
+
+      // A done task is no longer something to watch out for.
+      const watchOutBefore = watchOutListRef.current;
+      if (willComplete) {
+        setWatchOutList((prev) =>
+          prev.filter((w) => !(w.source === 'TASK' && (w.rawId || w.id) === taskId))
+        );
+      }
+
+      try {
+        if (willComplete) {
+          await dispatch(
+            completeTask({ taskId, today: new Date().toISOString().slice(0, 10) })
+          ).unwrap();
+        } else {
+          await dispatch(reopenTask(taskId)).unwrap();
+        }
+        // The slice marks every period stale; reload the one on screen now.
+        dispatch(fetchBriefThunk({ period: selectedPeriod }));
+      } catch (err: any) {
+        setCompleted(wasCompleted);
+        setWatchOutList(watchOutBefore);
+        Alert.alert(
+          willComplete ? 'Couldn’t complete task' : 'Couldn’t reopen task',
+          typeof err === 'string'
+            ? err
+            : err?.message || 'Please check your connection and try again.'
+        );
+      }
+    },
+    [dispatch, selectedPeriod]
+  );
 
   const handleChecklistItemPress = useCallback((item: ChecklistItem) => {
     if (item.id === 'chk-2') {
@@ -700,7 +748,7 @@ const YourBriefScreen: React.FC<YourBriefScreenProps> = ({
           task={selectedTaskForDetail}
           onClose={() => setSelectedTaskForDetail(null)}
           onToggleComplete={(t) => {
-            handleToggleTask(t.id);
+            handleToggleTask(t.id, Boolean(t.isCompleted));
             setSelectedTaskForDetail(null);
           }}
           onReassign={(task, assignee) => {

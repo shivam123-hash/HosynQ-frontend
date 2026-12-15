@@ -179,7 +179,7 @@ export interface ListMilestonesResponse {
 
 export interface SaveLifeProfileMilestonesPayload {
   vaccination?: {
-    visibility?: 'EVERYONE' | 'PARENTS' | 'RESTRICTED';
+    visibility?: 'ONLY_ME' | 'ADULTS' | 'EVERYONE';
   };
   milestones?: Array<{
     title: string;

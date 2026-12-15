@@ -532,6 +532,14 @@ describe('Family Hub and Pulse Screens (FAM-01, PUL-01 through PUL-13)', () => {
     await ReactTestRenderer.act(async () => {
       takePhotoBtn?.props.onPress();
     });
+    // The camera opens only after the photo sheet has closed (iOS freeze fix).
+    const { Modal } = require('react-native');
+    const photoSheet = renderer.root
+      .findAllByType(Modal)
+      .find((m: any) => typeof m.props.onDismiss === 'function');
+    await ReactTestRenderer.act(async () => {
+      photoSheet?.props.onDismiss();
+    });
 
     const updatedTexts = extractTextNodes(renderer);
     expect(updatedTexts).toContain('1 of 6');
@@ -604,6 +612,10 @@ describe('Family Hub and Pulse Screens (FAM-01, PUL-01 through PUL-13)', () => {
     expect(texts).toContain('Reached the badminton semi-final');
     expect(texts).toContain('Life Profile');
     expect(texts).toContain('Update Life Profile visibility');
+    // Same levels as Complete Profile (backend accepts only ONLY_ME / ADULTS / EVERYONE)
+    expect(texts).toEqual(expect.arrayContaining(['Only me', 'Adults', 'Everyone']));
+    expect(texts).not.toContain('Parents');
+    expect(texts).not.toContain('Private');
 
     const unshareBtn = renderer.root
       .findAllByType(TouchableOpacity)

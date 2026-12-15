@@ -162,6 +162,9 @@ const AddListItemsModal: React.FC<AddListItemsModalProps> = ({
         <ScrollView
           showsVerticalScrollIndicator={false}
           contentContainerStyle={styles.scrollContent}
+          // Android: the + button works on the first tap with the keyboard open
+          // (otherwise the first tap only closes the keyboard).
+          keyboardShouldPersistTaps="handled"
         >
           {/* Main Item Input Row */}
           <View style={styles.inputPill}>

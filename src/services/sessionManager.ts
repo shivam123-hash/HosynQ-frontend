@@ -46,10 +46,12 @@ const resetToAuth = (screen: 'Onboarding' | 'AuthMain'): void => {
  * then clears local state even if that call fails (e.g. no network).
  *
  * @param allDevices true → POST auth/logout-all (every device), false → POST auth/logout (this device)
+ * @param sessionIds other devices chosen in the logout list → DELETE auth/sessions/:id each, then this device
  */
 export const signOut = async ({
   allDevices = false,
-}: { allDevices?: boolean } = {}): Promise<void> => {
+  sessionIds = [],
+}: { allDevices?: boolean; sessionIds?: string[] } = {}): Promise<void> => {
   if (isEndingSession) {
     return;
   }
@@ -59,6 +61,11 @@ export const signOut = async ({
       if (allDevices) {
         await authServices.logoutAll();
       } else {
+        // Devices picked in the logout list go first, while this device's token still works;
+        // one that fails (e.g. already signed out) doesn't stop the rest or this logout.
+        if (sessionIds.length) {
+          await Promise.allSettled(sessionIds.map((id) => authServices.revokeSession(id)));
+        }
         await authServices.logout();
       }
     } catch {

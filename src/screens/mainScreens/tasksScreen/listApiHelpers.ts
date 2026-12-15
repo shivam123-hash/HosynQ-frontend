@@ -1,6 +1,7 @@
 import { ListSummaryData, ListDetailData, ListItemData } from '../../../services/listsServices';
 import { ListGroup, ListItemEntry, ListType } from './types';
 import { LIST_TYPE_CONFIG } from './constants';
+import { resolveAvatarColorOrUndefined } from '../../../units/avatarColors';
 
 export const mapBackendListTypeToUi = (typeStr?: string): ListType => {
   if (!typeStr) return 'grocery';
@@ -43,7 +44,7 @@ export const mapApiListItemToUiEntry = (item: ListItemData): ListItemEntry => {
     isCompleted: item.done,
     assignedTo: memberName,
     assignedInitial: initial,
-    assignedAvatarBg: item.assignedTo?.avatarColor || undefined,
+    assignedAvatarBg: resolveAvatarColorOrUndefined(item.assignedTo?.avatarColor) || undefined,
   };
 };
 

@@ -257,6 +257,9 @@ describe('Lists Section', () => {
 
     expect(texts).toContain('Add items');
     expect(texts).toContain('Quantity or note');
+    // Android: with the keyboard open, the first tap on + adds the item (doesn't only close the keyboard).
+    const { ScrollView } = require('react-native');
+    expect(renderer.root.findAllByType(ScrollView)[0].props.keyboardShouldPersistTaps).toBe('handled');
     expect(texts).toContain('FROM YOUR PAST LISTS');
     expect(texts).toContain('Gift wrap');
     expect(texts).toContain('Done');

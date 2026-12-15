@@ -39,6 +39,7 @@ import { Fonts } from '../../../units';
 import { isCacheFresh } from '../../../redux/cacheFreshness';
 import FadeInView from '../../../components/FadeInView';
 import { isJestTestEnv } from './pulseApiHelpers';
+import { resolveAvatarColorOrUndefined } from '../../../units/avatarColors';
 
 export type MemberRole = 'Owner' | 'Admin' | 'Adult' | 'Child';
 
@@ -181,11 +182,17 @@ export const MembersModal: React.FC<MembersModalProps> = ({
       relation: relText,
       role,
       initials,
-      avatarBg: m.avatarColor || '#1F3A66',
+      avatarBg: resolveAvatarColorOrUndefined(m.avatarColor) || '#1F3A66',
       avatarUrl: m.avatarUrl,
       isYou: m.isYou,
+      // GET /family/me sends it as lifeProfile.completionPercentage, worked out the same
+      // way as the Life Profile screen, so the list and the profile always agree.
       lifeProfileProgress:
-        typeof m.lifeProfileProgress === 'number' ? m.lifeProfileProgress : undefined,
+        typeof m.lifeProfile?.completionPercentage === 'number'
+          ? m.lifeProfile.completionPercentage
+          : typeof m.lifeProfileProgress === 'number'
+            ? m.lifeProfileProgress
+            : undefined,
     };
   });
 

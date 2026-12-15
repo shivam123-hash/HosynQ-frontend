@@ -17,6 +17,7 @@ import Colors from '../../../units/Colors';
 import CommonBtn from '../../../components/CommonBtn';
 import { AppConfirmationModal, ThreeDotsLoader } from '../../../components';
 import ReminderPillsSelector from '../components/ReminderPillsSelector';
+import { resolveAvatarColorOrUndefined } from '../../../units/avatarColors';
 
 export interface InsuranceDetailScreenProps {
   /** Who can see the document, as saved; shown when given. */
@@ -284,7 +285,7 @@ const InsuranceDetailScreen: React.FC<InsuranceDetailScreenProps> = ({
                   styles.memberCircle,
                   {
                     backgroundColor:
-                      m.avatarColor ||
+                      resolveAvatarColorOrUndefined(m.avatarColor) ||
                       ['#B45309', '#1D4ED8', '#9333EA', '#CA8A04', '#15803D'][idx % 5],
                   },
                 ]}

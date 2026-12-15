@@ -626,7 +626,72 @@ describe('Menu & Settings Screens (MNU-01 to MNU-12)', () => {
     expect(texts).toContain('Account ID HSQ-U-30981');
   });
 
+  describe('MNU-30 logout: choose which devices to log out of', () => {
+    const SESSIONS = [
+      { id: 'cur', deviceInfo: 'iPhone 15 (iOS 18.1)', isCurrent: true, loginAt: '', lastActiveAt: new Date().toISOString(), expiresAt: '' },
+      { id: 'pixel', deviceInfo: 'Pixel 8 (Android 15)', isCurrent: false, loginAt: '', lastActiveAt: new Date().toISOString(), expiresAt: '' },
+      { id: 'ipad', deviceInfo: 'iPad (iPadOS 17)', isCurrent: false, loginAt: '', lastActiveAt: new Date().toISOString(), expiresAt: '' },
+    ];
+    afterEach(() => jest.restoreAllMocks());
+
+    const open = async (onConfirm: jest.Mock) => {
+      let r!: ReactTestRenderer.ReactTestRenderer;
+      await ReactTestRenderer.act(async () => {
+        r = renderWithSafeArea(
+          <LogoutConfirmationModal visible={true} onClose={jest.fn()} onConfirmLogout={onConfirm} />
+        );
+      });
+      return r;
+    };
+    const press = async (r: ReactTestRenderer.ReactTestRenderer, label: string) => {
+      const node = r.root.findAll((n: any) => n.props.accessibilityLabel === label && typeof n.props.onPress === 'function')[0];
+      await ReactTestRenderer.act(async () => node.props.onPress());
+    };
+
+    it('lists every device the account is signed in on, this one first', async () => {
+      jest.spyOn(authServices, 'getSessions').mockResolvedValue(SESSIONS as any);
+      const r = await open(jest.fn());
+      const texts = getAllTexts(r);
+      expect(texts).toContain('WHERE YOU’RE SIGNED IN');
+      expect(texts.some((t) => t.includes('iPhone 15'))).toBe(true);
+      expect(texts.some((t) => t.includes('This device'))).toBe(true);
+      expect(texts.some((t) => t.includes('Pixel 8'))).toBe(true);
+      expect(texts.some((t) => t.includes('iPad'))).toBe(true);
+      expect(texts).toContain('Log out');
+    });
+
+    it('logs out this device plus the ones picked', async () => {
+      jest.spyOn(authServices, 'getSessions').mockResolvedValue(SESSIONS as any);
+      const onConfirm = jest.fn();
+      const r = await open(onConfirm);
+      await press(r, 'Also log out of Pixel 8');
+      expect(getAllTexts(r)).toContain('Log out of 2 devices');
+      await press(r, 'Log out of 2 devices');
+      expect(onConfirm).toHaveBeenCalledWith({ allDevices: false, sessionIds: ['pixel'] });
+    });
+
+    it('all devices picked logs out everywhere in one go', async () => {
+      jest.spyOn(authServices, 'getSessions').mockResolvedValue(SESSIONS as any);
+      const onConfirm = jest.fn();
+      const r = await open(onConfirm);
+      await press(r, 'Select all devices');
+      await press(r, 'Log out everywhere');
+      expect(onConfirm).toHaveBeenCalledWith({ allDevices: true });
+    });
+
+    it('if the list can’t load, the simple “all other devices” option still works', async () => {
+      jest.spyOn(authServices, 'getSessions').mockRejectedValue(new Error('Network Error'));
+      const onConfirm = jest.fn();
+      const r = await open(onConfirm);
+      expect(getAllTexts(r)).toContain('Also log out of all my other devices');
+      await press(r, 'Also log out of all my other devices');
+      await press(r, 'Log out everywhere');
+      expect(onConfirm).toHaveBeenCalledWith({ allDevices: true });
+    });
+  });
+
   it('renders MNU-30 LogoutConfirmationModal with confirmation buttons', () => {
+    jest.spyOn(authServices, 'getSessions').mockResolvedValue([]);
     const onConfirmMock = jest.fn();
     const onCloseMock = jest.fn();
     let renderer: ReactTestRenderer.ReactTestRenderer;

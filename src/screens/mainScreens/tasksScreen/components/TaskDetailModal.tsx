@@ -42,6 +42,7 @@ import AppOptionsMenu from '../../common/AppOptionsMenu';
 import Colors from '../../../../units/Colors';
 
 import { Fonts, Typography } from '../../../../units';
+import { resolveAvatarColorOrUndefined } from '../../../../units/avatarColors';
 
 export interface TaskDetailModalProps {
   visible: boolean;
@@ -215,7 +216,7 @@ const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
         id: c.id,
         author: c.author?.fullName || (c.isMine ? 'You' : 'Member'),
         authorInitial: ((c.author?.fullName || (c.isMine ? 'You' : 'M')).trim()[0] || 'M').toUpperCase(),
-        avatarBg: c.author?.avatarColor || Colors.avatarNavy,
+        avatarBg: resolveAvatarColorOrUndefined(c.author?.avatarColor) || Colors.avatarNavy,
         avatarColor: Colors.accentBlueSoft,
         time: c.createdAt
           ? new Date(c.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })

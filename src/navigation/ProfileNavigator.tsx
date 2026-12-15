@@ -35,6 +35,18 @@ import {
 import { useAppSelector } from '../redux';
 import { formatDisplayDateFromIso } from '../screens/completeProfileScreens/importantDocmentsScreens/documentPayloadUtils';
 import LifeProfileIntroScreen from '../screens/familyConnectionCreateScreens/joinFamilayScreens/LifeProfileIntroScreen';
+import { useOwnMemberId } from '../screens/completeProfileScreens/innerScreens/useLifeProfileIdentity';
+
+/**
+ * Back to the member's Life Profile that is already open below (React Navigation 7's
+ * `navigate` would push a second copy, and Back would then loop into the section again).
+ * Added on top only if it isn't in the stack.
+ */
+const backToLifeProfile = (navigation: any, memberId?: string) =>
+  navigation.popTo('MyLifeProfile', memberId ? { memberId } : undefined);
+
+/** Leave the Profile stack for Home, so no Life Profile screen stays mounted behind it. */
+const leaveToHome = (rootNav: RootNavigationProp) => rootNav.popTo('Home');
 
 const Stack = createNativeStackNavigator<ProfileStackParamList>();
 
@@ -52,13 +64,13 @@ const LifeProfileIntroWrapper: React.FC<
         navigation.navigate('Step1', { memberId, initialMode: 'input' });
       }}
       onDoThisLater={() => {
-        navigation.navigate('MyLifeProfile', { memberId });
+        backToLifeProfile(navigation, memberId);
       }}
       onSectionPress={(sectionId) => {
         if (sectionId === 'personal') {
           navigation.navigate('Step1', { memberId, initialMode: 'input' });
         } else {
-          navigation.navigate('MyLifeProfile', { memberId });
+          backToLifeProfile(navigation, memberId);
         }
       }}
     />
@@ -70,18 +82,14 @@ const MyLifeProfileWrapper: React.FC<ProfileScreenProps<'MyLifeProfile'>> = ({
   route,
 }) => {
   const rootNav = useNavigation<RootNavigationProp>();
-  const familyState = useAppSelector((state) => (state as any).family);
-  const authUser = useAppSelector((state) => (state as any).auth?.user);
+  const ownMemberId = useOwnMemberId();
   const lifeProfileFull = useAppSelector((state) => state.lifeProfile?.full);
 
-  const memberId =
-    route.params?.memberId ||
-    lifeProfileFull?.member?.memberId ||
-    lifeProfileFull?.data?.member?.memberId ||
-    (authUser as any)?.lifeProfile?.memberId ||
-    familyState?.myMemberId ||
-    familyState?.family?.myMemberId ||
-    authUser?.memberId;
+  // The member whose profile this is: the route's (e.g. a child the owner opened), else mine.
+  // Never the profile left in the store, which may be someone else's.
+  const memberId = route.params?.memberId || ownMemberId;
+  const fullMemberId =
+    (lifeProfileFull as any)?.member?.memberId || (lifeProfileFull as any)?.data?.member?.memberId;
 
   return (
     <MyLifeProfileScreen
@@ -92,11 +100,11 @@ const MyLifeProfileWrapper: React.FC<ProfileScreenProps<'MyLifeProfile'>> = ({
         if (navigation.canGoBack()) {
           navigation.goBack();
         } else {
-          rootNav.navigate('Home');
+          leaveToHome(rootNav);
         }
       }}
       onGoToDashboard={() => {
-        rootNav.navigate('Home');
+        leaveToHome(rootNav);
       }}
       onSectionPress={(sectionId) => {
         const stepMap: Record<string, keyof ProfileStackParamList> = {
@@ -111,9 +119,11 @@ const MyLifeProfileWrapper: React.FC<ProfileScreenProps<'MyLifeProfile'>> = ({
           if (target === 'Step1') {
             navigation.navigate('Step1', { memberId, initialMode: 'details' });
           } else if (target === 'Step3') {
+            // Only this member's health data decides details vs. form.
             const healthData =
-              (lifeProfileFull as any)?.health ||
-              (lifeProfileFull as any)?.data?.health;
+              !fullMemberId || fullMemberId === memberId
+                ? (lifeProfileFull as any)?.health || (lifeProfileFull as any)?.data?.health
+                : null;
             const hasHealthData = !!(
               healthData?.primaryDoctor ||
               healthData?.doctorPhone ||
@@ -138,18 +148,8 @@ const Step1Wrapper: React.FC<ProfileScreenProps<'Step1'>> = ({
   navigation,
   route,
 }) => {
-  const familyState = useAppSelector((state) => (state as any).family);
-  const authUser = useAppSelector((state) => (state as any).auth?.user);
-  const lifeProfileFull = useAppSelector((state) => state.lifeProfile?.full);
-
-  const memberId =
-    route.params?.memberId ||
-    lifeProfileFull?.member?.memberId ||
-    lifeProfileFull?.data?.member?.memberId ||
-    (authUser as any)?.lifeProfile?.memberId ||
-    familyState?.myMemberId ||
-    familyState?.family?.myMemberId ||
-    authUser?.memberId;
+  const ownMemberId = useOwnMemberId();
+  const memberId = route.params?.memberId || ownMemberId;
 
   return (
     <CompleteProfileStep1Screen
@@ -157,10 +157,10 @@ const Step1Wrapper: React.FC<ProfileScreenProps<'Step1'>> = ({
       initialData={route.params?.initialData}
       initialMode={route.params?.initialMode}
       onBack={() => {
-        navigation.navigate('MyLifeProfile', { memberId });
+        backToLifeProfile(navigation, memberId);
       }}
-      onContinue={(data) => {
-        navigation.navigate('MyLifeProfile', { memberId });
+      onContinue={() => {
+        backToLifeProfile(navigation, memberId);
       }}
     />
   );
@@ -169,26 +169,16 @@ const Step1Wrapper: React.FC<ProfileScreenProps<'Step1'>> = ({
 const PersonalInfoDetailsWrapper: React.FC<
   ProfileScreenProps<'PersonalInfoDetails'>
 > = ({ navigation, route }) => {
-  const familyState = useAppSelector((state) => (state as any).family);
-  const authUser = useAppSelector((state) => (state as any).auth?.user);
-  const lifeProfileFull = useAppSelector((state) => state.lifeProfile?.full);
-
-  const memberId =
-    route.params?.memberId ||
-    lifeProfileFull?.member?.memberId ||
-    lifeProfileFull?.data?.member?.memberId ||
-    (authUser as any)?.lifeProfile?.memberId ||
-    familyState?.myMemberId ||
-    familyState?.family?.myMemberId ||
-    authUser?.memberId;
+  const ownMemberId = useOwnMemberId();
+  const memberId = route.params?.memberId || ownMemberId;
 
   return (
     <PersonalInfoDetailsScreen
       memberId={memberId}
       data={route.params?.data}
-      onBack={() => navigation.navigate('MyLifeProfile', { memberId })}
+      onBack={() => backToLifeProfile(navigation, memberId)}
       onEditPress={() => navigation.navigate('Step1', { memberId, initialMode: 'input' })}
-      onSave={() => navigation.navigate('MyLifeProfile', { memberId })}
+      onSave={() => backToLifeProfile(navigation, memberId)}
     />
   );
 };
@@ -202,7 +192,7 @@ const Step2Wrapper: React.FC<ProfileScreenProps<'Step2'>> = ({
     initialData={route.params?.initialData}
     onBack={() => navigation.goBack()}
     onContinue={() => {
-      navigation.navigate('MyLifeProfile', { memberId: route.params?.memberId });
+      backToLifeProfile(navigation, route.params?.memberId);
     }}
   />
 );
@@ -494,7 +484,7 @@ const Step3Wrapper: React.FC<ProfileScreenProps<'Step3'>> = ({
       });
     }}
     onContinue={() => {
-      navigation.navigate('MyLifeProfile', { memberId: route.params?.memberId });
+      backToLifeProfile(navigation, route.params?.memberId);
     }}
     onCheckupItemPress={() => {
     }}
@@ -548,7 +538,7 @@ const Step5Wrapper: React.FC<ProfileScreenProps<'Step5'>> = ({
       memberId={route.params?.memberId}
       initialMode={route.params?.initialMode}
       onBack={() => navigation.goBack()}
-      onEnterHosynQ={() => navigation.navigate('MyLifeProfile', { memberId: route.params?.memberId })}
+      onEnterHosynQ={() => backToLifeProfile(navigation, route.params?.memberId)}
     />
   );
 };
@@ -577,7 +567,7 @@ const InterestsAndActivitiesWrapper: React.FC<
       memberId={route.params?.memberId}
       initialMode="form"
       onBack={() => navigation.goBack()}
-      onEnterHosynQ={() => navigation.navigate('MyLifeProfile', { memberId: route.params?.memberId })}
+      onEnterHosynQ={() => backToLifeProfile(navigation, route.params?.memberId)}
     />
   );
 };

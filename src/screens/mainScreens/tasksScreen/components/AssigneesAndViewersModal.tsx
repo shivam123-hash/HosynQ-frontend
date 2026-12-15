@@ -11,6 +11,7 @@ import Feather from '@react-native-vector-icons/feather';
 import { useAppSelector } from '../../../../redux';
 import CommonBtn from '../../../../components/CommonBtn';
 import { Colors, Fonts, Typography } from '../../../../units';
+import { resolveAvatarColorOrUndefined } from '../../../../units/avatarColors';
 
 export type ViewersOption = 'everyone' | 'adults' | 'assignees';
 
@@ -108,7 +109,7 @@ const AssigneesAndViewersModal: React.FC<AssigneesAndViewersModalProps> = ({
           id: m.memberId || m.id || name,
           name,
           initial: (isCurrentMember ? userInitial : rawName[0] || 'M').toUpperCase(),
-          avatarBg: m.avatarColor || (isCurrentMember ? Colors.primary : Colors.avatarNavy),
+          avatarBg: resolveAvatarColorOrUndefined(m.avatarColor) || (isCurrentMember ? Colors.primary : Colors.avatarNavy),
           avatarColor: Colors.white,
         };
       });

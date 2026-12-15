@@ -20,6 +20,7 @@ import { tasksServices } from '../../../../services';
 import { Colors, Fonts, Typography } from '../../../../units';
 import ThreeDotsLoader from '../../../../components/ThreeDotsLoader';
 import CircleThreeDotsLoader from '../../../../components/CircleThreeDotsLoader';
+import { resolveAvatarColorOrUndefined } from '../../../../units/avatarColors';
 
 export interface CommentsModalProps {
   visible: boolean;
@@ -41,7 +42,7 @@ const mapApiCommentToUiComment = (c: any): TaskComment => {
     id: c.id,
     author: authorName,
     authorInitial,
-    avatarBg: c.author?.avatarColor || Colors.avatarNavy,
+    avatarBg: resolveAvatarColorOrUndefined(c.author?.avatarColor) || Colors.avatarNavy,
     avatarColor: Colors.accentBlueSoft,
     time: c.createdAt
       ? new Date(c.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })

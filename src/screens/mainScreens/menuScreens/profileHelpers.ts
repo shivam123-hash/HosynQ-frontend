@@ -1,7 +1,7 @@
 import { useContext, useEffect, useState } from 'react';
 import { ReactReduxContext } from 'react-redux';
 import type { RootState, AppDispatch } from '../../../redux/store';
-import { AVATAR_COLOR_OPTIONS } from '../../BasicProfileScreens/components';
+import { resolveAvatarColor } from '../../../units/avatarColors';
 
 const MONTHS_SHORT = [
   'Jan',
@@ -149,15 +149,8 @@ export const mapFamilyAccountRole = (myRole?: string | null): string => {
 /**
  * Resolve avatarColor key or hex string to a hex background color.
  */
-export const resolveAvatarBgColor = (avatarColor?: string | null): string => {
-  const raw = (avatarColor || '').trim();
-  if (!raw) return '#5C3A21';
-  if (raw.startsWith('#')) return raw;
-  const match = AVATAR_COLOR_OPTIONS.find(
-    (opt) => opt.key.toLowerCase() === raw.toLowerCase()
-  );
-  return match ? match.hex : '#5C3A21';
-};
+export const resolveAvatarBgColor = (avatarColor?: string | null): string =>
+  resolveAvatarColor(avatarColor, '#5C3A21');
 
 /**
  * Safe optional Redux accessor so menu screens work inside Navigation/Provider

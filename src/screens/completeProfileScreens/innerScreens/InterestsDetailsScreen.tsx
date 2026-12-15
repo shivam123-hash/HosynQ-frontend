@@ -1,3 +1,5 @@
+import { useMemberName } from '../../../hooks/useMemberName';
+import { resolveOwnMemberId } from './useLifeProfileIdentity';
 import React, { useEffect, useMemo, useState, useCallback } from 'react';
 import {
   View,
@@ -123,7 +125,7 @@ const CATEGORY_ICONS: Record<string, string> = {
 
 const InterestsDetailsScreen: React.FC<InterestsDetailsScreenProps> = ({
   memberId,
-  userName = 'Priya',
+  userName,
   interests: propInterests,
   onBack,
   onEditPress,
@@ -149,27 +151,15 @@ const InterestsDetailsScreen: React.FC<InterestsDetailsScreenProps> = ({
   );
   const fullProfile = useAppSelector((state) => state.lifeProfile?.full);
 
+  // This member's id (a child's when the owner opened it), else mine; never the profile
+  // left in the store, which may be someone else's.
   const resolvedMemberId =
-    memberId ||
-    fullProfile?.member?.memberId ||
-    fullProfile?.data?.member?.memberId ||
-    (authUser as any)?.lifeProfile?.memberId ||
-    familyState?.myMemberId ||
-    familyState?.family?.myMemberId ||
-    authUser?.memberId ||
-    authUser?.myMemberId ||
-    authUser?.id ||
-    authUser?._id ||
-    'me';
+    memberId || resolveOwnMemberId(authUser, familyState) || 'me';
 
-  const resolvedUserName =
-    (userName && userName !== 'Priya' ? userName : undefined) ||
-    authUser?.name ||
-    authUser?.fullName ||
-    fullProfile?.member?.fullName ||
-    fullProfile?.data?.member?.fullName ||
-    userName ||
-    'Priya';
+  // The member's own name, never the signed-in user's on a child's profile.
+  const memberName = useMemberName(resolvedMemberId === 'me' ? undefined : resolvedMemberId, '');
+  // A name passed in wins; otherwise this member's own name.
+  const resolvedUserName = userName || memberName.firstName;
 
   // Fetch GET api/v1/family/members/:memberId/life-profile?view=full&section=interests
   const fetchInterests = useCallback(async () => {
@@ -255,13 +245,15 @@ const InterestsDetailsScreen: React.FC<InterestsDetailsScreenProps> = ({
       return fromFull;
     }
 
-    const fromAuth = extractInterestsList((authUser as any)?.lifeProfile);
+    // The signed-in user's own saved interests, only on their own profile.
+    const isOwn = !memberId || memberId === resolveOwnMemberId(authUser, familyState);
+    const fromAuth = isOwn ? extractInterestsList((authUser as any)?.lifeProfile) : [];
     if (fromAuth.length > 0) {
       return fromAuth;
     }
 
     return [];
-  }, [propInterests, fetchedInterests, lifeProfileInterests, fullProfile, authUser]);
+  }, [propInterests, fetchedInterests, lifeProfileInterests, fullProfile, authUser, memberId, familyState]);
 
   // Group selected favorites by category
   const groupedCategories = useMemo(() => {
@@ -321,7 +313,7 @@ const InterestsDetailsScreen: React.FC<InterestsDetailsScreenProps> = ({
               Interests and activities
             </Text>
             <Text style={styles.headerSubtitle} numberOfLines={1}>
-              {`${resolvedUserName} · Section 5 of 5`}
+              {resolvedUserName ? `${resolvedUserName} · Section 5 of 5` : 'Section 5 of 5'}
             </Text>
           </View>
 

@@ -9,6 +9,7 @@ import Typography from '../../../../units/Typography';
 import tasksServices, { WorkloadMemberData } from '../../../../services/tasksServices';
 import { isUUID } from '../taskApiHelpers';
 import { Fonts } from '../../../../units';
+import { resolveAvatarColorOrUndefined } from '../../../../units/avatarColors';
 
 export interface ReassignModalProps {
   visible: boolean;
@@ -96,7 +97,7 @@ const ReassignModal: React.FC<ReassignModalProps> = ({
         id: wm.memberId,
         name: wm.fullName,
         initial: ((wm.fullName || 'M').trim()[0] || 'M').toUpperCase(),
-        avatarBg: wm.avatarColor || Colors.primary,
+        avatarBg: resolveAvatarColorOrUndefined(wm.avatarColor) || Colors.primary,
         avatarColor: Colors.white,
         taskCount: wm.activeTasksCount ?? 0,
         isChild: false,
@@ -107,7 +108,7 @@ const ReassignModal: React.FC<ReassignModalProps> = ({
         id: m.memberId || m.id,
         name: m.fullName || m.name || (m.isYou ? 'You' : 'Member'),
         initial: ((m.fullName || m.name || 'M').trim()[0] || 'M').toUpperCase(),
-        avatarBg: m.avatarColor || Colors.primary,
+        avatarBg: resolveAvatarColorOrUndefined(m.avatarColor) || Colors.primary,
         avatarColor: Colors.white,
         taskCount: 1,
         isYou: Boolean(m.isYou),

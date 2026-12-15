@@ -13,7 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Feather from '@react-native-vector-icons/feather';
 import Ionicons from '@react-native-vector-icons/ionicons';
 import { BookingKind, BookingStatus } from '../../../../../services/tripServices';
-import { BOOKING_KIND_OPTIONS } from './tripConstants';
+import { BOOKING_KIND_OPTIONS, BOOKING_PLACEHOLDERS } from './tripConstants';
 import { addDaysIso, formatShortDateLabel, toIsoDateString } from './tripApiHelpers';
 import TripDialog, { INITIAL_TRIP_DIALOG_STATE, TripDialogState } from './TripDialog';
 import { Colors, Fonts, Typography } from '../../../../../units';
@@ -206,7 +206,7 @@ export const AddTripBookingModal: React.FC<AddTripBookingModalProps> = ({
               value={title}
               onChangeText={setTitle}
               maxLength={60}
-              placeholder="e.g., Kalka-Shimla train, Hotel stay"
+              placeholder={(BOOKING_PLACEHOLDERS[kind] || BOOKING_PLACEHOLDERS.OTHER).title}
               placeholderTextColor={Colors.textSecondaryMuted}
               accessibilityLabel="Booking title"
             />
@@ -220,7 +220,7 @@ export const AddTripBookingModal: React.FC<AddTripBookingModalProps> = ({
               value={details}
               onChangeText={setDetails}
               maxLength={120}
-              placeholder="e.g., Dec 10 · 3 seats, or 4 nights"
+              placeholder={(BOOKING_PLACEHOLDERS[kind] || BOOKING_PLACEHOLDERS.OTHER).details}
               placeholderTextColor={Colors.textSecondaryMuted}
               accessibilityLabel="Booking details"
             />

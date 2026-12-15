@@ -6,6 +6,7 @@ import {
   CalendarFamilyMember,
 } from './types';
 import { CreateEventPayload, UpdateEventPayload } from '../../../services/calendarServices';
+import { resolveAvatarColorOrUndefined } from '../../../units/avatarColors';
 
 export const CATEGORY_COLORS: Record<string, string> = {
   FAMILY: '#3B82F6',
@@ -393,7 +394,7 @@ export const mapApiEventToUiEvent = (e: any): CalendarEvent => {
         id,
         name: g.fullName || g.name || 'Member',
         initial: (g.fullName || g.name || 'M')[0].toUpperCase(),
-        color: g.avatarColor || g.color || '#1F3A66',
+        color: resolveAvatarColorOrUndefined(g.avatarColor) || g.color || '#1F3A66',
         textColor: g.textColor,
       });
     }
@@ -405,7 +406,7 @@ export const mapApiEventToUiEvent = (e: any): CalendarEvent => {
         id,
         name: inv.fullName || inv.name || 'Member',
         initial: (inv.fullName || inv.name || 'M')[0].toUpperCase(),
-        color: inv.avatarColor || inv.color || '#1F3A66',
+        color: resolveAvatarColorOrUndefined(inv.avatarColor) || inv.color || '#1F3A66',
         textColor: inv.textColor,
       });
     }
@@ -495,7 +496,7 @@ export const mapApiEventToUiEvent = (e: any): CalendarEvent => {
     forMemberId: e.forMember?.memberId,
     forMemberName: e.forMember?.fullName,
     forMemberInitial: e.forMember?.fullName ? e.forMember.fullName[0].toUpperCase() : undefined,
-    forMemberColor: e.forMember?.avatarColor || '#3B82F6',
+    forMemberColor: resolveAvatarColorOrUndefined(e.forMember?.avatarColor) || '#3B82F6',
     goingMemberIds: resolvedGoingMemberIds,
     goingMembers: resolvedGoingMembers,
     reminders: formatDisplayReminders(e.reminders),
@@ -509,7 +510,7 @@ export const mapApiEventToUiEvent = (e: any): CalendarEvent => {
       authorId: c.author?.memberId || '',
       authorName: c.author?.fullName || 'Member',
       authorInitial: c.author?.fullName ? c.author.fullName[0].toUpperCase() : 'M',
-      authorColor: c.author?.avatarColor || '#1F3A66',
+      authorColor: resolveAvatarColorOrUndefined(c.author?.avatarColor) || '#1F3A66',
       time: c.createdAt || 'Just now',
       text: c.body || '',
       isCurrentUser: Boolean(c.isMine),
@@ -543,7 +544,7 @@ export const mapApiCommentsToUi = (comments: any[]): EventComment[] => {
       : c.isMine
       ? 'Y'
       : 'M',
-    authorColor: c.author?.avatarColor || '#1F3A66',
+    authorColor: resolveAvatarColorOrUndefined(c.author?.avatarColor) || '#1F3A66',
     time: c.createdAt ? formatDateNice(c.createdAt.split('T')[0]) || 'Just now' : 'Just now',
     text: c.body || '',
     isCurrentUser: Boolean(c.isMine),
@@ -773,7 +774,7 @@ export const extractFamilyMembersFromState = (
         id: String(m.memberId || m.id || m.userId || m._id || `m-${idx}`),
         name: m.isYou ? `${firstName} (you)` : firstName,
         initial,
-        color: m.avatarColor || m.color || (idx % 2 === 0 ? '#1F3A66' : '#4A2E1A'),
+        color: resolveAvatarColorOrUndefined(m.avatarColor) || m.color || (idx % 2 === 0 ? '#1F3A66' : '#4A2E1A'),
         textColor: '#FFFFFF',
         isYou: Boolean(m.isYou),
       };
@@ -789,4 +790,24 @@ export const monthFeedParams = (year: number, month: number): CalendarFeedParams
   const lastDayOfMonth = new Date(year, month + 1, 0).getDate();
   const lastDayStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(lastDayOfMonth).padStart(2, '0')}`;
   return { from: addDaysToDate(firstDayStr, -7), to: addDaysToDate(lastDayStr, 7) };
+};
+
+/** YYYY-MM-DD part of a date or date-time string. */
+const dayPart = (value?: string | null): string =>
+  value ? (value.includes('T') ? value.split('T')[0] : value.trim()) : '';
+
+/**
+ * Whether an event shows on a day. A multi-day event (a trip, a holiday) shows on every
+ * day from its start to its end date, not only on the day it starts.
+ */
+export const eventOccursOn = (
+  event: { date?: string | null; endDate?: string | null },
+  day: string
+): boolean => {
+  const target = dayPart(day);
+  const start = dayPart(event.date);
+  if (!start || !target) return false;
+  const end = dayPart(event.endDate);
+  if (!end || end <= start) return start === target;
+  return start <= target && target <= end;
 };

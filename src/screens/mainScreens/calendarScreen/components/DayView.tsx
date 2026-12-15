@@ -8,6 +8,7 @@ import {
 } from 'react-native';
 import Feather from '@react-native-vector-icons/feather';
 import { CalendarEvent, CalendarTaskDue } from '../types';
+import { eventOccursOn } from '../calendarApiHelpers';
 import {
   getWeekDaysForDate,
   formatFullDayLabel,
@@ -65,8 +66,8 @@ export const DayView: React.FC<DayViewProps> = ({
     const normTarget = dateStr.includes('T') ? dateStr.split('T')[0] : dateStr.trim();
 
     const dayEvts = events.filter((e) => {
-      const eDate = e.date ? (e.date.includes('T') ? e.date.split('T')[0] : e.date.trim()) : '';
-      return eDate === normTarget;
+      // Multi-day events (trips) show on every day they cover.
+      return eventOccursOn(e, normTarget);
     });
 
     const dayTsks = tasksDue.filter((t) => {
@@ -91,8 +92,8 @@ export const DayView: React.FC<DayViewProps> = ({
   const dayEvents = useMemo(() => {
     const normSelected = selectedDate.includes('T') ? selectedDate.split('T')[0] : selectedDate.trim();
     return events.filter((e) => {
-      const eDate = e.date ? (e.date.includes('T') ? e.date.split('T')[0] : e.date.trim()) : '';
-      return eDate === normSelected;
+      // Multi-day events (trips) show on every day they cover.
+      return eventOccursOn(e, normSelected);
     });
   }, [events, selectedDate]);
 

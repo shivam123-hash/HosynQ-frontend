@@ -8,6 +8,7 @@ import {
 } from 'react-native';
 import Feather from '@react-native-vector-icons/feather';
 import { CalendarEvent, CalendarTaskDue } from '../types';
+import { eventOccursOn } from '../calendarApiHelpers';
 import {
   getWeekDaysForDate,
   formatWeekRange,
@@ -98,8 +99,8 @@ export const WeekView: React.FC<WeekViewProps> = ({
             ? normDayStr === '2026-10-30'
             : normDayStr === todayIso;
           const dayEvents = events.filter((e) => {
-            const eDate = e.date ? (e.date.includes('T') ? e.date.split('T')[0] : e.date.trim()) : '';
-            return eDate === normDayStr;
+            // Multi-day events (trips) show on every day they cover.
+            return eventOccursOn(e, normDayStr);
           });
           const dayTasks = tasksDue.filter((t) => {
             const tDate = t.dueDate ? (t.dueDate.includes('T') ? t.dueDate.split('T')[0] : t.dueDate.trim()) : '';

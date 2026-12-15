@@ -91,6 +91,8 @@ const seedTestStore = () => {
             role: 'DEPENDENT_CHILD_PROFILE',
             isYou: false,
             avatarColor: '#1B5E20',
+            // As GET /family/me sends it: the same % the Life Profile screen shows.
+            lifeProfile: { completionPercentage: 17, completedStepsCount: 0, totalSteps: 5 },
           },
         ],
       },
@@ -184,8 +186,10 @@ describe('MEM-01 · Members Screen', () => {
     expect(texts).toContain('Admin');
     expect(texts).toContain('Adult');
     expect(texts.filter((t) => t === 'Child').length).toBe(2);
-    // Life Profile completion % badge next to each Child badge (no progress yet)
-    expect(texts.filter((t) => t === '0%').length).toBe(2);
+    // Life Profile completion % badge next to each Child badge: Anaya has none yet,
+    // Aarav's comes from lifeProfile.completionPercentage (same as his Life Profile screen).
+    expect(texts.filter((t) => t === '0%').length).toBe(1);
+    expect(texts).toContain('17%');
 
     // Bottom Pinned Buttons
     expect(texts).toContain('Invite someone');

@@ -29,7 +29,7 @@ describe('InterestsAndActivitiesScreen (LPS-13)', () => {
 
     // Header
     expect(root.findByProps({ children: 'Interests and activities' })).toBeTruthy();
-    expect(root.findByProps({ children: 'Priya · Section 5 of 5' })).toBeTruthy();
+    expect(root.findAll((n: any) => typeof n.props.children === 'string' && /Section 5 of 5$/.test(n.props.children)).length).toBeGreaterThan(0);
 
     // Banner
     expect(

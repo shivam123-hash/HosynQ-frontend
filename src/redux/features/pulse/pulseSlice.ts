@@ -40,6 +40,8 @@ export interface PulseState {
   milestones: PulseMilestoneApiItem[];
   milestonesNextCursor: string | null;
   lifeProfileMilestones: any[];
+  /** Who sees this member's Life Profile milestones (the vaccination section's setting). */
+  lifeProfileMilestonesVisibility?: 'ONLY_ME' | 'ADULTS' | 'EVERYONE' | null;
   reactionRollbacks: Record<string, PulseReactionsSummary>;
   pollRollbacks: Record<string, PulsePollApiItem>;
   hasLoadedHome: boolean;
@@ -77,6 +79,7 @@ const initialState: PulseState = {
   milestones: [],
   milestonesNextCursor: null,
   lifeProfileMilestones: [],
+  lifeProfileMilestonesVisibility: null,
   reactionRollbacks: {},
   pollRollbacks: {},
   hasLoadedHome: false,
@@ -398,7 +401,7 @@ export const saveMilestoneInLifeProfileThunk = createAsyncThunk<
 
 /** 19. Read Life Profile milestones */
 export const fetchLifeProfileMilestonesThunk = createAsyncThunk<
-  any[],
+  { items: any[]; visibility: 'ONLY_ME' | 'ADULTS' | 'EVERYONE' | null },
   string,
   { rejectValue: string }
 >('pulse/fetchLifeProfileMilestones', async (memberId, { rejectWithValue }) => {
@@ -413,7 +416,11 @@ export const fetchLifeProfileMilestonesThunk = createAsyncThunk<
       (res as any)?.vaccination?.milestones ||
       (res as any)?.milestones ||
       [];
-    return Array.isArray(raw) ? raw : [];
+    // Milestones sit in the Life Profile's vaccination section, so they follow its visibility.
+    const level = (res as any)?.privacy?.visibility?.vaccination;
+    const visibility =
+      level === 'ONLY_ME' || level === 'ADULTS' || level === 'EVERYONE' ? level : null;
+    return { items: Array.isArray(raw) ? raw : [], visibility };
   } catch (err: any) {
     return rejectWithValue(extractErrorMessage(err, 'Failed to load Life Profile milestones.'));
   }
@@ -970,11 +977,13 @@ const pulseSlice = createSlice({
 
       // 19. Life profile milestones
       .addCase(fetchLifeProfileMilestonesThunk.pending, (state) => {
+        state.lifeProfileMilestonesVisibility = null;
         state.loadingLifeProfile = true;
       })
       .addCase(fetchLifeProfileMilestonesThunk.fulfilled, (state, action) => {
         state.loadingLifeProfile = false;
-        state.lifeProfileMilestones = action.payload;
+        state.lifeProfileMilestones = action.payload.items;
+        state.lifeProfileMilestonesVisibility = action.payload.visibility;
       })
       .addCase(fetchLifeProfileMilestonesThunk.rejected, (state) => {
         state.loadingLifeProfile = false;

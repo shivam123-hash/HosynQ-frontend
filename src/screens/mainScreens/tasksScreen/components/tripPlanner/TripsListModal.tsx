@@ -24,6 +24,7 @@ import { TripSummaryApiItem, TripTab } from '../../../../../services/tripService
 import { TripsListSkeleton } from '../../../../../components/SkeletonLoader';
 import { formatCompactBannerDates, isJestTestEnv } from './tripApiHelpers';
 import { Colors, Fonts, Typography } from '../../../../../units';
+import { resolveAvatarColorOrUndefined } from '../../../../../units/avatarColors';
 
 export interface TripsListModalProps {
   visible: boolean;
@@ -389,7 +390,7 @@ export const TripsListModal: React.FC<TripsListModalProps> = ({
                               idx > 0 && styles.memberAvatarOverlap,
                               {
                                 backgroundColor:
-                                  m.avatarColor || AVATAR_PALETTE[idx % AVATAR_PALETTE.length],
+                                  resolveAvatarColorOrUndefined(m.avatarColor) || AVATAR_PALETTE[idx % AVATAR_PALETTE.length],
                               },
                             ]}
                           >

@@ -55,8 +55,28 @@ const formatLastActive = (iso: string): string => {
  * "Pixel 8 (Android 15)" (sent by the app at login) or "Apple iPhone" / "Windows PC"
  * (derived from the User-Agent). Split it into a name and an OS when it has one.
  */
+/**
+ * Sessions created before the app sent a readable User-Agent carry the native one,
+ * e.g. "HosynQ/1 CFNetwork/3860.600.12 Darwin/25.0.0" or "okhttp/4.9.2".
+ * Turn those into a name a person recognises.
+ */
+export const prettifyDeviceLabel = (label: string): string => {
+  const raw = label.trim();
+  const app = raw.match(/^HosynQ\s*\((.+?);\s*(.+)\)$/i);
+  if (app) {
+    return `${app[1]} (${app[2]})`;
+  }
+  if (/CFNetwork|Darwin/i.test(raw)) {
+    return /ipad/i.test(raw) ? 'iPad (iOS)' : 'iPhone (iOS)';
+  }
+  if (/okhttp|Dalvik/i.test(raw)) {
+    return 'Android phone (Android)';
+  }
+  return raw;
+};
+
 export const mapSessionToDevice = (session: ActiveSession): DeviceSession => {
-  const raw = (session.deviceInfo || 'Unknown Device').trim();
+  const raw = prettifyDeviceLabel(session.deviceInfo || 'Unknown Device');
   const match = raw.match(/^(.*?)\s*\((.+)\)$/);
   const name = match ? match[1] : raw;
   const os = match ? match[2] : '';

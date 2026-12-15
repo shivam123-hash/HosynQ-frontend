@@ -1,4 +1,5 @@
 import { useAppSelector } from '../redux';
+import { resolveOwnMemberId } from '../screens/completeProfileScreens/innerScreens/useLifeProfileIdentity';
 
 export interface MemberName {
   /** Full name, or '' when none is known yet. */
@@ -20,6 +21,12 @@ export const useMemberName = (
     (state) => state.auth?.user || state.emailAuth?.user,
   ) as any;
   const familyState = useAppSelector((state) => (state as any).family);
+  const fullMember = useAppSelector(
+    (state) => (state as any).lifeProfile?.full?.member,
+  ) as any;
+  const ownMemberId = resolveOwnMemberId(authUser, familyState);
+  // The signed-in user's name is a fallback only for their own profile, never a child's.
+  const isOwn = !memberId || memberId === ownMemberId;
 
   const members: any[] =
     familyState?.myFamilyData?.family?.members ||
@@ -32,8 +39,8 @@ export const useMemberName = (
   const fullName: string = (
     member?.fullName ||
     member?.name ||
-    authUser?.fullName ||
-    authUser?.name ||
+    (memberId && fullMember?.memberId === memberId ? fullMember?.fullName : '') ||
+    (isOwn ? authUser?.fullName || authUser?.name : '') ||
     ''
   ).trim();
 

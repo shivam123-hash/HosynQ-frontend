@@ -49,6 +49,7 @@ import {
   partnerPublicKeyOf,
   sealJustUsText,
 } from '../../../services/justUsCrypto';
+import { resolveAvatarColorOrUndefined } from '../../../units/avatarColors';
 
 export interface JustUsModalProps {
   visible: boolean;
@@ -196,7 +197,7 @@ export const JustUsModal: React.FC<JustUsModalProps> = ({
         const hasExisting = existingPartnerIds.has(targetId) || existingPartnerNames.has(fullName);
         const baseRole = m.familyRole || m.role || (m.relationship ? m.relationship : 'Adult Member');
         const role = hasExisting ? `${baseRole} · Existing Chat` : baseRole;
-        const avatarColor = m.avatarColor || m.color || (idx % 2 === 0 ? Colors.avatarNavy : Colors.avatarBrown);
+        const avatarColor = resolveAvatarColorOrUndefined(m.avatarColor) || m.color || (idx % 2 === 0 ? Colors.avatarNavy : Colors.avatarBrown);
         return {
           id: targetId,
           memberId: targetId,
@@ -264,7 +265,7 @@ export const JustUsModal: React.FC<JustUsModalProps> = ({
     }
   }, [visible, activeThreadId, partnerKey, dispatch]);
   const partnerInitial = partnerName.charAt(0).toUpperCase();
-  const partnerColor = partner?.avatarColor || Colors.avatarNavy;
+  const partnerColor = resolveAvatarColorOrUndefined(partner?.avatarColor) || Colors.avatarNavy;
 
   // Messages list from Redux
   const messages = chatState.messagesByThread[activeThreadId] || [];
@@ -353,7 +354,7 @@ export const JustUsModal: React.FC<JustUsModalProps> = ({
         memberId: currentUser?.id || 'me',
         fullName: currentUser?.fullName || 'You',
         avatarUrl: currentUser?.avatarUrl || null,
-        avatarColor: currentUser?.avatarColor || Colors.avatarBrown,
+        avatarColor: resolveAvatarColorOrUndefined(currentUser?.avatarColor) || Colors.avatarBrown,
       },
       text,
       ciphertext,
@@ -539,7 +540,7 @@ export const JustUsModal: React.FC<JustUsModalProps> = ({
         openJustUsText(item.ciphertext) ||
         (keyVersion > 0 ? 'Message can’t be opened on this device' : 'Opening encrypted message…');
       const senderInitial = isMine ? 'P' : getSenderInitial(item.sender, partnerInitial);
-      const senderColor = isMine ? Colors.avatarBrown : (item.sender?.avatarColor || partnerColor);
+      const senderColor = isMine ? Colors.avatarBrown : (resolveAvatarColorOrUndefined(item.sender?.avatarColor) || partnerColor);
 
       return (
         <View key={item.clientId || item.id}>
@@ -808,7 +809,7 @@ export const JustUsModal: React.FC<JustUsModalProps> = ({
                       <View
                         style={[
                           styles.avatarCircle,
-                          { backgroundColor: adult.avatarColor || Colors.avatarNavy },
+                          { backgroundColor: resolveAvatarColorOrUndefined(adult.avatarColor) || Colors.avatarNavy },
                         ]}
                       >
                         <Text style={styles.avatarInitial}>
@@ -893,7 +894,7 @@ export const JustUsModal: React.FC<JustUsModalProps> = ({
                   accessibilityRole="button"
                   accessibilityLabel="About Just Us"
                 >
-                  <Feather name="shield" size={18} color={Colors.accentPurple} />
+                  <Feather name="lock" size={18} color={Colors.accentPurple} />
                 </TouchableOpacity>
 
                 <View style={styles.inputPill}>
@@ -944,7 +945,7 @@ export const JustUsModal: React.FC<JustUsModalProps> = ({
                     accessibilityRole="button"
                     accessibilityLabel="Quick messages"
                   >
-                    <Feather name="lock" size={18} color={Colors.white} />
+                    <Feather name="message-circle" size={18} color={Colors.white} />
                   </TouchableOpacity>
                 )}
               </View>

@@ -1,3 +1,4 @@
+import { isAdultBirthDate } from '../../utils/validation';
 import React, { useState, useEffect } from 'react';
 import {
   View,
@@ -352,6 +353,9 @@ const FamilyCreatedScreen: React.FC<FamilyCreatedScreenProps> = ({
                     </View>
                     <Feather name="chevron-down" size={16} color="#8E9BAE" />
                   </TouchableOpacity>
+                  {childBirthDate && isAdultBirthDate(childBirthDate) ? (
+                    <Text style={styles.adultHintText}>It’s an adult · 18 years or older</Text>
+                  ) : null}
                 </View>
 
                 {/* Role / Relation */}
@@ -441,6 +445,12 @@ const FamilyCreatedScreen: React.FC<FamilyCreatedScreenProps> = ({
 export default FamilyCreatedScreen;
 
 const styles = StyleSheet.create({
+  adultHintText: {
+    fontSize: 12.5,
+    color: '#F0913A',
+    marginTop: 6,
+    paddingHorizontal: 4,
+  },
   container: {
     flex: 1,
     backgroundColor: Colors.background,

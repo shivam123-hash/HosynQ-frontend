@@ -15,6 +15,7 @@ import {
   TripPackingItem,
   UiBookingType,
 } from './types';
+import { resolveAvatarColorOrUndefined } from '../../../../../units/avatarColors';
 
 const SHORT_DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const SHORT_MONTHS = [
@@ -172,7 +173,7 @@ export const extractTripMembersFromFamilyState = (familyState: any): TripMember[
       id,
       name: firstName,
       initial: (firstName[0] || 'M').toUpperCase(),
-      color: m.avatarColor || m.color || AVATAR_PALETTE[idx % AVATAR_PALETTE.length],
+      color: resolveAvatarColorOrUndefined(m.avatarColor) || m.color || AVATAR_PALETTE[idx % AVATAR_PALETTE.length],
       selected: true,
       isYou: Boolean(m.isYou),
     };
@@ -190,7 +191,7 @@ export const mapApiMemberToTripMember = (
     id: m.memberId,
     name: firstName,
     initial: (firstName[0] || 'M').toUpperCase(),
-    color: m.avatarColor || AVATAR_PALETTE[idx % AVATAR_PALETTE.length],
+    color: resolveAvatarColorOrUndefined(m.avatarColor) || AVATAR_PALETTE[idx % AVATAR_PALETTE.length],
     selected,
     isYou: Boolean(m.isYou),
   };
@@ -384,7 +385,7 @@ export const mapApiListItemToPackingItem = (
     assignedMemberId: item.assignedTo?.memberId || null,
     assignedInitial: initial,
     assignedBg:
-      item.assignedTo?.avatarColor ||
+      resolveAvatarColorOrUndefined(item.assignedTo?.avatarColor) ||
       AVATAR_PALETTE[idx % AVATAR_PALETTE.length],
     isPacked: Boolean(item.done),
   };

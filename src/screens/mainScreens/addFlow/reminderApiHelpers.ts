@@ -4,6 +4,7 @@ import {
   ReminderRepeatFreq,
 } from '../../../services/remindersServices';
 import Colors from '../../../units/Colors';
+import { resolveAvatarColorOrUndefined } from '../../../units/avatarColors';
 
 export interface ReminderMemberOption {
   id: string;
@@ -358,7 +359,7 @@ export const extractReminderMembersFromFamilyState = (
         isYou,
         isChild: memberIsChild,
         hasAppAccount: true,
-        color: m.avatarColor || palette.color,
+        color: resolveAvatarColorOrUndefined(m.avatarColor) || palette.color,
         textColor: palette.textColor,
       };
     });

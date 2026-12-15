@@ -3,6 +3,7 @@ import {
   VaultItemApi,
   VaultVisibility,
 } from '../../../services/vaultServices';
+import { resolveAvatarColorOrUndefined } from '../../../units/avatarColors';
 
 export interface VaultFamilyMember {
   id: string;
@@ -67,7 +68,7 @@ export const extractVaultMembersFromFamilyState = (
       isYou,
       isAdult: !isChild,
       role: m.role,
-      bgColor: m.avatarColor || AVATAR_BG[idx % AVATAR_BG.length],
+      bgColor: resolveAvatarColorOrUndefined(m.avatarColor) || AVATAR_BG[idx % AVATAR_BG.length],
     };
   });
 };

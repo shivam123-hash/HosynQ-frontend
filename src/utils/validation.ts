@@ -164,6 +164,15 @@ export const getAgeInYears = (birthDate: Date, today: Date = new Date()): number
   return age;
 };
 
+/** Adult age: someone this old or older is an adult (18+). */
+export const ADULT_AGE = 18;
+
+/** True when the birth date makes the person 18 or older today. Just a hint, never a limit. */
+export const isAdultBirthDate = (birthDate?: Date | string | null, today: Date = new Date()): boolean => {
+  const date = toDate(birthDate);
+  return Boolean(date) && getAgeInYears(date as Date, today) >= ADULT_AGE;
+};
+
 /** Latest birth date that still makes someone `minAge` today. Pass it as a date picker's maximumDate. */
 export const getMaxBirthDateForAge = (minAge: number, today: Date = new Date()): Date =>
   new Date(today.getFullYear() - minAge, today.getMonth(), today.getDate());

@@ -22,6 +22,7 @@ import {
 import { JoinRequestsSkeleton } from '../../../components/SkeletonLoader';
 import ThreeDotsLoader from '../../../components/ThreeDotsLoader';
 import { Fonts } from '../../../units';
+import { resolveAvatarColorOrUndefined } from '../../../units/avatarColors';
 
 export type RequestRole = 'Adult' | 'Admin';
 
@@ -188,7 +189,7 @@ export const JoinRequestsModal: React.FC<JoinRequestsModalProps> = ({
       note: req.message || req.note || undefined,
       isUnknown,
       role,
-      avatarBg: req.avatarBg || req.avatarColor || '#215C33',
+      avatarBg: req.avatarBg || resolveAvatarColorOrUndefined(req.avatarColor) || '#215C33',
       initial,
     };
   });

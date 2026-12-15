@@ -8,7 +8,7 @@ import {
 } from 'react-native';
 import Feather from '@react-native-vector-icons/feather';
 import { CalendarEvent, CalendarTaskDue } from '../types';
-import { toIsoDateString, formatFullDayLabel } from '../calendarApiHelpers';
+import { toIsoDateString, formatFullDayLabel, eventOccursOn } from '../calendarApiHelpers';
 
 export interface MonthViewProps {
   selectedYear: number;
@@ -75,8 +75,8 @@ export const MonthView: React.FC<MonthViewProps> = ({
 
   const selectedDayEvents = useMemo(() => {
     return events.filter((e) => {
-      const eDate = e.date ? (e.date.includes('T') ? e.date.split('T')[0] : e.date.trim()) : '';
-      return eDate === normSelectedDate;
+      // Multi-day events (trips) show on every day they cover.
+      return eventOccursOn(e, normSelectedDate);
     });
   }, [events, normSelectedDate]);
 
@@ -127,8 +127,8 @@ export const MonthView: React.FC<MonthViewProps> = ({
 
       // Dots from events & tasks
       const dayEvts = events.filter((e) => {
-        const eDate = e.date ? (e.date.includes('T') ? e.date.split('T')[0] : e.date.trim()) : '';
-        return eDate === dateStr;
+        // Multi-day events (trips) show on every day they cover.
+        return eventOccursOn(e, dateStr);
       });
 
       // Tasks

@@ -2,6 +2,7 @@ import React from 'react';
 import { View, Text, StyleSheet, Image } from 'react-native';
 import { RFValue } from 'react-native-responsive-fontsize';
 import Colors from '../../../units/Colors';
+import { resolveAvatarColor } from '../../../units/avatarColors';
 
 export interface LifeProfileUserCardProps {
   name?: string;
@@ -32,7 +33,7 @@ const LifeProfileUserCard: React.FC<LifeProfileUserCardProps> = ({
 
   return (
     <View style={styles.container}>
-      <View style={[styles.avatarCircle, { backgroundColor: avatarColor }]}>
+      <View style={[styles.avatarCircle, { backgroundColor: resolveAvatarColor(avatarColor, '#6E4327') }]}>
         {avatarUrl ? (
           <Image source={{ uri: avatarUrl }} style={styles.avatarImage} />
         ) : (

@@ -19,6 +19,7 @@ import {
   DEFAULT_PERSONAL_INPUT_DATA,
 } from './PersonalInfoInputScreen';
 import { mapBackendToPersonalForm } from './personalInfoUtils';
+import { useLifeProfileIdentity } from './useLifeProfileIdentity';
 
 export interface PersonalInfoDetailsScreenProps {
   memberId?: string;
@@ -32,7 +33,7 @@ export interface PersonalInfoDetailsScreenProps {
 const PersonalInfoDetailsScreen: React.FC<PersonalInfoDetailsScreenProps> = ({
   memberId,
   data,
-  userName = 'Priya',
+  userName = '',
   onBack,
   onEditPress,
   onSave,
@@ -66,11 +67,15 @@ const PersonalInfoDetailsScreen: React.FC<PersonalInfoDetailsScreenProps> = ({
     }
   }, [dispatch, resolvedMemberId]);
 
-  const backendPersonal =
-    lifeProfileState?.full?.data?.personal ||
-    (lifeProfileState?.personal as any)?.data?.personal ||
-    (lifeProfileState?.personal as any)?.personal ||
-    lifeProfileState?.personal;
+  const identity = useLifeProfileIdentity(memberId);
+
+  // Another member's profile still in the store is never shown here.
+  const backendPersonal = identity.profileMatches
+    ? lifeProfileState?.full?.data?.personal ||
+      (lifeProfileState?.personal as any)?.data?.personal ||
+      (lifeProfileState?.personal as any)?.personal ||
+      lifeProfileState?.personal
+    : undefined;
 
   const finalData: PersonalInfoInputFormData = React.useMemo(() => {
     if (data && Object.keys(data).length > 0) {
@@ -80,17 +85,18 @@ const PersonalInfoDetailsScreen: React.FC<PersonalInfoDetailsScreenProps> = ({
       };
     }
     if (backendPersonal && Object.keys(backendPersonal).length > 0) {
+      // A child's name comes from the profile, never from the signed-in user.
       return mapBackendToPersonalForm(backendPersonal, {
-        fullName: authUser?.name || authUser?.fullName || '',
-        email: authUser?.email || '',
-        familyRole: authUser?.familyRole || '',
+        fullName: identity.memberName || identity.own.fullName,
+        email: identity.own.email,
+        familyRole: identity.own.familyRole,
       });
     }
     return DEFAULT_PERSONAL_INPUT_DATA;
-  }, [data, backendPersonal, authUser]);
+  }, [data, backendPersonal, identity.memberName, identity.own.fullName, identity.own.email, identity.own.familyRole]);
 
   const firstName =
-    finalData.fullName.trim().split(' ')[0] || userName || 'Priya';
+    finalData.fullName.trim().split(' ')[0] || userName || identity.memberName.split(' ')[0] || '';
 
   // Group card data
   const groupCardData = {
@@ -162,7 +168,7 @@ const PersonalInfoDetailsScreen: React.FC<PersonalInfoDetailsScreenProps> = ({
       {/* Top Header with Back Chevron < */}
       <PersonalInfoHeader
         title="Personal information"
-        subtitle={`${firstName} · Section 1 of 5`}
+        subtitle={firstName ? `${firstName} · Section 1 of 5` : 'Section 1 of 5'}
         onBack={onBack || onEditPress}
         icon="back"
       />

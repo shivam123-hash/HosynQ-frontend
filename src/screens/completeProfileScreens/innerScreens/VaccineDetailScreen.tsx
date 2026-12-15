@@ -43,6 +43,7 @@ import {
 } from './vaccinationPayloadUtils';
 import lifeProfileServices from '../../../services/lifeProfileServices';
 import { appAlert } from '../../../components/AppAlert';
+import { resolveAvatarColorOrUndefined } from '../../../units/avatarColors';
 
 export interface VaccineDoseItem {
   id: string;
@@ -238,7 +239,7 @@ const VaccineDetailScreen: React.FC<VaccineDetailScreenProps> = ({
         setReminderAvatars(
           assignedMembers.map((m: any) => ({
             initial: (m.fullName || m.name || 'U').charAt(0).toUpperCase(),
-            color: m.avatarColor || '#7C2D12',
+            color: resolveAvatarColorOrUndefined(m.avatarColor) || '#7C2D12',
           }))
         );
       } else {

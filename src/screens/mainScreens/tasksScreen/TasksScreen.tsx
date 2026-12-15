@@ -96,6 +96,7 @@ import { mapApiTaskToUiTask } from './taskMappers';
 
 export { mapApiTaskToUiTask };
 import { Typography, Fonts } from '../../../units';
+import { resolveAvatarColorOrUndefined } from '../../../units/avatarColors';
 
 
 export interface TasksScreenProps {
@@ -256,7 +257,7 @@ const TasksScreen: React.FC<TasksScreenProps> = ({
           realName: memberRealName,
           isYou: Boolean(isCurrentMember),
           initial,
-          avatarBg: m.avatarColor || (isCurrentMember ? Colors.primary : Colors.primary),
+          avatarBg: resolveAvatarColorOrUndefined(m.avatarColor) || (isCurrentMember ? Colors.primary : Colors.primary),
           avatarColor: Colors.white,
           isChild:
             m.role === 'CHILD' ||

@@ -54,6 +54,30 @@ describe('sessionManager', () => {
     await expectSignedOut();
   });
 
+  it('signOut({ sessionIds }) signs out the chosen devices first, then this one', async () => {
+    const order: string[] = [];
+    const revokeSpy = jest
+      .spyOn(authServices, 'revokeSession')
+      .mockImplementation(async (id: string) => {
+        order.push(`revoke:${id}`);
+        if (id === 'gone') throw new Error('Session not found');
+        return { success: true, message: '', isCurrentDevice: false };
+      });
+    const logoutSpy = jest.spyOn(authServices, 'logout').mockImplementation(async () => {
+      order.push('logout');
+    });
+    const logoutAllSpy = jest.spyOn(authServices, 'logoutAll').mockResolvedValue();
+
+    await signOut({ allDevices: false, sessionIds: ['ipad-1', 'gone'] });
+
+    expect(revokeSpy).toHaveBeenCalledTimes(2);
+    expect(logoutSpy).toHaveBeenCalledTimes(1);
+    expect(logoutAllSpy).not.toHaveBeenCalled();
+    // This device's own logout runs last, while its token still works; a failed one doesn't stop it.
+    expect(order[order.length - 1]).toBe('logout');
+    await expectSignedOut();
+  });
+
   it('signOut() still clears local data when the backend call fails', async () => {
     jest.spyOn(authServices, 'logout').mockRejectedValue(new Error('Network Error'));
 

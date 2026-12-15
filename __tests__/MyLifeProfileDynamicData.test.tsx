@@ -117,7 +117,7 @@ describe('MyLifeProfileScreen dynamic API data binding', () => {
     const userCard = renderer!.root.findByType(LifeProfileUserCard);
     expect(userCard.props.name).toBe('Rupesh Sharma');
     expect(userCard.props.tagline).toBe('Father');
-    expect(userCard.props.avatarColor).toBe('#0D9488'); // teal hex
+    expect(userCard.props.avatarColor).toBe('#14443A'); // teal, same shade as the base profile picker
 
     // 2. Verify Progress Card (6%, 0 of 5, Add your personal information next)
     const progressCard = renderer!.root.findByType(LifeProfileProgressCard);

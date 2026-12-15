@@ -2,6 +2,7 @@ import React, { memo } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import Colors from '../../../../units/Colors';
 import { MemberWorkload } from '../types';
+import { resolveAvatarColor } from '../../../../units/avatarColors';
 
 export interface BriefWhoWorkloadProps {
   sectionTitle?: string;
@@ -36,7 +37,7 @@ const BriefWhoWorkload: React.FC<BriefWhoWorkloadProps> = ({
               <View
                 style={[
                   styles.avatar,
-                  { backgroundColor: member.avatarColor },
+                  { backgroundColor: resolveAvatarColor(member.avatarColor) },
                 ]}
               >
                 <Text

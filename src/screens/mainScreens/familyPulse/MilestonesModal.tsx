@@ -6,12 +6,12 @@ import {
   StyleSheet,
   ScrollView,
   RefreshControl,
-  Image,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Feather from '@react-native-vector-icons/feather';
 import Ionicons from '@react-native-vector-icons/ionicons';
 import MaterialIcons from '@react-native-vector-icons/material-icons';
+import { MilestonePhotoGrid } from './MilestonePhotoGrid';
 import { useAppDispatch, useAppSelector } from '../../../redux';
 import {
   fetchMilestonesThunk,
@@ -351,10 +351,9 @@ export const MilestonesModal: React.FC<MilestonesModalProps> = ({
                           accessibilityLabel={item.title}
                         >
                           {photoUri ? (
-                            <Image
-                              source={{ uri: photoUri }}
+                            <MilestonePhotoGrid
+                              photos={item.photos || []}
                               style={styles.featuredPhotoImage}
-                              resizeMode="cover"
                             />
                           ) : null}
 

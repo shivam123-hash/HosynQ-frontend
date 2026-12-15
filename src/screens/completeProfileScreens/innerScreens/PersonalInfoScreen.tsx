@@ -23,6 +23,7 @@ import {
   mapBackendToPersonalForm,
   isValidEmail,
 } from './personalInfoUtils';
+import { useLifeProfileIdentity } from './useLifeProfileIdentity';
 
 export type { PersonalInfoInputFormData };
 export { DEFAULT_PERSONAL_INPUT_DATA };
@@ -61,12 +62,16 @@ const PersonalInfoScreen: React.FC<PersonalInfoScreenProps> = ({
   const familyState = useAppSelector((state) => (state as any).family);
   const lifeProfileState = useAppSelector((state) => state.lifeProfile);
 
-  const backendPersonal =
-    lifeProfileState?.full?.data?.personal || lifeProfileState?.personal;
+  const identity = useLifeProfileIdentity(memberId);
+
+  // Another member's profile still in the store (e.g. the owner's, then a child's) is not shown.
+  const backendPersonal = identity.profileMatches
+    ? lifeProfileState?.full?.data?.personal || lifeProfileState?.personal
+    : undefined;
 
   // Opened without the personal section loaded yet (it no longer comes with a full-profile
-  // read at startup): load just this section.
-  const hasPersonal = Boolean(lifeProfileState?.full?.data?.personal);
+  // read at startup), or loaded for someone else: load just this section.
+  const hasPersonal = identity.profileMatches && Boolean(lifeProfileState?.full?.data?.personal);
   useEffect(() => {
     if (hasPersonal) return;
     let cancelled = false;
@@ -85,21 +90,22 @@ const PersonalInfoScreen: React.FC<PersonalInfoScreenProps> = ({
 
   // Base information entered by user in earlier steps (BasicProfile / Auth)
   // Saved life-profile values win; earlier onboarding values are only a fallback.
+  // The member's own name comes with the profile (`member.fullName`); the signed-in
+  // user's details fill in only on their own profile, never on a child's.
   const baseFullName =
     backendPersonal?.fullName ||
-    authUser?.fullName ||
-    authUser?.name ||
-    baseProfile?.fullName ||
+    identity.memberName ||
+    identity.own.fullName ||
+    (identity.isOwn ? baseProfile?.fullName : '') ||
     '';
   const baseFamilyRole =
     backendPersonal?.familyRole ||
-    baseProfile?.familyRole ||
-    authUser?.familyRole ||
-    authUser?.role ||
+    (identity.isOwn ? baseProfile?.familyRole : '') ||
+    identity.own.familyRole ||
     '';
   const baseEmail =
-    authUser?.email ||
     backendPersonal?.email ||
+    identity.own.email ||
     '';
 
   // Normalize initial data: if backendPersonal has saved values, map ALL of them; otherwise start blank with base info
@@ -149,7 +155,7 @@ const PersonalInfoScreen: React.FC<PersonalInfoScreenProps> = ({
   // "Who can see" comes from the profile's privacy block, not from the personal section.
   const savedVisibility = getSectionVisibility(lifeProfileState?.full, 'personal');
   // The account's phone (from phone login or an earlier attach) prefills the phone field.
-  const basePhone = stripIndiaCountryCode(authUser?.phoneNumber);
+  const basePhone = stripIndiaCountryCode(identity.own.phoneNumber);
   const normalizedData: PersonalInfoInputFormData = React.useMemo(
     () => ({
       ...baseNormalizedData,
@@ -231,7 +237,8 @@ const PersonalInfoScreen: React.FC<PersonalInfoScreenProps> = ({
       authUser?.id ||
       authUser?._id;
 
-    if (targetMemberId) {
+    // Only the signed-in user's own member id is remembered as "mine", never a child's.
+    if (targetMemberId && identity.isOwn) {
       await saveMyMemberId(targetMemberId);
     }
 
@@ -246,7 +253,8 @@ const PersonalInfoScreen: React.FC<PersonalInfoScreenProps> = ({
           })
         ).unwrap();
 
-        if (savedData.fullName?.trim()) {
+        // The app's own name changes only when it's the user's own profile.
+        if (identity.isOwn && savedData.fullName?.trim()) {
           dispatch(setFullName(savedData.fullName.trim()));
         }
 
@@ -323,7 +331,7 @@ const PersonalInfoScreen: React.FC<PersonalInfoScreenProps> = ({
     }
   };
 
-  const userName = formData.fullName.trim().split(' ')[0] || 'Priya';
+  const userName = formData.fullName.trim().split(' ')[0] || identity.memberName.split(' ')[0] || '';
 
   return (
     <>

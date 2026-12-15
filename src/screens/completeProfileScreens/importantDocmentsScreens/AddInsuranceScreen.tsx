@@ -34,6 +34,7 @@ import {
   DocumentPhotoUploadField,
   formatIsoToDisplayDate,
 } from '../components';
+import { resolveAvatarColorOrUndefined } from '../../../units/avatarColors';
 
 export interface InsuranceFormData {
   /** Who in the family can see this document. */
@@ -538,7 +539,7 @@ const AddInsuranceScreen: React.FC<AddInsuranceScreenProps> = ({
                       styles.avatarCircle,
                       {
                         backgroundColor:
-                          m.avatarColor ||
+                          resolveAvatarColorOrUndefined(m.avatarColor) ||
                           ['#B45309', '#1D4ED8', '#9333EA', '#CA8A04', '#15803D'][idx % 5],
                         marginLeft: idx > 0 ? -6 : 0,
                       },
@@ -634,7 +635,7 @@ const AddInsuranceScreen: React.FC<AddInsuranceScreenProps> = ({
                       styles.avatarCircle,
                       {
                         backgroundColor:
-                          m.avatarColor || (idx === 0 ? '#7C3AED' : '#2563EB'),
+                          resolveAvatarColorOrUndefined(m.avatarColor) || (idx === 0 ? '#7C3AED' : '#2563EB'),
                         marginLeft: idx > 0 ? -6 : 0,
                       },
                     ]}
@@ -760,7 +761,7 @@ const AddInsuranceScreen: React.FC<AddInsuranceScreenProps> = ({
                     <View
                       style={[
                         styles.memberAvatarBox,
-                        { backgroundColor: member.avatarColor || '#7C3AED' },
+                        { backgroundColor: resolveAvatarColorOrUndefined(member.avatarColor) || '#7C3AED' },
                       ]}
                     >
                       <Text style={styles.memberAvatarText}>{initial}</Text>
@@ -847,7 +848,7 @@ const AddInsuranceScreen: React.FC<AddInsuranceScreenProps> = ({
                     <View
                       style={[
                         styles.memberAvatarBox,
-                        { backgroundColor: member.avatarColor || '#2563EB' },
+                        { backgroundColor: resolveAvatarColorOrUndefined(member.avatarColor) || '#2563EB' },
                       ]}
                     >
                       <Text style={styles.memberAvatarText}>{initial}</Text>

@@ -9,6 +9,7 @@ import {
   mapRepeatFromBackend,
   mapReminderFromBackend,
 } from './taskApiHelpers';
+import { resolveAvatarColorOrUndefined } from '../../../units/avatarColors';
 
 /**
  * One API task -> the TaskItem every task screen shows. Shared by the Tasks
@@ -63,7 +64,7 @@ export const mapApiTaskToUiTask = (apiTask: TaskItemData): TaskItem => {
     dueFormatted: apiTask.dueFormatted || formattedDueWithTime,
     assignee: assigneeName,
     assigneeInitial,
-    assigneeAvatarBg: firstAssignee?.avatarColor || Colors.avatarBrown,
+    assigneeAvatarBg: resolveAvatarColorOrUndefined(firstAssignee?.avatarColor) || Colors.avatarBrown,
     assigneeAvatarColor: Colors.white,
     category: categoryLower,
     categoryLabel: CATEGORY_META[categoryLower]?.label || apiTask.category,

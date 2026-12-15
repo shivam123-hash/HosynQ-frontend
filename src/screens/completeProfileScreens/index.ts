@@ -163,7 +163,8 @@ export const CompleteProfileStep4Screen: React.FC<CompleteProfileStep4ScreenProp
   memberId,
   initialData,
   initialMode = 'details',
-  childName = 'Aarav',
+  // Left empty, the screen shows this member's own name (no demo name).
+  childName,
   onBack,
   onContinue,
   onAddMeasurement,
@@ -190,6 +191,7 @@ export const CompleteProfileStep4Screen: React.FC<CompleteProfileStep4ScreenProp
   }
 
   return React.createElement(AddVaccineScreen, {
+    memberId,
     initialData: initialData as any,
     childName,
     onClose: onBack,

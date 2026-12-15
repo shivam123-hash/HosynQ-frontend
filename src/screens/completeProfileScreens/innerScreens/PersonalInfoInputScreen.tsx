@@ -145,7 +145,9 @@ const DAYS_OF_WEEK = [
 
 const HYBRID_OFFICE_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
 
-const MIN_AGE = 18;
+// Life Profile covers every member, children included (backend has no minimum age),
+// so a birth date only has to be real and not in the future.
+const MIN_AGE = 0;
 
 type ValidatedField = 'email' | 'birthDate' | 'workPhone' | 'businessPhone';
 // Top-to-bottom order on screen, used to scroll to the first invalid field
@@ -153,7 +155,7 @@ const VALIDATED_FIELDS: ValidatedField[] = ['email', 'birthDate', 'workPhone', '
 
 const PersonalInfoInputScreen: React.FC<PersonalInfoInputScreenProps> = ({
   initialData,
-  userName = 'Priya',
+  userName = '',
   isLoading = false,
   onClose,
   onSave,
@@ -384,7 +386,7 @@ const PersonalInfoInputScreen: React.FC<PersonalInfoInputScreenProps> = ({
       {/* Top Header */}
       <PersonalInfoHeader
         title="Personal information"
-        subtitle={`${firstName} · Section 1 of 5 · Edit`}
+        subtitle={firstName ? `${firstName} · Section 1 of 5 · Edit` : 'Section 1 of 5 · Edit'}
         onBack={onClose}
         icon="close"
       />
@@ -519,7 +521,7 @@ const PersonalInfoInputScreen: React.FC<PersonalInfoInputScreenProps> = ({
             ) : formData.age ? (
               <Text style={styles.helperText}>{formData.age}</Text>
             ) : (
-              <Text style={styles.helperText}>Must be {MIN_AGE} years or older</Text>
+              <Text style={styles.helperText}>Pick the date of birth</Text>
             )}
           </View>
 

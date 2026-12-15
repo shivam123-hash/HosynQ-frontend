@@ -34,6 +34,7 @@ import {
   DocumentPhotoUploadField,
   formatIsoToDisplayDate,
 } from '../components';
+import { resolveAvatarColorOrUndefined } from '../../../units/avatarColors';
 
 export interface DrivingLicenceFormData {
   /** Who in the family can see this document. */
@@ -545,7 +546,7 @@ const AddDrivingLicenceScreen: React.FC<AddDrivingLicenceScreenProps> = ({
                       styles.avatarCircle,
                       {
                         backgroundColor:
-                          m.avatarColor || (idx === 0 ? '#7C3AED' : '#2563EB'),
+                          resolveAvatarColorOrUndefined(m.avatarColor) || (idx === 0 ? '#7C3AED' : '#2563EB'),
                         marginLeft: idx > 0 ? -6 : 0,
                       },
                     ]}
@@ -678,7 +679,7 @@ const AddDrivingLicenceScreen: React.FC<AddDrivingLicenceScreenProps> = ({
                     <View
                       style={[
                         styles.memberAvatarBox,
-                        { backgroundColor: member.avatarColor || '#7C3AED' },
+                        { backgroundColor: resolveAvatarColorOrUndefined(member.avatarColor) || '#7C3AED' },
                       ]}
                     >
                       <Text style={styles.memberAvatarText}>{initial}</Text>

@@ -349,6 +349,8 @@ export const TripPackingModal: React.FC<TripPackingModalProps> = ({
   const filteredItems = items.filter((it) => {
     if (activeFilter === 'Everyone') return true;
     if (activeFilter === 'Shared') return it.category === 'shared';
+    // "Anyone can pick it up" items belong to everyone, so they show under each person too.
+    if (it.category === 'shared') return true;
     return it.assignedTo.toLowerCase() === activeFilter.toLowerCase();
   });
 
@@ -423,9 +425,18 @@ export const TripPackingModal: React.FC<TripPackingModalProps> = ({
             }
             activeOpacity={0.7}
             accessibilityRole="button"
-            accessibilityLabel={`Assign ${it.title}`}
+            accessibilityLabel={
+              it.category === 'shared'
+                ? `${it.title}: anyone can pick it up. Change who's getting it`
+                : `Assign ${it.title}`
+            }
           >
-            {it.assignedInitial ? (
+            {it.category === 'shared' ? (
+              // Anyone can pick it up: show "everyone", not an empty "assign" icon.
+              <View style={styles.everyoneAvatar}>
+                <Feather name="users" size={12} color={Colors.primary} />
+              </View>
+            ) : it.assignedInitial ? (
               <View
                 style={[
                   styles.assigneeAvatar,
@@ -946,6 +957,16 @@ const styles = StyleSheet.create({
     width: 26,
     height: 26,
     borderRadius: 13,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  everyoneAvatar: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: 'rgba(240, 145, 58, 0.16)',
+    borderWidth: 1,
+    borderColor: 'rgba(240, 145, 58, 0.45)',
     justifyContent: 'center',
     alignItems: 'center',
   },

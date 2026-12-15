@@ -44,6 +44,7 @@ import {
   normalizeVisaType,
   normalizeVisaEntries,
 } from './documentPayloadUtils';
+import { resolveAvatarColorOrUndefined } from '../../../units/avatarColors';
 
 export interface VisaFormData {
   /** Who in the family can see this document. */
@@ -701,7 +702,7 @@ const AddVisaScreen: React.FC<AddVisaScreenProps> = ({
                       styles.avatarCircle,
                       {
                         backgroundColor:
-                          m.avatarColor || (idx === 0 ? '#7C3AED' : '#2563EB'),
+                          resolveAvatarColorOrUndefined(m.avatarColor) || (idx === 0 ? '#7C3AED' : '#2563EB'),
                         marginLeft: idx > 0 ? -6 : 0,
                       },
                     ]}
@@ -834,7 +835,7 @@ const AddVisaScreen: React.FC<AddVisaScreenProps> = ({
                     <View
                       style={[
                         styles.memberAvatarBox,
-                        { backgroundColor: member.avatarColor || '#7C3AED' },
+                        { backgroundColor: resolveAvatarColorOrUndefined(member.avatarColor) || '#7C3AED' },
                       ]}
                     >
                       <Text style={styles.memberAvatarText}>{initial}</Text>

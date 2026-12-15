@@ -1,3 +1,4 @@
+import { isAdultBirthDate } from '../../../utils/validation';
 import React, { useState } from 'react';
 import {
   View,
@@ -114,6 +115,8 @@ export const AddChildModal: React.FC<AddChildModalProps> = ({
   const [isSavingAvatar, setIsSavingAvatar] = useState(false);
 
   const ageText = calculateAgeText(name, dob);
+  const dobDate = dob ? parseDateTimeString(dob, 'date') : null;
+  const isAdult = Boolean(dobDate && !isNaN(dobDate.getTime()) && isAdultBirthDate(dobDate));
 
   const resetForm = () => {
     setName('');
@@ -302,6 +305,9 @@ export const AddChildModal: React.FC<AddChildModalProps> = ({
 
         {/* Age Helper Text */}
         {ageText ? <Text style={styles.ageHelperText}>{ageText}</Text> : null}
+        {isAdult ? (
+          <Text style={styles.adultHintText}>It’s an adult · 18 years or older</Text>
+        ) : null}
 
         {/* RELATIONSHIP Section */}
         <Text style={styles.roleSectionLabel}>RELATIONSHIP</Text>
@@ -499,6 +505,12 @@ const styles = StyleSheet.create({
   },
   placeholderText: {
     color: '#6F8099',
+  },
+  adultHintText: {
+    fontSize: 12.5,
+    color: '#F0913A',
+    marginTop: 4,
+    paddingHorizontal: 4,
   },
   ageHelperText: {
     fontSize: 12.5,

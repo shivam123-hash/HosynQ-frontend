@@ -1,4 +1,5 @@
 import { FamilyMemberStatus } from './types';
+import { resolveAvatarColorOrUndefined } from '../../../units/avatarColors';
 
 /**
  * Home's FAMILY_PULSE section (GET /home). Each member's `state` is one of the
@@ -55,7 +56,7 @@ export const mapPulseMember = (
     id: String(m?.memberId || m?.id || m?.userId || `mem-${index}`),
     name,
     initials: (initialFrom[0] || 'M').toUpperCase(),
-    avatarBg: m?.avatarColor || '#1F3A66',
+    avatarBg: resolveAvatarColorOrUndefined(m?.avatarColor) || '#1F3A66',
     status: pulseStateLabel(m?.state),
     location: m?.place || '',
     isSafe: m?.state === 'SHARING' || m?.state === 'HOME',

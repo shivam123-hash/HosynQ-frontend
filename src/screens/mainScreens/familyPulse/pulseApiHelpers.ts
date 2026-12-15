@@ -11,6 +11,7 @@ import {
   MoodType,
   PollItem,
 } from './types';
+import { resolveAvatarColorOrUndefined } from '../../../units/avatarColors';
 
 export const isJestTestEnv = (): boolean =>
   typeof (globalThis as any)?.process !== 'undefined' &&
@@ -55,8 +56,10 @@ export const getPulseInitial = (fullName?: string | null): string => {
   return first.charAt(0).toUpperCase();
 };
 
-export const getAvatarPaletteStyle = (seed = 0, customBg?: string | null) => {
+export const getAvatarPaletteStyle = (seed = 0, avatarColor?: string | null) => {
   const palette = AVATAR_STYLES[Math.abs(seed) % AVATAR_STYLES.length];
+  // Backend sends a colour key ("blue"); never use it as a raw style colour.
+  const customBg = resolveAvatarColorOrUndefined(avatarColor);
   return {
     bgColor: customBg || palette.bg,
     textColor: customBg ? Colors.white : palette.text,

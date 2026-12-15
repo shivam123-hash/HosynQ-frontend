@@ -2,6 +2,7 @@ import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { RFValue } from 'react-native-responsive-fontsize';
 import Colors from '../../../units/Colors';
+import { resolveAvatarColor } from '../../../units/avatarColors';
 
 export interface FamilyMemberItemProps {
   name: string;
@@ -27,7 +28,7 @@ const FamilyMemberItem: React.FC<FamilyMemberItemProps> = ({
       style={styles.card}
     >
       {/* Left Avatar Initial */}
-      <View style={[styles.avatar, { backgroundColor: avatarColor }]}>
+      <View style={[styles.avatar, { backgroundColor: resolveAvatarColor(avatarColor, '#6E4327') }]}>
         <Text style={styles.avatarText}>{initial}</Text>
       </View>
 

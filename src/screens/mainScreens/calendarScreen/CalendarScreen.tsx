@@ -62,6 +62,7 @@ import {
   CreateEventModal,
 } from './components';
 import { TaskDetailModal } from '../tasksScreen/components';
+import { completeTask, reopenTask } from '../../../redux/features/tasks/tasksSlice';
 import { TaskItem, TaskCategory } from '../tasksScreen/types';
 import { CATEGORY_META } from '../tasksScreen/constants';
 import { formatTaskDueDate } from '../tasksScreen/taskApiHelpers';
@@ -80,6 +81,7 @@ import {
   CalendarFilterState,
   CalendarFamilyMember,
 } from './types';
+import { resolveAvatarColorOrUndefined } from '../../../units/avatarColors';
 
 export interface CalendarScreenProps {
   initialViewMode?: CalendarViewMode;
@@ -576,10 +578,41 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({
   }, [tasksDue, selectedMemberId, familyMembersList, filters.showTypes, searchQuery]);
 
   // Handlers
-  const handleToggleTask = (taskId: string) => {
-    setTasksDue((prev) =>
-      prev.map((t) => (t.id === taskId ? { ...t, isCompleted: !t.isCompleted } : t))
-    );
+  /**
+   * Tick / untick a task from the calendar (month/day list or the task detail's
+   * "Mark as done"). Same API as the Tasks tab, so it stays done after a reload.
+   */
+  const handleToggleTask = async (taskId: string, currentlyCompleted?: boolean) => {
+    const current = tasksDue.find((t) => t.id === taskId);
+    const wasCompleted = currentlyCompleted ?? Boolean(current?.isCompleted);
+    const willComplete = !wasCompleted;
+    const setCompleted = (value: boolean) =>
+      setTasksDue((prev) =>
+        prev.map((t) => (t.id === taskId ? { ...t, isCompleted: value } : t))
+      );
+
+    setCompleted(willComplete);
+    if (!isUUID(taskId)) return;
+
+    try {
+      if (willComplete) {
+        await dispatch(
+          completeTask({ taskId, today: new Date().toISOString().slice(0, 10) })
+        ).unwrap();
+      } else {
+        await dispatch(reopenTask(taskId)).unwrap();
+      }
+      // Reload the month so overdue / due markers match the server.
+      refreshCalendarFeed();
+    } catch (err: any) {
+      setCompleted(wasCompleted);
+      Alert.alert(
+        willComplete ? 'Couldn’t complete task' : 'Couldn’t reopen task',
+        typeof err === 'string'
+          ? err
+          : err?.message || 'Please check your connection and try again.'
+      );
+    }
   };
 
   const refreshCalendarFeed = () => {
@@ -908,7 +941,7 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({
             authorInitial: res.comment.author?.fullName
               ? res.comment.author.fullName.trim()[0].toUpperCase()
               : 'Y',
-            authorColor: res.comment.author?.avatarColor || '#4A2E1A',
+            authorColor: resolveAvatarColorOrUndefined(res.comment.author?.avatarColor) || '#4A2E1A',
             time: 'Just now',
             text: res.comment.body || commentText,
             isCurrentUser: true,
@@ -1161,7 +1194,7 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({
           task={selectedTaskForDetail}
           onClose={() => setSelectedTaskForDetail(null)}
           onToggleComplete={(t) => {
-            handleToggleTask(t.id);
+            handleToggleTask(t.id, Boolean(t.isCompleted));
             setSelectedTaskForDetail(null);
           }}
           onReassign={(task, assignee) => {

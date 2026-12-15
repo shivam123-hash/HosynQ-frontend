@@ -196,6 +196,20 @@ export const TripBookingsModal: React.FC<TripBookingsModalProps> = ({
     }
   };
 
+  const openBookingEditor = (booking: BookingItem) => {
+    if (tripId && isUUID(tripId) && isUUID(booking.id)) {
+      setEditingBooking({
+        id: booking.id,
+        kind: mapUiBookingTypeToApi(booking.type),
+        title: booking.title,
+        details: booking.subtitle,
+        status: booking.status || (booking.isBooked ? 'DONE' : 'PENDING'),
+        remindOn: booking.remindOn || null,
+      });
+      setShowAddBooking(true);
+    }
+  };
+
   const renderBookingIcon = (type: UiBookingType, hasOrangeBorder: boolean) => {
     let iconName:
       | 'train-outline'
@@ -320,96 +334,102 @@ export const TripBookingsModal: React.FC<TripBookingsModalProps> = ({
                       <View style={styles.bookingItemRow}>
                         {renderBookingIcon(booking.type, isPendingHighlight)}
 
-                        <TouchableOpacity
-                          style={styles.itemContent}
-                          onPress={() => {
-                            if (tripId && isUUID(tripId) && isUUID(booking.id)) {
-                              setEditingBooking({
-                                id: booking.id,
-                                kind: mapUiBookingTypeToApi(booking.type),
-                                title: booking.title,
-                                details: booking.subtitle,
-                                status: booking.status || (booking.isBooked ? 'DONE' : 'PENDING'),
-                                remindOn: booking.remindOn || null,
-                              });
-                              setShowAddBooking(true);
-                            }
-                          }}
-                          activeOpacity={0.75}
-                        >
-                          <Text style={styles.itemTitle}>{booking.title}</Text>
-                          {Boolean(booking.subtitle) && (
-                            <Text style={styles.itemSubtitle}>{booking.subtitle}</Text>
-                          )}
+                        <View style={styles.itemBody}>
+                          {/* Title + status: the title wraps, the badge keeps its size */}
+                          <View style={styles.itemHeaderRow}>
+                            <TouchableOpacity
+                              style={styles.itemContent}
+                              onPress={() => openBookingEditor(booking)}
+                              activeOpacity={0.75}
+                            >
+                              <Text style={styles.itemTitle} numberOfLines={2}>
+                                {booking.title}
+                              </Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                              style={styles.statusBadgeWrap}
+                              onPress={() => toggleBooked(booking)}
+                              activeOpacity={0.7}
+                              accessibilityRole="button"
+                              accessibilityLabel={`Toggle ${booking.title} status`}
+                            >
+                              {booking.isBooked ? (
+                                <View style={styles.bookedBadge}>
+                                  <Text style={styles.bookedBadgeText}>Booked</Text>
+                                </View>
+                              ) : booking.status === 'NOT_NEEDED' ? (
+                                <View style={styles.bookedBadge}>
+                                  <Text style={styles.bookedBadgeText}>Not needed</Text>
+                                </View>
+                              ) : isPendingHighlight ? (
+                                <View style={styles.orangeNotBookedBadge}>
+                                  <Text style={styles.orangeNotBookedText}>Not booked</Text>
+                                </View>
+                              ) : (
+                                <View style={styles.slateNotBookedBadge}>
+                                  <Text style={styles.slateNotBookedText}>Not booked</Text>
+                                </View>
+                              )}
+                            </TouchableOpacity>
+                          </View>
 
-                          {booking.reminder ? (
-                            <View style={styles.reminderRow}>
-                              <Ionicons
-                                name="notifications-outline"
-                                size={12}
-                                color={Colors.textSecondaryMuted}
-                                style={styles.bellIcon}
-                              />
-                              <Text style={styles.reminderText}>{booking.reminder}</Text>
-                            </View>
-                          ) : null}
-                        </TouchableOpacity>
-
-                        {/* Right column: Status badge & Toggle/Remove actions */}
-                        <View style={styles.rightActionCol}>
+                          {/* Details and reminder use the card's full width */}
                           <TouchableOpacity
-                            onPress={() => toggleBooked(booking)}
-                            activeOpacity={0.7}
-                            accessibilityRole="button"
-                            accessibilityLabel={`Toggle ${booking.title} status`}
+                            onPress={() => openBookingEditor(booking)}
+                            activeOpacity={0.75}
                           >
-                            {booking.isBooked ? (
-                              <View style={styles.bookedBadge}>
-                                <Text style={styles.bookedBadgeText}>Booked</Text>
-                              </View>
-                            ) : booking.status === 'NOT_NEEDED' ? (
-                              <View style={styles.bookedBadge}>
-                                <Text style={styles.bookedBadgeText}>Not needed</Text>
-                              </View>
-                            ) : isPendingHighlight ? (
-                              <View style={styles.orangeNotBookedBadge}>
-                                <Text style={styles.orangeNotBookedText}>Not booked</Text>
-                              </View>
-                            ) : (
-                              <View style={styles.slateNotBookedBadge}>
-                                <Text style={styles.slateNotBookedText}>Not booked</Text>
-                              </View>
+                            {Boolean(booking.subtitle) && (
+                              <Text style={styles.itemSubtitle} numberOfLines={3}>
+                                {booking.subtitle}
+                              </Text>
                             )}
+
+                            {booking.reminder ? (
+                              <View style={styles.reminderRow}>
+                                <Ionicons
+                                  name="notifications-outline"
+                                  size={12}
+                                  color={Colors.textSecondaryMuted}
+                                  style={styles.bellIcon}
+                                />
+                                <Text style={styles.reminderText} numberOfLines={1}>
+                                  {booking.reminder}
+                                </Text>
+                              </View>
+                            ) : null}
                           </TouchableOpacity>
 
-                          <View style={styles.rowMiniActions}>
-                            {!booking.isBooked && (
-                              <TouchableOpacity
-                                style={styles.markBookedBtn}
-                                onPress={() => toggleBooked(booking)}
-                                activeOpacity={0.7}
-                                accessibilityRole="button"
-                                accessibilityLabel={`Mark ${booking.title} booked`}
-                              >
-                                <Text style={styles.markBookedText}>Mark booked</Text>
-                              </TouchableOpacity>
-                            )}
-                            {tripId && isUUID(tripId) && isUUID(booking.id) && (
-                              <TouchableOpacity
-                                style={styles.trashBtn}
-                                onPress={() => handleRemoveBooking(booking)}
-                                activeOpacity={0.7}
-                                accessibilityRole="button"
-                                accessibilityLabel={`Remove ${booking.title}`}
-                              >
-                                <Feather
-                                  name="trash-2"
-                                  size={14}
-                                  color={Colors.dangerCoral}
-                                />
-                              </TouchableOpacity>
-                            )}
-                          </View>
+                          {(!booking.isBooked || (tripId && isUUID(tripId) && isUUID(booking.id))) && (
+                            <View style={styles.rowMiniActions}>
+                              {!booking.isBooked && (
+                                <TouchableOpacity
+                                  style={styles.markBookedBtn}
+                                  onPress={() => toggleBooked(booking)}
+                                  activeOpacity={0.7}
+                                  accessibilityRole="button"
+                                  accessibilityLabel={`Mark ${booking.title} booked`}
+                                >
+                                  <Feather name="check" size={13} color={Colors.primary} />
+                                  <Text style={styles.markBookedText}>Mark booked</Text>
+                                </TouchableOpacity>
+                              )}
+                              {tripId && isUUID(tripId) && isUUID(booking.id) && (
+                                <TouchableOpacity
+                                  style={styles.trashBtn}
+                                  onPress={() => handleRemoveBooking(booking)}
+                                  activeOpacity={0.7}
+                                  accessibilityRole="button"
+                                  accessibilityLabel={`Remove ${booking.title}`}
+                                >
+                                  <Feather
+                                    name="trash-2"
+                                    size={14}
+                                    color={Colors.dangerCoral}
+                                  />
+                                </TouchableOpacity>
+                              )}
+                            </View>
+                          )}
                         </View>
                       </View>
                     </View>
@@ -581,7 +601,7 @@ const styles = StyleSheet.create({
   },
   bookingItemRow: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     paddingHorizontal: 16,
     paddingVertical: 16,
   },
@@ -605,9 +625,21 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     borderColor: Colors.primary,
   },
+  itemBody: {
+    flex: 1,
+    minWidth: 0,
+  },
+  itemHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+  },
   itemContent: {
     flex: 1,
-    paddingRight: 8,
+    minWidth: 0,
+    paddingRight: 10,
+  },
+  statusBadgeWrap: {
+    flexShrink: 0,
   },
   itemTitle: {
     fontSize: Typography.size.bodyMedium,
@@ -629,6 +661,7 @@ const styles = StyleSheet.create({
     marginRight: 4,
   },
   reminderText: {
+    flexShrink: 1,
     fontSize: Typography.size.caption,
     fontFamily: Fonts.medium,
     color: Colors.textSecondaryMuted,
@@ -636,12 +669,16 @@ const styles = StyleSheet.create({
   rightActionCol: {
     alignItems: 'flex-end',
     justifyContent: 'center',
+    flexShrink: 0,
   },
   rowMiniActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    marginTop: 8,
+    justifyContent: 'space-between',
+    marginTop: 12,
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: Colors.borderBold,
   },
   bookedBadge: {
     borderWidth: 1,
@@ -683,6 +720,9 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.semiBold,
   },
   markBookedBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
     paddingVertical: 2,
   },
   markBookedText: {
@@ -692,6 +732,7 @@ const styles = StyleSheet.create({
   },
   trashBtn: {
     padding: 4,
+    marginLeft: 'auto',
   },
   sectionHeader: {
     fontSize: Typography.size.captionSmall,

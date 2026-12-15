@@ -3,6 +3,7 @@ import { mapApiTaskToUiTask } from '../tasksScreen/TasksScreen';
 import { format24HourTo12Hour } from '../addFlow/reminderApiHelpers';
 import { mapPulseMember } from './familyPulseMapping';
 import { AttentionItem, EventItem, FamilyMemberStatus, TaskItem } from './types';
+import { resolveAvatarColorOrUndefined } from '../../../units/avatarColors';
 
 /**
  * Home API sections (and their Redux fallbacks) → the lists Home shows.
@@ -104,7 +105,7 @@ const mapEvent = (e: any, idx: number): EventItem => {
       ? {
           name: e.forMember.fullName,
           initial: e.forMember.fullName[0].toUpperCase(),
-          color: e.forMember.avatarColor || '#3B82F6',
+          color: resolveAvatarColorOrUndefined(e.forMember.avatarColor) || '#3B82F6',
         }
       : undefined,
     isLiveNow: false,

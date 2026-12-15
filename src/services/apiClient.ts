@@ -2,12 +2,26 @@ import axios, { AxiosError, InternalAxiosRequestConfig } from 'axios';
 import { tokenService } from '../units/TokenServices';
 import { getStore } from '../redux/storeRegistry';
 import API_ROUTES, { API_BASE_URL } from '../redux/endPoints/endPoints';
+import { getDeviceInfo } from '../units/DeviceInfo';
+
+/**
+ * Native HTTP stacks send "HosynQ/1 CFNetwork/... Darwin/..." (iOS) or "okhttp/4.x" (Android)
+ * as the User-Agent. Where the backend names a session from the User-Agent (email-link
+ * sign-in), those show up raw in the device list. Send a readable one instead, e.g.
+ * "HosynQ (iPhone; iOS 18.1)" or "HosynQ (Pixel 8; Android 15)".
+ */
+export const buildUserAgent = (): string => {
+  const info = getDeviceInfo();
+  const match = info.match(/^(.*?)\s*\((.+)\)$/);
+  return match ? `HosynQ (${match[1]}; ${match[2]})` : `HosynQ (${info})`;
+};
 
 const apiClient = axios.create({
   baseURL: API_BASE_URL,
   timeout: 45000,
   headers: {
     'Content-Type': 'application/json',
+    'User-Agent': buildUserAgent(),
   },
 });
 

@@ -7,7 +7,6 @@ import {
   ScrollView,
   RefreshControl,
   StatusBar,
-  Image,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Feather from '@react-native-vector-icons/feather';
@@ -38,6 +37,7 @@ import {
   PollItem,
 } from './types';
 import { TodayMoodModal } from './TodayMoodModal';
+import { MilestonePhotoGrid } from './MilestonePhotoGrid';
 import { WriteAppreciationModal } from './WriteAppreciationModal';
 import { AppreciationWallModal } from './AppreciationWallModal';
 import { ReactionPackModal } from './ReactionPackModal';
@@ -1042,10 +1042,10 @@ export const FamilyPulseModal: React.FC<FamilyPulseModalProps> = ({
                 activeOpacity={0.85}
               >
                 {latestMilestone.photos && latestMilestone.photos.length > 0 ? (
-                  <Image
-                    source={{ uri: latestMilestone.photos[0] }}
+                  <MilestonePhotoGrid
+                    photos={latestMilestone.photos}
+                    height={styles.milestonePreviewPhoto.height as number}
                     style={styles.milestonePreviewPhoto}
-                    resizeMode="cover"
                   />
                 ) : null}
 

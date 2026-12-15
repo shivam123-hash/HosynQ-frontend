@@ -259,3 +259,32 @@ describe('Your brief · suggestions are read-only, no "How this brief was made",
     expect(allTexts(r)).toContain('10 Dec – 16 Dec');
   });
 });
+
+describe('Your brief · Mark as done on a task opened from Watch out for', () => {
+  it('completes it on the server and drops it from Watch out for', async () => {
+    const tasksServices = require('../src/services/tasksServices').default;
+    const homeServices = require('../src/services/homeServices').default;
+    const completeSpy = jest
+      .spyOn(tasksServices, 'completeTask')
+      .mockResolvedValue({ success: true } as any);
+    const briefSpy = jest
+      .spyOn(homeServices, 'getHomeBrief')
+      .mockResolvedValue({ ...todayPayload, watchOutFor: todayPayload.watchOutFor.filter((w) => w.source !== 'TASK') } as any);
+    const { TaskDetailModal } = require('../src/screens/mainScreens/tasksScreen/components');
+
+    const r = await render({});
+    await pressRow(r, 'Pay school fees');
+    const modal = r.root.findByType(TaskDetailModal);
+    expect(modal.props.task.id).toBe(TASK_ID);
+
+    await ReactTestRenderer.act(async () => {
+      await modal.props.onToggleComplete(modal.props.task);
+    });
+
+    expect(completeSpy).toHaveBeenCalledWith(TASK_ID, expect.any(String));
+    expect(briefSpy).toHaveBeenCalled();
+    expect(r.root.findAll((n) => n.type === Text && n.props.children === 'Pay school fees')).toHaveLength(0);
+    completeSpy.mockRestore();
+    briefSpy.mockRestore();
+  });
+});

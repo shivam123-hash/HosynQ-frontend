@@ -14,22 +14,10 @@ import ImagePicker from 'react-native-image-crop-picker';
 import Colors from '../../../units/Colors';
 import CommonBtn from '../../../components/CommonBtn';
 
-export interface AvatarColorOption {
-  key: string;
-  hex: string;
-  name: string;
-}
-
-export const AVATAR_COLOR_OPTIONS: AvatarColorOption[] = [
-  { key: 'amber', hex: '#4E2F1D', name: 'Amber' },
-  { key: 'blue', hex: '#233E67', name: 'Blue' },
-  { key: 'rose', hex: '#4E1E34', name: 'Rose' },
-  { key: 'olive', hex: '#55441A', name: 'Olive' },
-  { key: 'green', hex: '#1D4325', name: 'Green' },
-  { key: 'purple', hex: '#392654', name: 'Purple' },
-  { key: 'teal', hex: '#14443A', name: 'Teal' },
-  { key: 'brick', hex: '#562B21', name: 'Brick' },
-];
+// The palette lives in one place so every avatar shows the same shade.
+export { AVATAR_COLOR_OPTIONS } from '../../../units/avatarColors';
+export type { AvatarColorOption } from '../../../units/avatarColors';
+import { AVATAR_COLOR_OPTIONS, type AvatarColorOption } from '../../../units/avatarColors';
 
 export const AVATAR_COLORS = AVATAR_COLOR_OPTIONS.map((item) => item.hex);
 

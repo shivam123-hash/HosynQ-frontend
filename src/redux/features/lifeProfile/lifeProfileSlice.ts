@@ -249,6 +249,28 @@ export const deleteVaccineThunk = createAsyncThunk<
 const responseMemberId = (response: any): string | undefined =>
   response?.member?.memberId || response?.data?.member?.memberId;
 
+const MEMBER_SLOTS = ['summary', 'personal', 'documents', 'health', 'vaccination', 'interests'] as const;
+
+/**
+ * The store keeps one member's profile at a time. When another member's is asked for
+ * (e.g. the owner opens a child's), whatever belongs to someone else is dropped at once,
+ * so no screen shows, or saves onto the child, the previous member's details while loading.
+ */
+const forgetOtherMember = (state: LifeProfileState, memberId?: string) => {
+  if (!memberId || memberId === 'me') return;
+  const fullId = responseMemberId(state.full);
+  if (fullId && fullId !== memberId) {
+    state.full = null;
+    state.consent = null;
+  }
+  MEMBER_SLOTS.forEach((slot) => {
+    const slotId = responseMemberId((state as any)[slot]);
+    if (slotId && slotId !== memberId) {
+      (state as any)[slot] = null;
+    }
+  });
+};
+
 /**
  * `full` is the app's one picture of the profile being viewed. It is no longer filled by
  * GET ?view=full (that sends every section at once and is heavy, mostly on Android):
@@ -327,7 +349,8 @@ const lifeProfileSlice = createSlice({
     });
 
     // Full View (?view=full)
-    builder.addCase(fetchLifeProfileFullThunk.pending, (state) => {
+    builder.addCase(fetchLifeProfileFullThunk.pending, (state, action) => {
+      forgetOtherMember(state, action.meta.arg.memberId);
       state.loading = true;
       state.sectionLoading.full = true;
       state.error = null;
@@ -355,7 +378,8 @@ const lifeProfileSlice = createSlice({
     });
 
     // Summary (?view=summary)
-    builder.addCase(fetchLifeProfileSummaryThunk.pending, (state) => {
+    builder.addCase(fetchLifeProfileSummaryThunk.pending, (state, action) => {
+      forgetOtherMember(state, action.meta.arg.memberId);
       state.loading = true;
       state.sectionLoading.summary = true;
       state.error = null;
@@ -376,6 +400,7 @@ const lifeProfileSlice = createSlice({
 
     // Section
     builder.addCase(fetchLifeProfileSectionThunk.pending, (state, action) => {
+      forgetOtherMember(state, action.meta.arg.memberId);
       const section = action.meta.arg.section;
       state.loading = true;
       if (!state.sectionLoading) state.sectionLoading = {} as any;
@@ -387,7 +412,14 @@ const lifeProfileSlice = createSlice({
       state.loading = false;
       if (!state.sectionLoading) state.sectionLoading = {} as any;
       state.sectionLoading[section] = false;
-      if (section === 'vaccination' && state.vaccination) {
+      // Vaccination tabs add to each other, but only for the same member.
+      if (
+        section === 'vaccination' &&
+        state.vaccination &&
+        (!responseMemberId(state.vaccination) ||
+          !responseMemberId(data) ||
+          responseMemberId(state.vaccination) === responseMemberId(data))
+      ) {
         const prevData = (state.vaccination as any)?.data || state.vaccination;
         const incomingData = data?.data || data || {};
         state.vaccination = {

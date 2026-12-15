@@ -73,6 +73,7 @@ import { SmartReactionsModal } from './SmartReactionsModal';
 import { ImageViewerModal } from './ImageViewerModal';
 import AppOptionsMenu from '../common/AppOptionsMenu';
 import AppImagePickerBottomSheet, { SelectedImage } from '../../../components/AppImagePickerBottomSheet';
+import { resolveAvatarColor, resolveAvatarColorOrUndefined } from '../../../units/avatarColors';
 
 export interface ChatConversationModalProps {
   visible: boolean;
@@ -128,8 +129,7 @@ const getSenderInitial = (sender?: ApiChatSender | null): string => {
 };
 
 const getSenderColor = (sender?: ApiChatSender | null): string => {
-  if (sender?.avatarColor) return sender.avatarColor;
-  return Colors.avatarNavy;
+  return resolveAvatarColor(sender?.avatarColor, Colors.avatarNavy);
 };
 
 export const ChatConversationModal: React.FC<ChatConversationModalProps> = ({
@@ -260,7 +260,7 @@ export const ChatConversationModal: React.FC<ChatConversationModalProps> = ({
           memberId: currentUser?.id || 'me',
           fullName: currentUser?.fullName || 'You',
           avatarUrl: currentUser?.avatarUrl || null,
-          avatarColor: currentUser?.avatarColor || Colors.avatarBrown,
+          avatarColor: resolveAvatarColorOrUndefined(currentUser?.avatarColor) || Colors.avatarBrown,
         },
         text,
         createdAt: new Date().toISOString(),

@@ -194,8 +194,15 @@ const HealthProfileScreen: React.FC<HealthProfileScreenProps> = ({
     return DEFAULT_HEALTH_FORM_VALUES;
   });
 
-  // Sync incoming backend health data into formData
+  // Sync incoming backend health data into formData — only this member's.
+  // (Another member's health left in the store must never fill, or be saved onto, this form.)
   useEffect(() => {
+    const healthMemberId =
+      (lifeProfileHealth as any)?.member?.memberId ||
+      (lifeProfileHealth as any)?.data?.member?.memberId;
+    if (healthMemberId && resolvedMemberId !== 'me' && healthMemberId !== resolvedMemberId) {
+      return;
+    }
     const rawHealth =
       lifeProfileHealth?.data?.health ||
       lifeProfileHealth?.health ||
@@ -214,7 +221,7 @@ const HealthProfileScreen: React.FC<HealthProfileScreenProps> = ({
       const mapped = mapBackendToHealthForm(rawHealth);
       setFormData(mapped);
     }
-  }, [lifeProfileHealth]);
+  }, [lifeProfileHealth, resolvedMemberId]);
 
   const handleInputSave = async (savedValues: HealthProfileFormValues) => {
     setIsSaving(true);

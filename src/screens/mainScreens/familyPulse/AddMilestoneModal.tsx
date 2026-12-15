@@ -14,6 +14,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Feather from '@react-native-vector-icons/feather';
+import { useAfterModalDismiss } from '../../../hooks/useAfterModalDismiss';
 import ImagePicker from 'react-native-image-crop-picker';
 import { useAppDispatch, useAppSelector } from '../../../redux';
 import {
@@ -132,6 +133,7 @@ export const AddMilestoneModal: React.FC<AddMilestoneModalProps> = ({
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [photos, setPhotos] = useState<MilestonePhoto[]>([]);
   const [showPhotoOptions, setShowPhotoOptions] = useState(false);
+  const { runAfterDismiss, onDismiss: onPhotoSheetDismiss } = useAfterModalDismiss();
   const [saveToLifeProfile, setSaveToLifeProfile] = useState(true);
   const [shareInPulse, setShareInPulse] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -184,7 +186,6 @@ export const AddMilestoneModal: React.FC<AddMilestoneModalProps> = ({
 
   const handleTakePhoto = async () => {
     try {
-      setShowPhotoOptions(false);
       const image = await ImagePicker.openCamera({
         mediaType: 'photo',
         cropping: false,
@@ -216,7 +217,6 @@ export const AddMilestoneModal: React.FC<AddMilestoneModalProps> = ({
 
   const handleFromGallery = async () => {
     try {
-      setShowPhotoOptions(false);
       const res = await ImagePicker.openPicker({
         mediaType: 'photo',
         cropping: false,
@@ -609,6 +609,7 @@ export const AddMilestoneModal: React.FC<AddMilestoneModalProps> = ({
           visible={showPhotoOptions}
           transparent
           animationType="fade"
+          onDismiss={onPhotoSheetDismiss}
           onRequestClose={() => setShowPhotoOptions(false)}
         >
           <Pressable
@@ -623,7 +624,11 @@ export const AddMilestoneModal: React.FC<AddMilestoneModalProps> = ({
               <View style={styles.sheetActionsRow}>
                 <TouchableOpacity
                   activeOpacity={0.75}
-                  onPress={handleTakePhoto}
+                  onPress={() => {
+                    // Open the camera only once this sheet is fully closed (iOS freeze fix).
+                    setShowPhotoOptions(false);
+                    runAfterDismiss(handleTakePhoto);
+                  }}
                   style={styles.sheetActionButton}
                 >
                   <View style={styles.sheetIconCircle}>
@@ -634,7 +639,11 @@ export const AddMilestoneModal: React.FC<AddMilestoneModalProps> = ({
 
                 <TouchableOpacity
                   activeOpacity={0.75}
-                  onPress={handleFromGallery}
+                  onPress={() => {
+                    // Open the gallery only once this sheet is fully closed (iOS freeze fix).
+                    setShowPhotoOptions(false);
+                    runAfterDismiss(handleFromGallery);
+                  }}
                   style={styles.sheetActionButton}
                 >
                   <View style={styles.sheetIconCircle}>

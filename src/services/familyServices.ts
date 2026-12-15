@@ -23,6 +23,13 @@ export interface FamilyMemberData {
   hasAccount?: boolean;
   hasAppAccount?: boolean;
   lifeProfileProgress?: number;
+  /** Life Profile progress, as GET /family/me sends it. */
+  lifeProfile?: {
+    completionPercentage?: number;
+    completedStepsCount?: number;
+    totalSteps?: number;
+    nextRecommendedStep?: string | null;
+  } | null;
   createdAt?: string;
 }
 

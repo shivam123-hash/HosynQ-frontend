@@ -25,6 +25,7 @@ import {
   toIsoDateString,
 } from './tripApiHelpers';
 import { Colors, Fonts, Typography } from '../../../../../units';
+import { resolveAvatarColorOrUndefined } from '../../../../../units/avatarColors';
 
 const AVATAR_PALETTE = [
   Colors.amberBrown,
@@ -373,7 +374,7 @@ export const FindCommonDatesModal: React.FC<FindCommonDatesModalProps> = ({
               {(data.members || []).map((member, idx) => {
                 const initial = (member.fullName?.[0] || 'M').toUpperCase();
                 const bg =
-                  member.avatarColor ||
+                  resolveAvatarColorOrUndefined(member.avatarColor) ||
                   AVATAR_PALETTE[idx % AVATAR_PALETTE.length];
                 return (
                   <View key={member.memberId} style={styles.memberRow}>

@@ -36,6 +36,7 @@ import EditRepeatingEventModal, {
   RepeatingEditScope,
 } from './EditRepeatingEventModal';
 import EventDateTimePickerModal from './EventDateTimePickerModal';
+import { resolveAvatarColorOrUndefined } from '../../../../units/avatarColors';
 
 export interface CreateEventModalProps {
   visible: boolean;
@@ -214,7 +215,7 @@ export const CreateEventModal: React.FC<CreateEventModalProps> = ({
                     id: String(m.memberId || m.id || `m-${idx}`),
                     name: m.isYou ? `${firstName} (you)` : firstName,
                     initial: (firstName[0] || 'M').toUpperCase(),
-                    color: m.avatarColor || m.color || (idx % 2 === 0 ? '#1F3A66' : '#4A2E1A'),
+                    color: resolveAvatarColorOrUndefined(m.avatarColor) || m.color || (idx % 2 === 0 ? '#1F3A66' : '#4A2E1A'),
                     textColor: '#FFFFFF',
                     isYou: Boolean(m.isYou),
                   };

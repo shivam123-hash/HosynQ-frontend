@@ -15,6 +15,7 @@ import { isUUID } from '../taskApiHelpers';
 import { ListGroup } from '../types';
 
 import { Colors, Fonts, Typography } from '../../../../units';
+import { resolveAvatarColorOrUndefined } from '../../../../units/avatarColors';
 
 export interface ShareListModalProps {
   visible: boolean;
@@ -114,7 +115,7 @@ const ShareListModal: React.FC<ShareListModalProps> = ({
           id,
           name,
           initial: (rawName.trim()[0] || 'M').toUpperCase(),
-          avatarBg: m.avatarColor || Colors.tripBlueBg,
+          avatarBg: resolveAvatarColorOrUndefined(m.avatarColor) || Colors.tripBlueBg,
           isOwner,
         };
       });

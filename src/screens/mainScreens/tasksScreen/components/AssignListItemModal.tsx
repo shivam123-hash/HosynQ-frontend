@@ -14,6 +14,7 @@ import { ListItemEntry } from '../types';
 import CommonBtn from '../../../../components/CommonBtn';
 
 import { Colors, Fonts, Typography } from '../../../../units';
+import { resolveAvatarColorOrUndefined } from '../../../../units/avatarColors';
 
 export interface AssignListItemModalProps {
   visible: boolean;
@@ -95,7 +96,7 @@ const AssignListItemModal: React.FC<AssignListItemModalProps> = ({
           name,
           roleSubtitle: m.isYou ? 'You' : m.role || 'Family Member',
           initial: (rawName.trim()[0] || 'M').toUpperCase(),
-          avatarBg: m.avatarColor || Colors.tripBlueBg,
+          avatarBg: resolveAvatarColorOrUndefined(m.avatarColor) || Colors.tripBlueBg,
         };
       });
     }

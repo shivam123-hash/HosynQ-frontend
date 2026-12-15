@@ -34,6 +34,7 @@ import {
 import { FamilyMemberPulse } from './types';
 import { FamilyHubSkeleton } from '../../../components/SkeletonLoader';
 import { Fonts } from '../../../units';
+import { resolveAvatarColorOrUndefined } from '../../../units/avatarColors';
 
 export interface FamilyHubModalProps {
   visible: boolean;
@@ -295,7 +296,7 @@ export const FamilyHubModal: React.FC<FamilyHubModalProps> = ({
       const firstName = m.fullName ? m.fullName.trim().split(/\s+/)[0] : 'Member';
       const initial = getMemberInitial(m.fullName || firstName);
       const bgColor =
-        m.avatarColor || AVATAR_COLOR_PALETTE[index % AVATAR_COLOR_PALETTE.length];
+        resolveAvatarColorOrUndefined(m.avatarColor) || AVATAR_COLOR_PALETTE[index % AVATAR_COLOR_PALETTE.length];
       const statusLocation = getMemberStatusLocation(m);
       const isOnline = Boolean(m.hasAccount);
 

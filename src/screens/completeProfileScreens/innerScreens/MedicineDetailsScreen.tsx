@@ -1,3 +1,4 @@
+import { useMemberName } from '../../../hooks/useMemberName';
 import React, { useEffect, useState } from 'react';
 import {
   View,
@@ -81,12 +82,15 @@ const MedicineDetailsScreen: React.FC<MedicineDetailsScreenProps> = ({
   medicineId,
   medicineName: initialMedicineName,
   memberId: propMemberId,
-  userName = 'Priya',
+  userName: userNameProp,
   onBack,
   onDeleteSuccess,
   onEditMedicine,
 }) => {
   const insets = useSafeAreaInsets();
+  // The member's own name (a child's when the owner opened it), not a demo name.
+  const { firstName: memberFirstName } = useMemberName(propMemberId);
+  const userName = userNameProp || memberFirstName;
   const dispatch = useAppDispatch();
 
   const reduxMedicines = useAppSelector((state) => state.medicine?.medicines || []);

@@ -53,7 +53,7 @@ describe('Section 4 & Medicine Flow Screens', () => {
     const root = renderer!.root;
     // Step 1: Add vaccine record form
     expect(root.findByProps({ children: 'Add vaccine record' })).toBeTruthy();
-    expect(root.findByProps({ children: 'Aarav · Section 4 of 5' })).toBeTruthy();
+    expect(root.findAll((n: any) => typeof n.props.children === 'string' && /Section 4 of 5$/.test(n.props.children) && !n.props.children.includes('Aarav')).length).toBeGreaterThan(0);
     expect(root.findByProps({ children: 'VACCINE' })).toBeTruthy();
     expect(root.findByProps({ children: 'Vaccine name' })).toBeTruthy();
     expect(root.findByProps({ children: 'Dose' })).toBeTruthy();

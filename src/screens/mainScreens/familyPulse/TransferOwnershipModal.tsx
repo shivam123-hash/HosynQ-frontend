@@ -17,6 +17,7 @@ import { useAppDispatch, useAppSelector, RootState } from '../../../redux/store'
 import { transferOwnershipThunk } from '../../../redux/features/family/familySlice';
 import ThreeDotsLoader from '../../../components/ThreeDotsLoader';
 import { Fonts } from '../../../units';
+import { resolveAvatarColorOrUndefined } from '../../../units/avatarColors';
 
 export interface TransferOwnershipModalProps {
   visible?: boolean;
@@ -106,7 +107,7 @@ export const TransferOwnershipModal: React.FC<TransferOwnershipModalProps> = ({
               name: m.fullName,
               role: roleDisplay,
               initial,
-              avatarBg: m.avatarColor || '#1F3A66',
+              avatarBg: resolveAvatarColorOrUndefined(m.avatarColor) || '#1F3A66',
               avatarColor: '#FFFFFF',
               disabled: isChild,
               subtext: isChild ? 'Child · Children can’t be Owners' : undefined,

@@ -1108,3 +1108,30 @@ describe('CalendarScreen - Full Calendar Experience', () => {
     expect(buildUpdateEventPayload(event, 'ALL').repeat).toBe('MONTHLY');
   });
 });
+
+describe('Calendar: completing a task calls the API (stays done after a reload)', () => {
+  it('ticking a task from the calendar completes it on the server, like the Tasks tab', async () => {
+    const tasksServices = require('../src/services/tasksServices').default;
+    const spy = jest
+      .spyOn(tasksServices, 'completeTask')
+      .mockResolvedValue({ success: true } as any);
+    const DayView = require('../src/screens/mainScreens/calendarScreen/components/DayView').default;
+    const taskId = '5b1d9f0e-2c3a-4d5e-8f9a-0b1c2d3e4f5a';
+    const renderer = await renderScreen(
+      <CalendarScreen
+        initialTasksDue={[
+          { ...TEST_TASKS_DUE[0], id: taskId, isCompleted: false, isOverdue: true },
+          ...TEST_TASKS_DUE.slice(1),
+        ]}
+      />
+    );
+    const dayView = renderer.root.findAll(
+      (n: any) => n.type === DayView || n.type?.default === DayView || typeof n.props?.onToggleTask === 'function'
+    )[0];
+    await ReactTestRenderer.act(async () => {
+      await dayView.props.onToggleTask(taskId);
+    });
+    expect(spy).toHaveBeenCalledWith(taskId, expect.any(String));
+    spy.mockRestore();
+  });
+});

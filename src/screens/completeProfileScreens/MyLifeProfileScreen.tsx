@@ -6,6 +6,7 @@ import {
   StyleSheet,
   StatusBar,
   ScrollView,
+  ActivityIndicator,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
@@ -38,6 +39,8 @@ import {
   SectionBadgeType,
 } from './components';
 import { appAlert } from '../../components/AppAlert';
+import { resolveAvatarColor } from '../../units/avatarColors';
+import { resolveOwnMemberId } from './innerScreens/useLifeProfileIdentity';
 
 export interface LifeProfileSectionConfig {
   id: string;
@@ -153,8 +156,29 @@ const MyLifeProfileScreen: React.FC<MyLifeProfileScreenProps> = ({
   const authUser = useAppSelector((state) => (state as any).auth?.user || (state as any).emailAuth?.user);
   const familyState = useAppSelector((state) => (state as any).family);
   const baseProfile = useAppSelector((state) => state.baseProfile);
-  const lifeProfileFull = useAppSelector((state) => state.lifeProfile?.full);
-  const lifeProfileSummary = useAppSelector((state) => state.lifeProfile?.summary);
+  const storeFull = useAppSelector((state) => state.lifeProfile?.full);
+  const storeSummary = useAppSelector((state) => state.lifeProfile?.summary);
+
+  // Whose profile this screen shows: the route's member (e.g. a child the owner opened), else mine.
+  const ownMemberId = resolveOwnMemberId(authUser, familyState);
+  const viewingMemberId: string | undefined = memberId || ownMemberId;
+  const storeMember = (storeFull as any)?.member || (storeFull as any)?.data?.member;
+  const storeMemberId: string | undefined = storeMember?.memberId;
+  const isOwnProfile =
+    !memberId ||
+    memberId === ownMemberId ||
+    (storeMemberId === memberId &&
+      Boolean(storeMember?.userId) &&
+      storeMember?.userId === ((authUser as any)?.id || (authUser as any)?._id));
+  // The store holds one profile at a time; show it only if it is this member's.
+  // (Another member's left there, e.g. the owner's while a child's loads, is never shown.)
+  const belongsHere = storeMemberId ? storeMemberId === viewingMemberId : isOwnProfile;
+  const lifeProfileFull = belongsHere ? storeFull : undefined;
+  const lifeProfileSummary = belongsHere ? storeSummary : undefined;
+  // The signed-in user's own details fill gaps only on their own profile.
+  const ownFallback: any = isOwnProfile ? authUser : undefined;
+  const ownBaseProfile: any = isOwnProfile ? baseProfile : undefined;
+  const isWaitingForMember = !isOwnProfile && !lifeProfileFull;
   const consent = useAppSelector((state) => state.lifeProfile?.consent);
   const consentDenied = useAppSelector((state) => state.lifeProfile?.consentDenied);
 
@@ -164,10 +188,10 @@ const MyLifeProfileScreen: React.FC<MyLifeProfileScreenProps> = ({
 
   // Hydrate cached life profile from local storage immediately if Redux full is empty
   useEffect(() => {
-    if (!lifeProfileFull) {
+    if (!storeFull && isOwnProfile) {
       dispatch(loadCachedLifeProfileThunk());
     }
-  }, [dispatch, lifeProfileFull]);
+  }, [dispatch, storeFull, isOwnProfile]);
 
   // API Call Structure: GET {{BaseURL}}/api/v1/family/members/{{memberId}}/life-profile?view=full
   // Runs on initial mount AND every time screen comes back into focus
@@ -176,21 +200,10 @@ const MyLifeProfileScreen: React.FC<MyLifeProfileScreenProps> = ({
 
     const loadProfileData = async () => {
       try {
-        // Fetch saved myMemberId from AsyncStorage
-        const storedMemberId = await getMyMemberId();
-
-        // An explicit memberId (e.g. owner opening a child's profile) wins;
-        // otherwise fall back to the signed-in user's own member id.
-        const targetMemberId =
-          memberId ||
-          storedMemberId ||
-          lifeProfileFull?.member?.memberId ||
-          lifeProfileFull?.data?.member?.memberId ||
-          (authUser as any)?.lifeProfile?.memberId ||
-          familyState?.myMemberId ||
-          familyState?.family?.myMemberId ||
-          authUser?.memberId ||
-          authUser?.myMemberId;
+        // An explicit memberId (e.g. owner opening a child's profile) wins; otherwise my own.
+        // Never the profile left in the store: it may be another member's.
+        const targetMemberId = viewingMemberId || (await getMyMemberId());
+        if (!isMounted) return;
 
         if (targetMemberId) {
           // This screen shows progress per section (summary) and the role / age / occupation
@@ -207,9 +220,11 @@ const MyLifeProfileScreen: React.FC<MyLifeProfileScreenProps> = ({
       }
     };
 
-    loadProfileData();
-
-    // Subscribe to navigation focus event if inside NavigationContainer
+    // Load when this screen is shown, and again each time it comes back into focus.
+    // A screen hidden under others never reloads, so two profiles can't keep replacing each other.
+    if (!navigation?.isFocused || navigation.isFocused()) {
+      loadProfileData();
+    }
     const unsubscribe = navigation?.addListener
       ? navigation.addListener('focus', loadProfileData)
       : undefined;
@@ -220,64 +235,45 @@ const MyLifeProfileScreen: React.FC<MyLifeProfileScreenProps> = ({
         unsubscribe();
       }
     };
-  }, [
-    navigation,
-    dispatch,
-    memberId,
-    familyState?.myMemberId,
-    authUser?.memberId,
-    (authUser as any)?.lifeProfile?.memberId,
-    lifeProfileFull?.member?.memberId,
-  ]);
+    // Only when the member changes: not when the store's profile changes (that made two
+    // screens reload each other's member over and over, so the details kept blinking).
+  }, [navigation, dispatch, viewingMemberId]);
 
   // Data mapping from API response (view=full or view=summary or authUser.lifeProfile)
   const fullProfileData = lifeProfileFull?.data || lifeProfileFull || lifeProfileSummary?.data || lifeProfileSummary;
-  const memberObj = lifeProfileFull?.member || (authUser as any)?.lifeProfile;
+  const memberObj = lifeProfileFull?.member || ownFallback?.lifeProfile;
   const personalData = lifeProfileFull?.data?.personal;
-  const progressObj = lifeProfileFull?.progress || (authUser as any)?.lifeProfile;
+  const progressObj = lifeProfileFull?.progress || ownFallback?.lifeProfile;
   const stepsMap = progressObj?.steps || {};
 
   // 1. Dynamic User Card Info
   const displayName =
     memberObj?.fullName ||
     name ||
-    baseProfile?.fullName ||
-    authUser?.name ||
-    authUser?.fullName ||
-    'Rupesh Sharma';
+    ownBaseProfile?.fullName ||
+    ownFallback?.name ||
+    ownFallback?.fullName ||
+    '';
 
-  const resolveAvatarColor = (color?: string | null): string => {
-    if (!color) return '#0D9488';
-    const colorMap: Record<string, string> = {
-      teal: '#0D9488',
-      orange: '#F0913A',
-      blue: '#2563EB',
-      green: '#059669',
-      purple: '#7C3AED',
-      red: '#DC2626',
-      pink: '#DB2777',
-      amber: '#D97706',
-      brown: '#6E4327',
-    };
-    return colorMap[color.toLowerCase()] || color;
-  };
+  const firstName = displayName.trim().split(' ')[0] || '';
 
+  // Same palette as the base profile picker (src/units/avatarColors).
   const displayAvatarColor = resolveAvatarColor(
-    memberObj?.avatarColor || avatarColor || baseProfile?.avatarColor || authUser?.avatarColor
+    memberObj?.avatarColor || avatarColor || ownBaseProfile?.avatarColor || ownFallback?.avatarColor
   );
 
   const displayAvatarUrl =
     memberObj?.avatarUrl !== undefined
       ? memberObj?.avatarUrl
-      : (avatarUrl !== undefined ? avatarUrl : baseProfile?.avatarUrl || authUser?.avatarUrl || null);
+      : (avatarUrl !== undefined ? avatarUrl : ownBaseProfile?.avatarUrl || ownFallback?.avatarUrl || null);
 
   // Dynamic Tagline: (familyRole, age, occupation from actual API data without hardcoded values)
   const displayFamilyRole =
     personalData?.familyRole ||
     (memberObj?.role === 'FAMILY_OWNER' ? 'Father' : memberObj?.role) ||
     role ||
-    baseProfile?.familyRole ||
-    authUser?.familyRole ||
+    ownBaseProfile?.familyRole ||
+    ownFallback?.familyRole ||
     '';
 
   const displayOccupation =
@@ -304,7 +300,7 @@ const MyLifeProfileScreen: React.FC<MyLifeProfileScreenProps> = ({
   const dynamicTagline =
     [displayFamilyRole, calculatedAgeString, displayOccupation]
       .filter(Boolean)
-      .join(' · ') || displayFamilyRole || 'Father';
+      .join(' · ') || displayFamilyRole || (isOwnProfile ? 'Father' : '');
 
   // 2. Dynamic Progress Bar & Next Step Hint
   const dynamicCompletionPercentage =
@@ -317,7 +313,11 @@ const MyLifeProfileScreen: React.FC<MyLifeProfileScreenProps> = ({
     progressObj?.totalSteps ?? fullProfileData?.totalSectionsCount ?? totalSectionsCount ?? 5;
 
   const formatNextStepHint = (stepKey?: string | null): string => {
-    if (!stepKey) return 'Add your personal information next';
+    if (!stepKey) {
+      return isOwnProfile || !firstName
+        ? 'Add your personal information next'
+        : `Add ${firstName}’s personal information next`;
+    }
     const stepNameMap: Record<string, string> = {
       personal: 'personal information',
       documents: 'important documents',
@@ -326,7 +326,9 @@ const MyLifeProfileScreen: React.FC<MyLifeProfileScreenProps> = ({
       interests: 'interests and activities',
     };
     const stepName = stepNameMap[stepKey] || stepKey;
-    return `Add your ${stepName} next`;
+    return isOwnProfile || !firstName
+      ? `Add your ${stepName} next`
+      : `Add ${firstName}’s ${stepName} next`;
   };
 
   const dynamicNextStepHint =
@@ -424,15 +426,7 @@ const MyLifeProfileScreen: React.FC<MyLifeProfileScreenProps> = ({
     };
   });
 
-  const currentMemberId =
-    memberId ||
-    lifeProfileFull?.member?.memberId ||
-    lifeProfileFull?.data?.member?.memberId ||
-    (authUser as any)?.lifeProfile?.memberId ||
-    familyState?.myMemberId ||
-    familyState?.family?.myMemberId ||
-    authUser?.memberId ||
-    authUser?.myMemberId;
+  const currentMemberId = viewingMemberId;
 
   const navigateToSection = (sectionId: string) => {
     if (onSectionPress) {
@@ -548,10 +542,16 @@ const MyLifeProfileScreen: React.FC<MyLifeProfileScreenProps> = ({
 
       {/* Top Header */}
       <LifeProfileHeader
-        title="My Life Profile"
+        title={isOwnProfile || !firstName ? 'My Life Profile' : `${firstName}’s Life Profile`}
         onBack={onBack}
       />
 
+      {isWaitingForMember ? (
+        // A child's (or other member's) profile is loading: show nothing of anyone else's.
+        <View style={styles.memberLoading} testID="life-profile-member-loading">
+          <ActivityIndicator color={Colors.primary} />
+        </View>
+      ) : (
       <ScrollView
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
@@ -605,16 +605,19 @@ const MyLifeProfileScreen: React.FC<MyLifeProfileScreenProps> = ({
           <Feather name="arrow-right" size={18} color="#FFFFFF" />
         </TouchableOpacity>
 
-        {/* Logout Button */}
-        <TouchableOpacity
-          activeOpacity={0.7}
-          style={styles.logoutButton}
-          onPress={() => setShowLogoutModal(true)}
-        >
-          <Feather name="log-out" size={17} color="#EF4444" />
-          <Text style={styles.logoutButtonText}>Log Out</Text>
-        </TouchableOpacity>
+        {/* Logout Button: only on your own profile, not on a child's */}
+        {isOwnProfile ? (
+          <TouchableOpacity
+            activeOpacity={0.7}
+            style={styles.logoutButton}
+            onPress={() => setShowLogoutModal(true)}
+          >
+            <Feather name="log-out" size={17} color="#EF4444" />
+            <Text style={styles.logoutButtonText}>Log Out</Text>
+          </TouchableOpacity>
+        ) : null}
       </ScrollView>
+      )}
 
       <LogoutConfirmationModal
         visible={showLogoutModal}
@@ -633,6 +636,11 @@ const MyLifeProfileScreen: React.FC<MyLifeProfileScreenProps> = ({
 export default MyLifeProfileScreen;
 
 const styles = StyleSheet.create({
+  memberLoading: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   container: {
     flex: 1,
     backgroundColor: Colors.background,

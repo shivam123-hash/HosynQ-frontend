@@ -47,6 +47,7 @@ import VisibilityDropdown, {
   type Visibility,
 } from '../../../components/VisibilityDropdown';
 import { appAlert } from '../../../components/AppAlert';
+import { resolveAvatarColorOrUndefined } from '../../../units/avatarColors';
 
 export interface AddVaccineFormData {
   id?: string;
@@ -783,7 +784,7 @@ const AddVaccineScreen: React.FC<AddVaccineScreenProps> = ({
                     <View
                       style={[
                         styles.memberAvatarBox,
-                        { backgroundColor: member.avatarColor || '#7C3AED' },
+                        { backgroundColor: resolveAvatarColorOrUndefined(member.avatarColor) || '#7C3AED' },
                       ]}
                     >
                       <Text style={styles.memberAvatarText}>{initial}</Text>

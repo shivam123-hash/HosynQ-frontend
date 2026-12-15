@@ -80,3 +80,33 @@ describe('Complete Profile Personal Info Navigation Flow', () => {
     expect(inputScreen.length).toBe(1);
   });
 });
+
+describe('Personal information · birth date of a child', () => {
+  it('a 2012 birth date opens on 2012 and can be picked (no 18+ limit)', async () => {
+    const AppDateTimePicker = require('../src/components/AppDateTimePicker').default;
+    let r!: ReactTestRenderer.ReactTestRenderer;
+    await ReactTestRenderer.act(async () => {
+      r = ReactTestRenderer.create(
+        <SafeAreaProvider
+          initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}
+        >
+          <PersonalInfoInputScreen initialData={{ birthDate: '21 Dec 2012' } as any} onClose={() => {}} onSave={() => {}} />
+        </SafeAreaProvider>,
+      );
+    });
+    const { Text } = require('react-native');
+    const field = r.root
+      .findAll((n: any) => typeof n.props.onPress === 'function' && n.findAll((c: any) => c.type === Text && c.props.children === '21 Dec 2012').length > 0)
+      .pop()!;
+    await ReactTestRenderer.act(async () => field.props.onPress());
+    const picker = r.root.findByType(AppDateTimePicker);
+    expect(picker.props.visible).toBe(true);
+    const born = new Date(2012, 11, 21);
+    expect(picker.props.maximumDate.getTime()).toBeGreaterThanOrEqual(born.getTime());
+    expect(picker.props.date.getFullYear()).toBe(2012);
+    await ReactTestRenderer.act(async () => {
+      picker.props.onConfirm(born);
+    });
+    expect(JSON.stringify(r.toJSON())).not.toContain('at least 18');
+  });
+});

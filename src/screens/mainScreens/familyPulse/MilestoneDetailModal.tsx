@@ -13,6 +13,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Feather from '@react-native-vector-icons/feather';
 import MaterialIcons from '@react-native-vector-icons/material-icons';
+import { useAfterModalDismiss } from '../../../hooks/useAfterModalDismiss';
 import ImagePicker from 'react-native-image-crop-picker';
 import { useAppDispatch, useAppSelector } from '../../../redux';
 import {
@@ -59,14 +60,19 @@ export interface MilestoneDetailModalProps {
   onMilestoneUpdated?: () => void;
 }
 
-const VISIBILITY_OPTIONS: Array<{
-  id: 'EVERYONE' | 'PARENTS' | 'RESTRICTED';
-  label: string;
-}> = [
+type LifeProfileVisibility = 'ONLY_ME' | 'ADULTS' | 'EVERYONE';
+
+/** Same three levels as Complete Profile; the backend takes only these. */
+const VISIBILITY_OPTIONS: Array<{ id: LifeProfileVisibility; label: string }> = [
+  { id: 'ONLY_ME', label: 'Only me' },
+  { id: 'ADULTS', label: 'Adults' },
   { id: 'EVERYONE', label: 'Everyone' },
-  { id: 'PARENTS', label: 'Parents' },
-  { id: 'RESTRICTED', label: 'Private' },
 ];
+const VISIBILITY_DESCRIPTION: Record<LifeProfileVisibility, string> = {
+  ONLY_ME: 'Only this member (and parents for a child profile) can see these milestones.',
+  ADULTS: 'Adults in your family can see these milestones. Children can’t.',
+  EVERYONE: 'Everyone in your family can see these milestones.',
+};
 
 export const MilestoneDetailModal: React.FC<MilestoneDetailModalProps> = ({
   visible,
@@ -86,7 +92,13 @@ export const MilestoneDetailModal: React.FC<MilestoneDetailModalProps> = ({
   const [refreshing, setRefreshing] = useState(false);
   const [showReactionPack, setShowReactionPack] = useState(false);
   const [showPhotoOptions, setShowPhotoOptions] = useState(false);
-  const [visibility, setVisibility] = useState<'EVERYONE' | 'PARENTS' | 'RESTRICTED'>('EVERYONE');
+  const { runAfterDismiss, onDismiss: onPhotoSheetDismiss } = useAfterModalDismiss();
+  // Backend default for this section is ONLY_ME; the saved level replaces it once loaded.
+  const [visibility, setVisibility] = useState<LifeProfileVisibility>('ONLY_ME');
+  const savedVisibility = pulseState?.lifeProfileMilestonesVisibility;
+  useEffect(() => {
+    setVisibility(savedVisibility || 'ONLY_ME');
+  }, [savedVisibility]);
   const [savedLifeProfileLocally, setSavedLifeProfileLocally] = useState<boolean | null>(null);
   const [dialog, setDialog] = useState<PulseDialogState>(INITIAL_PULSE_DIALOG_STATE);
 
@@ -217,7 +229,6 @@ export const MilestoneDetailModal: React.FC<MilestoneDetailModalProps> = ({
 
   const handleTakePhoto = async () => {
     try {
-      setShowPhotoOptions(false);
       const image = await ImagePicker.openCamera({
         mediaType: 'photo',
         cropping: false,
@@ -242,7 +253,6 @@ export const MilestoneDetailModal: React.FC<MilestoneDetailModalProps> = ({
 
   const handleFromGallery = async () => {
     try {
-      setShowPhotoOptions(false);
       const res = await ImagePicker.openPicker({
         mediaType: 'photo',
         cropping: false,
@@ -362,7 +372,9 @@ export const MilestoneDetailModal: React.FC<MilestoneDetailModalProps> = ({
       type: 'warning',
       iconName: 'check',
       title: 'Saved to Life Profile',
-      description: `Visibility set to ${visibility.toLowerCase()}.`,
+      description: `Visibility set to ${
+        VISIBILITY_OPTIONS.find((o) => o.id === visibility)?.label || visibility
+      }.`,
       primaryButtonText: 'OK',
       secondaryButtonText: '',
     });
@@ -674,6 +686,7 @@ export const MilestoneDetailModal: React.FC<MilestoneDetailModalProps> = ({
                       );
                     })}
                   </View>
+                  <Text style={styles.visibilityHint}>{VISIBILITY_DESCRIPTION[visibility]}</Text>
 
                   <TouchableOpacity
                     style={styles.lifeActionBtn}
@@ -722,6 +735,7 @@ export const MilestoneDetailModal: React.FC<MilestoneDetailModalProps> = ({
           visible={showPhotoOptions}
           transparent
           animationType="fade"
+          onDismiss={onPhotoSheetDismiss}
           onRequestClose={() => setShowPhotoOptions(false)}
         >
           <Pressable
@@ -736,7 +750,11 @@ export const MilestoneDetailModal: React.FC<MilestoneDetailModalProps> = ({
               <View style={styles.sheetActionsRow}>
                 <TouchableOpacity
                   activeOpacity={0.75}
-                  onPress={handleTakePhoto}
+                  onPress={() => {
+                    // Open the camera only once this sheet is fully closed (iOS freeze fix).
+                    setShowPhotoOptions(false);
+                    runAfterDismiss(handleTakePhoto);
+                  }}
                   style={styles.sheetActionButton}
                 >
                   <View style={styles.sheetIconCircle}>
@@ -747,7 +765,11 @@ export const MilestoneDetailModal: React.FC<MilestoneDetailModalProps> = ({
 
                 <TouchableOpacity
                   activeOpacity={0.75}
-                  onPress={handleFromGallery}
+                  onPress={() => {
+                    // Open the gallery only once this sheet is fully closed (iOS freeze fix).
+                    setShowPhotoOptions(false);
+                    runAfterDismiss(handleFromGallery);
+                  }}
                   style={styles.sheetActionButton}
                 >
                   <View style={styles.sheetIconCircle}>
@@ -1044,6 +1066,14 @@ const styles = StyleSheet.create({
     color: '#8A97AB',
     letterSpacing: 0.7,
     marginBottom: 8,
+  },
+  visibilityHint: {
+    fontFamily: Fonts.regular,
+    fontSize: 12,
+    lineHeight: 17,
+    color: Colors.textSecondary,
+    marginTop: -6,
+    marginBottom: 14,
   },
   visibilityRow: {
     flexDirection: 'row',
