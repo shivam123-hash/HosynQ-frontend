@@ -177,16 +177,18 @@ export interface ListMilestonesResponse {
   nextCursor?: string | null;
 }
 
+/** PATCH life-profile body: milestones live inside `vaccination` (its Milestones tab). */
 export interface SaveLifeProfileMilestonesPayload {
-  vaccination?: {
+  vaccination: {
     visibility?: 'ONLY_ME' | 'ADULTS' | 'EVERYONE';
+    /** Each entry without an id is added as a new Life Profile milestone. */
+    milestones?: Array<{
+      title: string;
+      achievedOn: string;
+      type?: PulseMilestoneType;
+      sharedToPulse?: boolean;
+    }>;
   };
-  milestones?: Array<{
-    title: string;
-    achievedOn: string;
-    type?: PulseMilestoneType;
-    sharedToPulse?: boolean;
-  }>;
 }
 
 const withPulseApiLog = async <T>(

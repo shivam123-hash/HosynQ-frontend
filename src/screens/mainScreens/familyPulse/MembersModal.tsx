@@ -7,6 +7,7 @@ import {
   StyleSheet,
   Modal,
   ScrollView,
+  RefreshControl,
   StatusBar,
   Alert,
   Platform,
@@ -129,8 +130,10 @@ export const MembersModal: React.FC<MembersModalProps> = ({
   useEffect(() => {
     if (!isCacheFresh(myFamilyFetchedAt, myFamilyStale) || !myFamilyData) {
       dispatch(getMyFamilyThunk());
-      dispatch(fetchJoinRequestsThunk());
     }
+    // Join requests arrive from other people at any time, so the family cache
+    // being fresh says nothing about them: always ask.
+    dispatch(fetchJoinRequestsThunk());
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dispatch]);
 
@@ -143,9 +146,24 @@ export const MembersModal: React.FC<MembersModalProps> = ({
     if (!navigation || typeof (navigation as any).addListener !== 'function') return;
     const unsubscribe = (navigation as any).addListener('focus', () => {
       dispatch(getMyFamilyThunk());
+      dispatch(fetchJoinRequestsThunk());
     });
     return unsubscribe;
   }, [navigation, dispatch]);
+
+  // Pull to refresh: members and join requests together.
+  const [refreshing, setRefreshing] = useState(false);
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    try {
+      await Promise.allSettled([
+        dispatch(getMyFamilyThunk()),
+        dispatch(fetchJoinRequestsThunk()),
+      ]);
+    } finally {
+      setRefreshing(false);
+    }
+  };
 
   const currentFamily = myFamilyData?.family || family;
   const familyName = currentFamily?.name || 'My Family';
@@ -413,6 +431,14 @@ export const MembersModal: React.FC<MembersModalProps> = ({
           style={styles.scrollContainer}
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={handleRefresh}
+              tintColor="#F0913A"
+              colors={['#F0913A']}
+            />
+          }
         >
           <FadeInView index={0} enabled={animateEntrance}>
           {/* Family ID Card */}

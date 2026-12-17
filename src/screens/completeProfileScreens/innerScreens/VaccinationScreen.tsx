@@ -21,6 +21,7 @@ import {
   formatDisplayDate,
   mapEnumToDoseLabel,
 } from './vaccinationPayloadUtils';
+import type { LifeMilestoneEntry } from './LifeMilestoneDetailScreen';
 import {
   PersonalInfoHeader,
   VaccinationSegmentedTabs,
@@ -46,6 +47,8 @@ export interface MilestoneItem {
   iconName: string;
   iconColor: string;
   iconBgColor: string;
+  /** The entry as the API returned it, for the detail screen. */
+  raw?: LifeMilestoneEntry;
 }
 
 export interface VaccinationScreenProps {
@@ -297,6 +300,7 @@ const VaccinationScreen: React.FC<VaccinationScreenProps> = ({
             iconName,
             iconColor,
             iconBgColor,
+            raw: m,
           };
         })
       : [];

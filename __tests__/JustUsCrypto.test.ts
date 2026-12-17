@@ -6,6 +6,7 @@ jest.mock('../src/services/apiClient', () => ({
 }));
 
 import apiClient from '../src/services/apiClient';
+import * as Keychain from 'react-native-keychain';
 import {
   base64ToBytes,
   bytesToBase64,
@@ -15,6 +16,7 @@ import {
   loadChatKeyPair,
   openJustUsText,
   sealJustUsText,
+  senderKeyOf,
   utf8Decode,
   utf8Encode,
 } from '../src/services/justUsCrypto';
@@ -86,5 +88,81 @@ describe('Just Us encryption', () => {
     await loadChatKeyPair();
     expect(openJustUsText(old)).toBeNull();
     expect(openJustUsText('bm90IGFuIGVudmVsb3Bl')).toBeNull();
+  });
+
+  it('a flaky Keychain read keeps the same key instead of silently making a new one', async () => {
+    await loadChatKeyPair();
+    const before = getMyChatPublicKey();
+    await clearChatKey();
+    // Put the same secret back, as if the app restarted with it stored.
+    const pair = nacl.box.keyPair();
+    await (Keychain.setGenericPassword as jest.Mock)('justus', bytesToBase64(pair.secretKey), {
+      service: 'hosynq.justus.chatkey',
+    });
+    (Keychain.getGenericPassword as jest.Mock).mockRejectedValueOnce(new Error('Keystore busy'));
+    (Keychain.setGenericPassword as jest.Mock).mockClear();
+
+    await loadChatKeyPair();
+    expect(getMyChatPublicKey()).toBe(bytesToBase64(pair.publicKey));
+    expect(getMyChatPublicKey()).not.toBe(before);
+    expect(Keychain.setGenericPassword).not.toHaveBeenCalled();
+  });
+
+  it('when the Keychain cannot be read at all, no new key replaces the stored one', async () => {
+    (Keychain.getGenericPassword as jest.Mock).mockRejectedValue(new Error('Keystore locked'));
+    (Keychain.setGenericPassword as jest.Mock).mockClear();
+    await expect(loadChatKeyPair()).rejects.toThrow();
+    expect(Keychain.setGenericPassword).not.toHaveBeenCalled();
+    expect(await ensureChatKeyUploaded()).toBe(false);
+    expect(apiClient.put).not.toHaveBeenCalled();
+    (Keychain.getGenericPassword as jest.Mock).mockReset();
+    (Keychain.getGenericPassword as jest.Mock).mockImplementation(async () => false);
+  });
+
+  it('a failed key upload is retried until the server has it', async () => {
+    (Keychain as any).__reset();
+    (Keychain.getGenericPassword as jest.Mock).mockReset();
+    const store = new Map();
+    (Keychain.getGenericPassword as jest.Mock).mockImplementation(async (o: any) => store.get(o.service) || false);
+    (Keychain.setGenericPassword as jest.Mock).mockImplementation(async (u: string, pw: string, o: any) => {
+      store.set(o.service, { username: u, password: pw });
+      return {};
+    });
+    (apiClient.put as jest.Mock)
+      .mockRejectedValueOnce(new Error('401'))
+      .mockResolvedValueOnce({ data: { success: true } });
+
+    expect(await ensureChatKeyUploaded()).toBe(true);
+    expect(apiClient.put).toHaveBeenCalledTimes(2);
+    expect(apiClient.put).toHaveBeenLastCalledWith('chat/key', { publicKey: getMyChatPublicKey() });
+  });
+
+  it('opening Just Us sends the key again (force), even if it was sent this session', async () => {
+    await ensureChatKeyUploaded();
+    await ensureChatKeyUploaded({ force: true });
+    expect(apiClient.put).toHaveBeenCalledTimes(2);
+  });
+
+  it('a message sealed for an old key of mine sends my current key to the server again', async () => {
+    await ensureChatKeyUploaded();
+    (apiClient.put as jest.Mock).mockClear();
+    const oldMine = bytesToBase64(nacl.box.keyPair().publicKey);
+    // The partner still had my old phone's key.
+    expect(openJustUsText(partnerSeals('for the old phone', oldMine))).toBeNull();
+    await new Promise<void>((r) => setTimeout(r, 0));
+    expect(apiClient.put).toHaveBeenCalledWith('chat/key', { publicKey: getMyChatPublicKey() });
+  });
+
+  it("logging out while the key is loading never hands the old user's key to the next one", async () => {
+    const loading = loadChatKeyPair();
+    await clearChatKey();
+    await expect(loading).rejects.toThrow();
+    expect(getMyChatPublicKey()).toBeNull();
+  });
+
+  it('reads the sender key from an envelope', () => {
+    expect(senderKeyOf(partnerSeals('hi', partnerPub))).toBe(partnerPub);
+    expect(senderKeyOf('not json')).toBeNull();
+    expect(senderKeyOf(null)).toBeNull();
   });
 });

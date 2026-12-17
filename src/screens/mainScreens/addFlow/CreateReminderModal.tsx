@@ -27,6 +27,9 @@ import {
   UpdateReminderPayload,
 } from '../../../services/remindersServices';
 import DueDateTimeModal from '../tasksScreen/components/DueDateTimeModal';
+import { AppDateTimePicker } from '../../../components';
+import MultiDateCalendar from './MultiDateCalendar';
+import { MAX_REMINDER_DATES } from '../../../services/remindersServices';
 import ReminderDialog, {
   INITIAL_REMINDER_DIALOG_STATE,
   ReminderDialogState,
@@ -34,12 +37,12 @@ import ReminderDialog, {
 import {
   REMINDER_REPEAT_OPTIONS,
   REMINDER_WEEKDAYS,
-  convertWhenChipToIstSchedule,
   extractReminderMembersFromFamilyState,
   format24HourTo12Hour,
   formatReminderRecipients,
   formatReminderScheduleLabel,
   getIstDateParts,
+  getIstTomorrowIsoDate,
   isJestTestEnv,
   mapApiRepeatToUi,
   mapUiRepeatToApi,
@@ -56,12 +59,33 @@ export interface CreateReminderModalProps {
   reminderToEdit?: ReminderApi | null;
 }
 
-const WHEN_CHIPS = [
-  'In 1 hour',
-  'This evening, 7:00 PM',
-  'Tomorrow, 9:00 AM',
-  'Pick a time',
+/** One time for every picked day. `value` is HH:mm (India), or a moving/custom time. */
+const TIME_CHIPS = [
+  { value: 'IN_1_HOUR', label: 'In 1 hour' },
+  { value: '09:00', label: 'Morning 9:00 AM' },
+  { value: '14:00', label: 'Afternoon 2:00 PM' },
+  { value: '19:00', label: 'Evening 7:00 PM' },
+  { value: 'CUSTOM', label: 'Pick a time' },
 ] as const;
+type TimeChoice = (typeof TIME_CHIPS)[number]['value'];
+
+const HOUR_MS = 60 * 60 * 1000;
+const sortDays = (days: string[]) => [...new Set(days)].sort();
+const sameDays = (a: string[], b: string[]) =>
+  a.length === b.length && sortDays(a).every((d, i) => d === sortDays(b)[i]);
+
+/** Today 7 PM, or tomorrow when that has passed (India). */
+const defaultDays = (time = '19:00'): string[] => {
+  const now = getIstDateParts();
+  return [now.hhmm < time ? now.isoDate : getIstTomorrowIsoDate()];
+};
+
+/** "Today · 7:00 PM", or "3 days · 7:00 PM". */
+const formatDaysAndTime = (days: string[], hhmm: string): string => {
+  if (days.length === 0) return format24HourTo12Hour(hhmm);
+  if (days.length === 1) return formatReminderScheduleLabel(days[0], hhmm);
+  return `${days.length} days · ${format24HourTo12Hour(hhmm)}`;
+};
 
 export const CreateReminderModal: React.FC<CreateReminderModalProps> = ({
   visible,
@@ -87,18 +111,25 @@ export const CreateReminderModal: React.FC<CreateReminderModalProps> = ({
 
   const [title, setTitle] = useState('');
   const [reminderType, setReminderType] = useState<'time' | 'place'>('time');
-  const [selectedWhen, setSelectedWhen] = useState<string>('This evening, 7:00 PM');
-  const [customIsoDate, setCustomIsoDate] = useState<string>('');
-  const [customTimeStr, setCustomTimeStr] = useState<string>('7:00 PM');
+  const [timeChoice, setTimeChoice] = useState<TimeChoice>('19:00');
+  /** HH:mm for "Pick a time". */
+  const [customTime, setCustomTime] = useState<string>('19:00');
+  const [showTimePicker, setShowTimePicker] = useState(false);
+  /** The days it goes off, YYYY-MM-DD; all at the one time. */
+  const [selectedDays, setSelectedDays] = useState<string[]>([]);
+  /** Edit: the days it had, so they are only sent again when changed. */
+  const [originalDays, setOriginalDays] = useState<string[]>([]);
+  /** The days were picked by hand (not the default "next 7 PM" day). */
+  const [daysTouched, setDaysTouched] = useState(false);
+  // "In 1 hour" is worked out when it is picked, and again on save.
+  const [inOneHourAt, setInOneHourAt] = useState(() => getIstDateParts(Date.now() + HOUR_MS));
   const [selectedMemberIds, setSelectedMemberIds] = useState<string[]>([]);
   const [repeat, setRepeat] = useState('Doesn’t repeat');
   const [repeatDays, setRepeatDays] = useState<string[]>(['MON', 'TUE', 'WED', 'THU', 'FRI']);
   const [repeatEndsOn, setRepeatEndsOn] = useState<string>('');
   const [showAssigneeModal, setShowAssigneeModal] = useState(false);
   const [showRepeatModal, setShowRepeatModal] = useState(false);
-  const [datePickerTarget, setDatePickerTarget] = useState<
-    'schedule' | 'repeatEnd' | null
-  >(null);
+  const [datePickerTarget, setDatePickerTarget] = useState<'repeatEnd' | null>(null);
   const [dialog, setDialog] = useState<ReminderDialogState>(
     INITIAL_REMINDER_DIALOG_STATE
   );
@@ -112,17 +143,23 @@ export const CreateReminderModal: React.FC<CreateReminderModalProps> = ({
     if (reminderToEdit) {
       setTitle(reminderToEdit.text || '');
       setReminderType('time');
-      setSelectedWhen('Pick a time');
-      setCustomIsoDate(
-        reminderToEdit.remindOn
-          ? String(reminderToEdit.remindOn).slice(0, 10)
-          : getIstDateParts().isoDate
-      );
-      setCustomTimeStr(
-        reminderToEdit.remindTime
-          ? format24HourTo12Hour(reminderToEdit.remindTime)
-          : '7:00 PM'
-      );
+      const savedTime = reminderToEdit.remindTime || '19:00';
+      const preset = TIME_CHIPS.find((c) => c.value === savedTime);
+      setTimeChoice(preset ? preset.value : 'CUSTOM');
+      setCustomTime(savedTime);
+      // Days already gone can't be picked again; they stay on the reminder unless the days change.
+      const today = getIstDateParts().isoDate;
+      const savedDays = sortDays(
+        (reminderToEdit.remindOns?.length
+          ? reminderToEdit.remindOns
+          : reminderToEdit.remindOn
+          ? [reminderToEdit.remindOn]
+          : []
+        ).map((d) => String(d).slice(0, 10))
+      ).filter((d) => d >= today);
+      setSelectedDays(savedDays.length ? savedDays : defaultDays(savedTime));
+      setOriginalDays(savedDays);
+      setDaysTouched(savedDays.length > 0);
       const editMemberIds = (reminderToEdit.members || [])
         .map((m) => m.memberId)
         .filter((id) => isUUID(id));
@@ -147,9 +184,11 @@ export const CreateReminderModal: React.FC<CreateReminderModalProps> = ({
     } else {
       setTitle('');
       setReminderType('time');
-      setSelectedWhen('This evening, 7:00 PM');
-      setCustomIsoDate(getIstDateParts().isoDate);
-      setCustomTimeStr('7:00 PM');
+      setTimeChoice('19:00');
+      setCustomTime('19:00');
+      setSelectedDays(defaultDays('19:00'));
+      setOriginalDays([]);
+      setDaysTouched(false);
       const fallbackSelf =
         (isUUID(myMemberId) ? myMemberId : '') ||
         members.find((m) => m.isYou && isUUID(m.id))?.id ||
@@ -163,12 +202,20 @@ export const CreateReminderModal: React.FC<CreateReminderModalProps> = ({
     setShowAssigneeModal(false);
     setShowRepeatModal(false);
     setDatePickerTarget(null);
+    setShowTimePicker(false);
   }, [visible, reminderToEdit, members.length, myMemberId, dispatch, isTestEnv]);
 
-  const schedulePreview = useMemo(
-    () => convertWhenChipToIstSchedule(selectedWhen, customIsoDate, customTimeStr),
-    [selectedWhen, customIsoDate, customTimeStr]
-  );
+  const remindTime =
+    timeChoice === 'IN_1_HOUR'
+      ? inOneHourAt.hhmm
+      : timeChoice === 'CUSTOM'
+      ? customTime
+      : timeChoice;
+  const todayIso = getIstDateParts().isoDate;
+  const isRepeating = Boolean(mapUiRepeatToApi(repeat));
+  /** Today is picked but its time has already gone by (India). */
+  const todayTimePassed =
+    !isRepeating && selectedDays.includes(todayIso) && remindTime <= getIstDateParts().hhmm;
 
   const selectedMembersList = useMemo(() => {
     if (members.length === 0) return [];
@@ -211,11 +258,45 @@ export const CreateReminderModal: React.FC<CreateReminderModalProps> = ({
     );
   };
 
-  const handleSelectWhenChip = (chipText: string) => {
-    setSelectedWhen(chipText);
-    if (chipText === 'Pick a time') {
-      setDatePickerTarget('schedule');
+  /** The default day follows the time: today if it is still to come, else tomorrow. */
+  const followTime = (hhmm: string) => {
+    if (!daysTouched) setSelectedDays(defaultDays(hhmm));
+  };
+
+  const handleSelectTime = (value: TimeChoice) => {
+    setTimeChoice(value);
+    if (value !== 'IN_1_HOUR' && value !== 'CUSTOM') {
+      followTime(value);
     }
+    if (value === 'IN_1_HOUR') {
+      const at = getIstDateParts(Date.now() + HOUR_MS);
+      setInOneHourAt(at);
+      // In an hour is one moment: that day.
+      setSelectedDays([at.isoDate]);
+    } else if (value === 'CUSTOM') {
+      setShowTimePicker(true);
+    }
+  };
+
+  const toggleDay = (iso: string) => {
+    setDaysTouched(true);
+    setSelectedDays((prev) => {
+      // A repeating reminder starts on one day.
+      if (isRepeating) return [iso];
+      if (prev.includes(iso)) return prev.filter((d) => d !== iso);
+      if (prev.length >= MAX_REMINDER_DATES) {
+        setDialog({
+          visible: true,
+          type: 'warning',
+          iconName: 'calendar',
+          title: `Up to ${MAX_REMINDER_DATES} days`,
+          description: `A reminder can go off on up to ${MAX_REMINDER_DATES} days. Remove one to add another.`,
+          primaryButtonText: 'OK',
+        });
+        return prev;
+      }
+      return sortDays([...prev, iso]);
+    });
   };
 
   const handleSetReminder = async () => {
@@ -250,8 +331,43 @@ export const CreateReminderModal: React.FC<CreateReminderModalProps> = ({
     const validMemberIds = selectedMemberIds.filter((id) =>
       validAppMemberSet.has(id)
     );
-    const { remindOn, remindTime } = schedulePreview;
     const repeatApi = mapUiRepeatToApi(repeat);
+    const remindOns = sortDays(selectedDays);
+    const remindOn = remindOns[0];
+
+    if (remindOns.length === 0) {
+      setDialog({
+        visible: true,
+        type: 'warning',
+        iconName: 'calendar',
+        title: 'Pick a day',
+        description: 'Tap at least one day on the calendar.',
+        primaryButtonText: 'OK',
+      });
+      return;
+    }
+    if (repeatApi && remindOns.length > 1) {
+      setDialog({
+        visible: true,
+        type: 'warning',
+        iconName: 'repeat',
+        title: 'Pick one day to start',
+        description: 'A repeating reminder starts on one day. Keep one day, or set it to “Doesn’t repeat”.',
+        primaryButtonText: 'OK',
+      });
+      return;
+    }
+    if (todayTimePassed) {
+      setDialog({
+        visible: true,
+        type: 'warning',
+        iconName: 'clock',
+        title: 'That time has passed today',
+        description: `${format24HourTo12Hour(remindTime)} today has already gone by. Pick a later time, or remove today.`,
+        primaryButtonText: 'OK',
+      });
+      return;
+    }
 
     if (repeatApi === 'CUSTOM') {
       if (repeatDays.length === 0) {
@@ -282,8 +398,9 @@ export const CreateReminderModal: React.FC<CreateReminderModalProps> = ({
       if (isEditing && reminderToEdit) {
         const updatePayload: UpdateReminderPayload = {
           text: cleanText,
-          remindOn,
           remindTime,
+          // Sent only when the days changed: every day sent must still be to come.
+          ...(!sameDays(remindOns, originalDays) ? { remindOns } : {}),
           ...(validMemberIds.length > 0 ? { memberIds: validMemberIds } : {}),
         };
         if (repeatApi) {
@@ -314,10 +431,7 @@ export const CreateReminderModal: React.FC<CreateReminderModalProps> = ({
           id: updated.id,
           title: updated.text,
           type: reminderType,
-          whenText: formatReminderScheduleLabel(
-            updated.remindOn,
-            updated.remindTime
-          ),
+          whenText: formatDaysAndTime(updated.remindOns || [], updated.remindTime),
           assignee: formatReminderRecipients(updated),
           repeat,
         });
@@ -328,7 +442,7 @@ export const CreateReminderModal: React.FC<CreateReminderModalProps> = ({
       const created = await dispatch(
         createReminderThunk({
           text: cleanText,
-          remindOn,
+          remindOns,
           remindTime,
           ...(validMemberIds.length > 0 ? { memberIds: validMemberIds } : {}),
           ...(repeatApi ? { repeat: repeatApi } : {}),
@@ -346,10 +460,7 @@ export const CreateReminderModal: React.FC<CreateReminderModalProps> = ({
         id: created.id,
         title: created.text,
         type: reminderType,
-        whenText: formatReminderScheduleLabel(
-          created.remindOn,
-          created.remindTime
-        ),
+        whenText: formatDaysAndTime(created.remindOns || [], created.remindTime),
         assignee: formatReminderRecipients(created),
         repeat,
       });
@@ -491,31 +602,35 @@ export const CreateReminderModal: React.FC<CreateReminderModalProps> = ({
               </Text>
             )}
 
-            {/* WHEN Section */}
+            {/* WHEN: one time... */}
             <View style={styles.whenHeaderRow}>
               <Text style={styles.sectionHeading}>WHEN (IST)</Text>
-              <Text style={styles.whenPreviewText}>
-                {formatReminderScheduleLabel(
-                  schedulePreview.remindOn,
-                  schedulePreview.remindTime
-                )}
+              <Text style={styles.whenPreviewText} testID="reminder-when-preview">
+                {formatDaysAndTime(selectedDays, remindTime)}
               </Text>
             </View>
 
             <View style={styles.chipsContainer}>
-              {WHEN_CHIPS.map((chipText) => {
-                const isSelected = selectedWhen === chipText;
+              {TIME_CHIPS.map((chip) => {
+                const isSelected = timeChoice === chip.value;
+                const label =
+                  chip.value === 'CUSTOM' && isSelected
+                    ? format24HourTo12Hour(customTime)
+                    : chip.value === 'IN_1_HOUR' && isSelected
+                    ? `In 1 hour · ${format24HourTo12Hour(inOneHourAt.hhmm)}`
+                    : chip.label;
                 return (
                   <TouchableOpacity
-                    key={chipText}
-                    onPress={() => handleSelectWhenChip(chipText)}
+                    key={chip.value}
+                    onPress={() => handleSelectTime(chip.value)}
                     activeOpacity={0.7}
                     style={[
                       styles.chip,
                       isSelected ? styles.chipSelected : styles.chipUnselected,
                     ]}
                     accessibilityRole="button"
-                    accessibilityLabel={chipText}
+                    accessibilityLabel={chip.label}
+                    accessibilityState={{ selected: isSelected }}
                   >
                     <Text
                       style={[
@@ -525,21 +640,32 @@ export const CreateReminderModal: React.FC<CreateReminderModalProps> = ({
                           : styles.chipTextUnselected,
                       ]}
                     >
-                      {chipText === 'Pick a time' && isSelected
-                        ? formatReminderScheduleLabel(
-                            schedulePreview.remindOn,
-                            schedulePreview.remindTime
-                          )
-                        : chipText}
+                      {label}
                     </Text>
                   </TouchableOpacity>
                 );
               })}
             </View>
 
-            {schedulePreview.rolledToTomorrow && (
+            {/* ...on one or more days */}
+            <View style={styles.whenHeaderRow}>
+              <Text style={styles.sectionHeading}>
+                {isRepeating ? 'STARTS ON' : 'ON THESE DAYS'}
+              </Text>
+              <Text style={styles.daysHint}>
+                {isRepeating
+                  ? 'Pick one day'
+                  : `Tap one or more · up to ${MAX_REMINDER_DATES}`}
+              </Text>
+            </View>
+            <MultiDateCalendar
+              selected={selectedDays}
+              onToggle={toggleDay}
+              minDate={todayIso}
+            />
+            {todayTimePassed && (
               <Text style={styles.rolledNote}>
-                7:00 PM today has passed in IST — scheduled for tomorrow at 7:00 PM.
+                {format24HourTo12Hour(remindTime)} today has already passed in IST. Pick a later time, or remove today.
               </Text>
             )}
 
@@ -852,23 +978,37 @@ export const CreateReminderModal: React.FC<CreateReminderModalProps> = ({
         <DueDateTimeModal
           asModal={false}
           visible={Boolean(datePickerTarget)}
-          initialDate={
-            datePickerTarget === 'repeatEnd'
-              ? repeatEndsOn || customIsoDate
-              : customIsoDate || getIstDateParts().isoDate
-          }
-          initialTime={customTimeStr || '7:00 PM'}
+          initialDate={repeatEndsOn || selectedDays[0] || todayIso}
+          initialTime={format24HourTo12Hour(remindTime)}
           onClose={() => setDatePickerTarget(null)}
-          onSave={(_dateLabel, _formatted, dueTime, isoDate) => {
-            if (datePickerTarget === 'repeatEnd') {
-              if (isoDate) setRepeatEndsOn(isoDate);
-            } else {
-              if (isoDate) setCustomIsoDate(isoDate);
-              if (dueTime) setCustomTimeStr(dueTime);
-              setSelectedWhen('Pick a time');
-            }
+          onSave={(_dateLabel, _formatted, _dueTime, isoDate) => {
+            if (isoDate) setRepeatEndsOn(isoDate);
             setDatePickerTarget(null);
           }}
+        />
+
+        {/* "Pick a time": the one time every picked day goes off */}
+        <AppDateTimePicker
+          visible={showTimePicker}
+          mode="time"
+          title="Remind me at"
+          date={(() => {
+            const [h, m] = customTime.split(':').map(Number);
+            const d = new Date();
+            d.setHours(h || 0, m || 0, 0, 0);
+            return d;
+          })()}
+          onConfirm={(date) => {
+            setCustomTime(
+              `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
+            );
+            setTimeChoice('CUSTOM');
+            followTime(
+              `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
+            );
+            setShowTimePicker(false);
+          }}
+          onCancel={() => setShowTimePicker(false)}
         />
 
         <ReminderDialog
@@ -1029,6 +1169,11 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: 10,
     marginBottom: 14,
+  },
+  daysHint: {
+    fontSize: 12,
+    fontFamily: 'Roboto-Regular',
+    color: Colors.textPlaceholder,
   },
   rolledNote: {
     fontSize: 12,

@@ -815,6 +815,49 @@ describe('Chat Flow & Screens (CHT-01 through CHT-11)', () => {
     expect(utf8Decode(opened!)).toBe('On my way');
   });
 
+  it('JustUsModal: partner moved to a new phone — the message is sealed for the key the server has now', async () => {
+    mockedChat.getMessages.mockResolvedValue(messagesResponse([]) as any);
+    mockedChat.sendMessage.mockResolvedValue({ success: true, message: null } as any);
+    const oldPhone = nacl.box.keyPair(); // logged out
+    const newPhone = nacl.box.keyPair(); // signed in since
+    mockedChat.getThreads.mockResolvedValue({
+      success: true,
+      familyChat: null,
+      canStartJustUs: true,
+      justUs: [
+        {
+          id: 'thread-ju',
+          kind: 'JUST_US',
+          partner: { memberId: 'rohan', fullName: 'Rohan', publicKey: bytesToBase64(newPhone.publicKey) },
+        },
+      ],
+    } as any);
+
+    const renderer = await renderWithProvider(
+      <JustUsModal
+        visible={true}
+        onClose={jest.fn()}
+        threadId="thread-ju"
+        // What this phone loaded earlier: the old phone's key.
+        partner={{ memberId: 'rohan', fullName: 'Rohan', publicKey: bytesToBase64(oldPhone.publicKey) }}
+        isAvailable={true}
+      />
+    );
+    const button = (label: string) =>
+      renderer.root.findAllByType(TouchableOpacity).find((b) => b.props.accessibilityLabel === label)!;
+    await ReactTestRenderer.act(async () => button('Quick messages').props.onPress());
+    const onMyWay = renderer.root
+      .findAllByType(TouchableOpacity)
+      .find((b) => b.findAllByType(Text).some((t) => [].concat(t.props.children).join('') === 'On my way'))!;
+    await ReactTestRenderer.act(async () => onMyWay.props.onPress());
+
+    const env = JSON.parse((mockedChat.sendMessage.mock.calls[0] as any[])[1].ciphertext);
+    const open = (kp: nacl.BoxKeyPair) =>
+      nacl.box.open(base64ToBytes(env.c)!, base64ToBytes(env.n)!, base64ToBytes(env.s)!, kp.secretKey);
+    expect(utf8Decode(open(newPhone)!)).toBe('On my way');
+    expect(open(oldPhone)).toBeNull();
+  });
+
   it('JustUsModal: does not send until the partner has a key', async () => {
     mockedChat.getMessages.mockResolvedValue(messagesResponse([]) as any);
     const renderer = await renderWithProvider(

@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { getDeviceInfo } from '../units/DeviceInfo';
 import apiClient from './apiClient';
 import API_ROUTES, { API_BASE_URL } from '../redux/endPoints/endPoints';
 import { saveUserData } from '../units/AsyncStorageManager';
@@ -16,6 +17,8 @@ export interface SendOtpResponse {
   otp?: string;
   expiresInMinutes?: number;
   resendCooldownSeconds?: number;
+  /** No account has this number yet: show "Agree and continue" before the OTP screen. */
+  isNewUser?: boolean;
 }
 
 export interface VerifyOtpPayload {
@@ -147,10 +150,10 @@ export interface UploadAvatarResponse {
   user: any;
 }
 
+/** Consent is no longer sent here: a new address gives it via POST auth/email/consent. */
 export interface SendEmailLinkPayload {
   email: string;
   deviceInfo?: string;
-  consentAccepted?: boolean;
 }
 
 export interface SendEmailLinkResponse {
@@ -162,6 +165,15 @@ export interface SendEmailLinkResponse {
   verifyUrl?: string;
   expiresInMinutes?: number;
   resendCooldownSeconds?: number;
+  /** No account has this address yet: show "Agree and continue", then call acceptEmailConsent. */
+  isNewUser?: boolean;
+}
+
+export interface AcceptEmailConsentResponse {
+  success: boolean;
+  message?: string;
+  email?: string;
+  consentVersion?: string;
 }
 
 export interface EmailStatusResponse {
@@ -448,13 +460,25 @@ export const authServices = {
     }
   },
 
+  /** 6b. Record signup consent for a new address (POST auth/email/consent). Safe to retry. */
+  acceptEmailConsent: async (verificationId: string): Promise<AcceptEmailConsentResponse> => {
+    const response = await apiClient.post<AcceptEmailConsentResponse>(
+      API_ROUTES.AUTH_EMAIL_CONSENT,
+      { verificationId }
+    );
+    return response.data;
+  },
+
   /** 6. Poll Email Link Verification Status */
   getEmailStatus: async (
     verificationId: string
   ): Promise<EmailStatusResponse> => {
     try {
+      // This poll is where the email sign-in session is created, so the phone names itself
+      // here; without it the backend can only guess "Apple iPhone" / "Android Device".
       const response = await apiClient.get<EmailStatusResponse>(
-        API_ROUTES.AUTH_EMAIL_STATUS(verificationId)
+        API_ROUTES.AUTH_EMAIL_STATUS(verificationId),
+        { params: { deviceInfo: getDeviceInfo() } }
       );
       const data: any = response.data;
       if (data?.status === 'verified' && data.accessToken) {

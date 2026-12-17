@@ -1,3 +1,4 @@
+import type { FamilyPulseRouteParams } from './pulseNotificationRoute';
 import type { NavigatorScreenParams } from '@react-navigation/native';
 import type { NativeStackNavigationProp, NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { SecurityOptionType, BasicProfileData } from '../screens/BasicProfileScreens';
@@ -30,7 +31,15 @@ export type AuthStackParamList = {
       }
     | { flow: 'google'; idToken: string; name?: string }
     | { flow: 'apple'; identityToken: string; name?: string }
-    | { flow: 'email'; email: string };
+    | {
+        flow: 'email';
+        email: string;
+        /** From send-link: consent is recorded against it. */
+        verificationId: string;
+        devVerifyUrl?: string;
+        devToken?: string;
+        resendCooldownSeconds?: number;
+      };
   Otp: {
     mobileNumber: string;
     verificationId?: string;
@@ -135,6 +144,12 @@ export type ProfileStackParamList = {
       }
     | undefined;
   AddVaccine: { memberId?: string; initialData?: any } | undefined;
+  LifeMilestoneDetail:
+    | {
+        memberId?: string;
+        milestone?: import('../screens/completeProfileScreens/innerScreens/LifeMilestoneDetailScreen').LifeMilestoneEntry;
+      }
+    | undefined;
   ChildGrowth: { memberId?: string } | undefined;
   AddMeasurement: { memberId?: string; childName?: string } | undefined;
   ChildMilestones: { memberId?: string } | undefined;
@@ -150,6 +165,7 @@ export type RootStackParamList = {
   Home: { initialTab?: NavigationTab; tabRequestId?: number } | undefined;
   Search: undefined;
   FamilyHub: undefined;
+  FamilyPulse: FamilyPulseRouteParams | undefined;
   YourBrief:
     | {
         initialTimeframe?: BriefTimeframe;

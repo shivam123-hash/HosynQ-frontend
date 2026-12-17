@@ -433,7 +433,9 @@ export const ChatsScreen: React.FC<ChatsScreenProps> = ({
                     {/* Thread Information */}
                     <View style={styles.threadTextGroup}>
                       <View style={styles.threadTitleRow}>
-                        <Text style={styles.threadTitle}>{thread.title}</Text>
+                        <Text style={styles.threadTitle} numberOfLines={1}>
+                          {thread.title}
+                        </Text>
                         {thread.isPrivate && (
                           <View style={styles.privatePill}>
                             <Text style={styles.privatePillText}>Private</Text>
@@ -621,12 +623,15 @@ const styles = StyleSheet.create({
     marginBottom: 4,
     gap: 8,
   },
+  // A long name shrinks (with …) so the Private pill never runs under the time.
   threadTitle: {
     fontSize: 16,
     fontFamily: 'Roboto-Medium',
     color: Colors.white,
+    flexShrink: 1,
   },
   privatePill: {
+    flexShrink: 0,
     backgroundColor: 'rgba(157, 101, 229, 0.2)',
     paddingHorizontal: 6,
     paddingVertical: 2,
@@ -645,6 +650,7 @@ const styles = StyleSheet.create({
   threadMetaGroup: {
     alignItems: 'flex-end',
     marginLeft: 12,
+    flexShrink: 0,
   },
   threadTimeText: {
     fontSize: 12,

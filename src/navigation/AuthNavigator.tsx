@@ -22,7 +22,6 @@ import {
   attachPhone,
   verifyAttachedPhone,
   clearPhoneError,
-  sendEmailLink,
 } from '../redux/features/emailFlow/authSlice';
 import { fetchLifeProfileSummaryThunk } from '../redux/features/lifeProfile/lifeProfileSlice';
 import { getDeviceInfo } from '../units/DeviceInfo';
@@ -236,9 +235,23 @@ const MobileNumberWrapper: React.FC<AuthScreenProps<'MobileNumber'>> = ({
       }
     }}
     onGetOtp={(res) => {
+      const mobileNumber = res.phoneNumber || res.mobileNumber;
+      // send-otp says whether this number has an account. Only a new one sees
+      // "Agree and continue" first; a returning user goes straight to the code.
+      if (res.isNewUser === false) {
+        navigation.navigate('Otp', {
+          mobileNumber,
+          verificationId: res.verificationId,
+          devOtp: res.otp,
+          resendCooldownSeconds: res.resendCooldownSeconds || 60,
+          consentAccepted: false,
+          deviceInfo: getDeviceInfo(),
+        });
+        return;
+      }
       navigation.navigate('BeforeAccountSetup', {
         flow: 'mobile',
-        mobileNumber: res.phoneNumber || res.mobileNumber,
+        mobileNumber,
         verificationId: res.verificationId,
         devOtp: res.otp,
         resendCooldownSeconds: res.resendCooldownSeconds || 60,
@@ -269,6 +282,14 @@ const BeforeAccountSetupWrapper: React.FC<
   }, [flow]);
 
   const handleBack = () => {
+    if (params?.flow === 'email') {
+      // The link is already sent: back to the field with the address and its cooldown.
+      navigation.popTo('Email', {
+        prefillEmail: params.email,
+        resendAvailableAt: Date.now() + (params.resendCooldownSeconds || 60) * 1000,
+      });
+      return;
+    }
     if (navigation.canGoBack()) {
       navigation.goBack();
     } else {
@@ -314,17 +335,16 @@ const BeforeAccountSetupWrapper: React.FC<
         completedRef.current = true;
         await handlePostAuthNavigation(authRes, params.name);
       } else if (params.flow === 'email') {
-        const res = await dispatch(
-          sendEmailLink({ email: params.email, consentAccepted, deviceInfo })
-        ).unwrap();
+        // The link went out already (send-link); record the consent against it.
+        await authServices.acceptEmailConsent(params.verificationId);
         completedRef.current = true;
         // Replace the consent screen, so going back from "Check your email" lands on the email field.
         navigation.replace('CheckEmail', {
-          email: res?.email || params.email,
-          verificationId: res?.verificationId,
-          devVerifyUrl: res?.verifyUrl,
-          devToken: res?.token,
-          resendCooldownSeconds: res?.resendCooldownSeconds || 60,
+          email: params.email,
+          verificationId: params.verificationId,
+          devVerifyUrl: params.devVerifyUrl,
+          devToken: params.devToken,
+          resendCooldownSeconds: params.resendCooldownSeconds || 60,
         });
       }
     } catch (err: any) {
@@ -333,8 +353,10 @@ const BeforeAccountSetupWrapper: React.FC<
           ? 'Google Sign-In Error'
           : flow === 'apple'
           ? 'Apple Sign-In Error'
-          : "Couldn't send the link";
+          : "Couldn't continue";
+      const apiMessage = err?.response?.data?.message;
       const message =
+        (Array.isArray(apiMessage) ? apiMessage.join(', ') : apiMessage) ||
         err?.message ||
         (typeof err === 'string' ? err : 'Something went wrong. Please try again.');
       Alert.alert(title, message);
@@ -487,6 +509,7 @@ const EmailWrapper: React.FC<AuthScreenProps<'Email'>> = ({
   navigation,
   route,
 }) => {
+  // Agreed earlier in this sign-in (came back to fix the address): don't ask again.
   const consentAlreadyGiven = route.params?.consentAccepted === true;
   return (
     <EmailScreen
@@ -499,23 +522,36 @@ const EmailWrapper: React.FC<AuthScreenProps<'Email'>> = ({
           navigation.navigate('AuthMain');
         }
       }}
-      // First time: consent first; the link is sent on "Agree and continue".
-      // Coming back to fix the email: consent is already given, so send the link right away.
-      onSubmitEmail={
-        consentAlreadyGiven
-          ? undefined
-          : (email) => {
-              navigation.navigate('BeforeAccountSetup', { flow: 'email', email });
-            }
-      }
-      onSendLink={(res) => {
-        navigation.navigate('CheckEmail', {
+      // The link is sent first (send-link); its reply says whether the address is new.
+      onSendLink={async (res) => {
+        const checkEmailParams = {
           email: res?.email,
           verificationId: res?.verificationId,
           devVerifyUrl: res?.verifyUrl,
           devToken: res?.token,
           resendCooldownSeconds: res?.resendCooldownSeconds || 60,
-        });
+        };
+        if (res?.isNewUser !== false && res?.verificationId) {
+          if (consentAlreadyGiven) {
+            try {
+              await authServices.acceptEmailConsent(res.verificationId);
+              navigation.navigate('CheckEmail', checkEmailParams);
+              return;
+            } catch {
+              // Fall through and ask on the consent screen.
+            }
+          }
+          navigation.navigate('BeforeAccountSetup', {
+            flow: 'email',
+            email: res.email,
+            verificationId: res.verificationId,
+            devVerifyUrl: res.verifyUrl,
+            devToken: res.token,
+            resendCooldownSeconds: res.resendCooldownSeconds || 60,
+          });
+          return;
+        }
+        navigation.navigate('CheckEmail', checkEmailParams);
       }}
     />
   );
@@ -1225,3 +1261,10 @@ const AuthNavigator: React.FC<AuthNavigatorProps> = ({
 };
 
 export default AuthNavigator;
+
+/** Only for tests: the sign-in wrappers whose routing depends on isNewUser. */
+export const __authWrappersForTests = {
+  MobileNumberWrapper,
+  BeforeAccountSetupWrapper,
+  EmailWrapper,
+};

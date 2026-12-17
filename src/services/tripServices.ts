@@ -35,8 +35,33 @@ export interface TripBookingApiItem {
   title: string;
   details?: string | null;
   status: BookingStatus;
+  /** Reminder days, YYYY-MM-DD. */
+  remindOns?: string[];
+  /** Older responses. */
   remindOn?: string | null;
+  /** Photos / documents attached to the booking (max 5). */
+  files?: TripBookingFile[];
 }
+
+/** One attached file as the booking response lists it. */
+export interface TripBookingFile {
+  id: string;
+  fileName?: string | null;
+  fileFormat?: string | null;
+  filePages?: number | null;
+  fileUrl?: string | null;
+  createdAt?: string;
+}
+
+/** A picked photo to send under `files`. */
+export interface BookingUploadFile {
+  uri: string;
+  name: string;
+  type: string;
+}
+
+/** The backend keeps at most this many files on one booking. */
+export const MAX_BOOKING_FILES = 5;
 
 export interface TripPackingListRef {
   id: string;
@@ -156,7 +181,10 @@ export interface CreateBookingPayload {
   title: string;
   details?: string;
   status?: BookingStatus;
-  remindOn?: string;
+  /** Up to 10 days, YYYY-MM-DD, none in the past or after the trip. */
+  remindOns?: string[];
+  /** New photos, sent as `files` (max 5). */
+  files?: BookingUploadFile[];
 }
 
 export interface UpdateBookingPayload {
@@ -164,8 +192,47 @@ export interface UpdateBookingPayload {
   title?: string;
   details?: string;
   status?: BookingStatus;
-  remindOn?: string | null;
+  /** [] clears the reminders. */
+  remindOns?: string[] | null;
+  /** New photos to attach, sent as `files`. */
+  files?: BookingUploadFile[];
+  /** Ids (from `booking.files[].id`) of attached files to drop. */
+  removeFileIds?: string[];
 }
+
+/**
+ * POST and PATCH trips/:id/bookings take multipart/form-data (they carry photos). A list goes
+ * as the same key repeated (remindOns, removeFileIds, files); an empty remindOns is sent as
+ * "[]", which the backend reads as "clear the reminders".
+ */
+export const buildBookingFormData = (
+  payload: CreateBookingPayload | UpdateBookingPayload
+): FormData => {
+  const form = new FormData();
+  const { files, remindOns, ...rest } = payload as UpdateBookingPayload;
+  const removeFileIds = (payload as UpdateBookingPayload).removeFileIds;
+
+  (['kind', 'title', 'details', 'status'] as const).forEach((key) => {
+    const value = (rest as Record<string, unknown>)[key];
+    if (value !== undefined && value !== null) form.append(key, String(value));
+  });
+
+  if (remindOns === null || (Array.isArray(remindOns) && remindOns.length === 0)) {
+    form.append('remindOns', '[]');
+  } else if (Array.isArray(remindOns)) {
+    remindOns.forEach((day) => form.append('remindOns', day));
+  }
+
+  (removeFileIds || []).forEach((id) => form.append('removeFileIds', id));
+
+  (files || []).forEach((file) => {
+    form.append('files', { uri: file.uri, name: file.name, type: file.type } as any);
+  });
+
+  return form;
+};
+
+const MULTIPART = { headers: { 'Content-Type': 'multipart/form-data' } };
 
 const tripServices = {
   /** 1. List trips (GET /api/v1/trips?tab=UPCOMING&page=1&limit=20) */
@@ -280,7 +347,8 @@ const tripServices = {
   ): Promise<{ success: boolean; booking: TripBookingApiItem }> => {
     const res = await apiClient.post(
       API_ROUTES.TRIP_BOOKINGS(tripId),
-      booking
+      buildBookingFormData(booking),
+      MULTIPART
     );
     return res.data;
   },
@@ -293,7 +361,8 @@ const tripServices = {
   ): Promise<{ success: boolean; booking: TripBookingApiItem }> => {
     const res = await apiClient.patch(
       API_ROUTES.TRIP_BOOKING_BY_ID(tripId, bookingId),
-      patch
+      buildBookingFormData(patch),
+      MULTIPART
     );
     return res.data;
   },

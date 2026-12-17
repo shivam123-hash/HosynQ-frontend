@@ -1,5 +1,6 @@
 import { createNavigationContainerRef } from '@react-navigation/native';
 import type { RootStackParamList } from './types';
+import { pulseParamsFromNotification } from './pulseNotificationRoute';
 
 export const navigationRef = createNavigationContainerRef<RootStackParamList>();
 
@@ -11,6 +12,12 @@ export function navigateFromNotification(
   const type = String(data?.type || data?.kind || '').toUpperCase();
 
   try {
+    // Family Pulse (poll, milestone, appreciation, mood): its own screen.
+    const pulse = pulseParamsFromNotification(type, data);
+    if (pulse) {
+      navigationRef.navigate('FamilyPulse', { ...pulse, launchId: Date.now() });
+      return;
+    }
     if (type.includes('JOIN_REQUEST')) {
       navigationRef.navigate('JoinRequests' as any);
       return;

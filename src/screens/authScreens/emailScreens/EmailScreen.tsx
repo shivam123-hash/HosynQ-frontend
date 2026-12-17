@@ -136,9 +136,9 @@ const EmailScreen: React.FC<EmailScreenProps> = ({
       return;
     }
 
+    // Only the address: a new one gives consent afterwards (POST auth/email/consent).
     const payload = {
       email: trimmed,
-      consentAccepted: true,
       deviceInfo: getDeviceInfo(),
     };
 

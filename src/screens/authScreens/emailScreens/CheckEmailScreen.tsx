@@ -245,10 +245,19 @@ const CheckEmailScreen: React.FC<CheckEmailScreenProps> = ({
       const res = await dispatch(
         sendEmailLink({
           email,
-          consentAccepted: true,
           deviceInfo: getDeviceInfo(),
         })
       ).unwrap();
+
+      // A new address already agreed before this screen; the resent link is a new
+      // verification, so record that consent on it too (the call is safe to repeat).
+      if (res.isNewUser && res.verificationId) {
+        try {
+          await authServices.acceptEmailConsent(res.verificationId);
+        } catch {
+          // The backend also carries recent consent onto a resent link.
+        }
+      }
 
       setActiveVerificationId(res.verificationId);
       setIsExpired(false);

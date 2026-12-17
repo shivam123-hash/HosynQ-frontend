@@ -4,6 +4,7 @@ import {
   View,
   ActivityIndicator,
   StyleSheet,
+  AppState,
 } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { NavigationContainer } from '@react-navigation/native';
@@ -19,6 +20,7 @@ import {
   registerPushDevice,
   setupPushListeners,
 } from './src/services/pushNotificationService';
+import { startAppBadgeSync } from './src/services/appBadge';
 import {
   fetchLifeProfileSummaryThunk,
   loadCachedLifeProfileThunk,
@@ -189,8 +191,28 @@ function AppContent() {
     };
 
     bootstrapAuth();
+
+    // The app icon's number follows the unread count the app shows (iOS).
+    const stopBadgeSync = startAppBadgeSync(store);
+    // Back from the background: notifications may have arrived without a push, or been
+    // read on another device, so ask again.
+    const appStateSub = AppState.addEventListener('change', (next) => {
+      if (next !== 'active') {
+        return;
+      }
+      getUserData()
+        .then((stored) => {
+          if (stored?.accessToken || stored?.refreshToken) {
+            store.dispatch(fetchUnreadCountThunk());
+          }
+        })
+        .catch(() => {});
+    });
+
     return () => {
       unsubscribePush();
+      stopBadgeSync();
+      appStateSub.remove();
     };
   }, []);
 

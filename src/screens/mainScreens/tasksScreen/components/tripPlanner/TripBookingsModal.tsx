@@ -20,7 +20,12 @@ import {
   updateTripBookingThunk,
 } from '../../../../../redux/features/trips/tripsSlice';
 import { isUUID } from '../../../../../redux/features/lists/listsSlice';
-import { BookingKind, BookingStatus } from '../../../../../services/tripServices';
+import {
+  BookingKind,
+  BookingStatus,
+  BookingUploadFile,
+  TripBookingFile,
+} from '../../../../../services/tripServices';
 import { TripBookingsSkeleton } from '../../../../../components/SkeletonLoader';
 import AddTripBookingModal from './AddTripBookingModal';
 import TripDialog, { INITIAL_TRIP_DIALOG_STATE, TripDialogState } from './TripDialog';
@@ -33,6 +38,7 @@ export interface TripBookingsModalProps {
   asModal?: boolean;
   tripId?: string;
   tripStartsOn?: string | null;
+  tripEndsOn?: string | null;
   bookings: BookingItem[];
   documents: DocumentItem[];
   onClose: () => void;
@@ -44,6 +50,7 @@ export const TripBookingsModal: React.FC<TripBookingsModalProps> = ({
   asModal = true,
   tripId,
   tripStartsOn,
+  tripEndsOn,
   bookings: initialBookings,
   documents,
   onClose,
@@ -57,6 +64,7 @@ export const TripBookingsModal: React.FC<TripBookingsModalProps> = ({
   const [bookings, setBookings] = useState<BookingItem[]>(initialBookings);
   const [refreshing, setRefreshing] = useState(false);
   const [showAddBooking, setShowAddBooking] = useState(false);
+  const [savingBooking, setSavingBooking] = useState(false);
   const [dialog, setDialog] = useState<TripDialogState>(INITIAL_TRIP_DIALOG_STATE);
   const [editingBooking, setEditingBooking] = useState<{
     id?: string;
@@ -64,7 +72,8 @@ export const TripBookingsModal: React.FC<TripBookingsModalProps> = ({
     title?: string;
     details?: string;
     status?: BookingStatus;
-    remindOn?: string | null;
+    remindOns?: string[];
+    files?: TripBookingFile[];
   } | null>(null);
 
   useEffect(() => {
@@ -161,7 +170,9 @@ export const TripBookingsModal: React.FC<TripBookingsModalProps> = ({
     title: string;
     details?: string;
     status: BookingStatus;
-    remindOn?: string;
+    remindOns: string[];
+    files: BookingUploadFile[];
+    removeFileIds: string[];
   }) => {
     if (!tripId || !isUUID(tripId)) {
       showNoticeDialog(
@@ -171,21 +182,40 @@ export const TripBookingsModal: React.FC<TripBookingsModalProps> = ({
       );
       return;
     }
+    if (savingBooking) return;
 
+    setSavingBooking(true);
     try {
       if (editingBooking?.id && isUUID(editingBooking.id)) {
         await dispatch(
           updateTripBookingThunk({
             tripId,
             bookingId: editingBooking.id,
-            patch: payload,
+            patch: {
+              kind: payload.kind,
+              title: payload.title,
+              // Emptied on edit: send "" so the old details are cleared.
+              details: payload.details ?? '',
+              status: payload.status,
+              // An empty list clears the reminders that were there.
+              remindOns: payload.remindOns,
+              files: payload.files.length ? payload.files : undefined,
+              removeFileIds: payload.removeFileIds.length ? payload.removeFileIds : undefined,
+            },
           })
         ).unwrap();
       } else {
         await dispatch(
           addTripBookingThunk({
             tripId,
-            booking: payload,
+            booking: {
+              kind: payload.kind,
+              title: payload.title,
+              details: payload.details,
+              status: payload.status,
+              remindOns: payload.remindOns.length ? payload.remindOns : undefined,
+              files: payload.files.length ? payload.files : undefined,
+            },
           })
         ).unwrap();
       }
@@ -193,6 +223,8 @@ export const TripBookingsModal: React.FC<TripBookingsModalProps> = ({
       setEditingBooking(null);
     } catch (err: any) {
       showNoticeDialog('Could not save booking', typeof err === 'string' ? err : 'Please try again.');
+    } finally {
+      setSavingBooking(false);
     }
   };
 
@@ -204,7 +236,8 @@ export const TripBookingsModal: React.FC<TripBookingsModalProps> = ({
         title: booking.title,
         details: booking.subtitle,
         status: booking.status || (booking.isBooked ? 'DONE' : 'PENDING'),
-        remindOn: booking.remindOn || null,
+        remindOns: booking.remindOns || [],
+        files: booking.files || [],
       });
       setShowAddBooking(true);
     }
@@ -397,6 +430,22 @@ export const TripBookingsModal: React.FC<TripBookingsModalProps> = ({
                                 </Text>
                               </View>
                             ) : null}
+
+                            {booking.files && booking.files.length > 0 ? (
+                              <View style={styles.reminderRow}>
+                                <Ionicons
+                                  name="attach-outline"
+                                  size={13}
+                                  color={Colors.textSecondaryMuted}
+                                  style={styles.bellIcon}
+                                />
+                                <Text style={styles.reminderText} numberOfLines={1}>
+                                  {booking.files.length === 1
+                                    ? '1 photo'
+                                    : `${booking.files.length} photos`}
+                                </Text>
+                              </View>
+                            ) : null}
                           </TouchableOpacity>
 
                           {(!booking.isBooked || (tripId && isUUID(tripId) && isUUID(booking.id))) && (
@@ -498,7 +547,8 @@ export const TripBookingsModal: React.FC<TripBookingsModalProps> = ({
       <AddTripBookingModal
         visible={showAddBooking}
         tripStartsOn={tripStartsOn}
-        saving={tripsState.actionLoading}
+        tripEndsOn={tripEndsOn}
+        saving={savingBooking || tripsState.actionLoading}
         initialValues={editingBooking}
         onClose={() => {
           setShowAddBooking(false);

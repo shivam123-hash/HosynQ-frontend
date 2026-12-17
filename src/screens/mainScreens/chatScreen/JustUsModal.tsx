@@ -48,6 +48,7 @@ import {
   openJustUsText,
   partnerPublicKeyOf,
   sealJustUsText,
+  senderKeyOf,
 } from '../../../services/justUsCrypto';
 import { resolveAvatarColorOrUndefined } from '../../../units/avatarColors';
 
@@ -62,6 +63,9 @@ export interface JustUsModalProps {
 }
 
 // RFC4122 v4 UUID generator safe for React Native
+/** How long a partner key read from the server is trusted before sending asks again. */
+const KEY_REFRESH_GAP_MS = 15 * 1000;
+
 const generateUUID = (): string => {
   return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
     const r = (Math.random() * 16) | 0;
@@ -248,9 +252,34 @@ export const JustUsModal: React.FC<JustUsModalProps> = ({
     loadChatKeyPair()
       .then(() => setKeyVersion((v) => (v === 0 ? 1 : v)))
       .catch(() => {});
-    ensureChatKeyUploaded();
+    // Every time Just Us opens, make sure the server has THIS phone's key (another login
+    // of mine, or an upload that failed, may have left an old one there).
+    ensureChatKeyUploaded({ force: true });
     return off;
   }, [visible]);
+
+  // The partner's key as the server has it right now. The thread list may be minutes old,
+  // and the partner may have signed in on a new phone since, so ask again before sealing.
+  const keyCheckedAtRef = useRef(0);
+  const getFreshPartnerKey = useCallback(async (): Promise<string | null> => {
+    if (Date.now() - keyCheckedAtRef.current < KEY_REFRESH_GAP_MS) return partnerKey;
+    try {
+      const res = await dispatch(fetchChatThreads()).unwrap();
+      keyCheckedAtRef.current = Date.now();
+      const thread = (res?.justUs || []).find((t: any) => t.id === activeThreadId);
+      return partnerPublicKeyOf(thread?.partner) || partnerKey;
+    } catch {
+      return partnerKey;
+    }
+  }, [dispatch, activeThreadId, partnerKey]);
+
+  // Just Us opened: load the partner's current key.
+  useEffect(() => {
+    if (!visible || !activeThreadId || activeThreadId === 'just_us') return;
+    keyCheckedAtRef.current = 0;
+    getFreshPartnerKey();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible, activeThreadId]);
 
   // The partner may have set up their key since the list loaded: ask once more on open.
   const askedForKeyRef = useRef(false);
@@ -269,6 +298,19 @@ export const JustUsModal: React.FC<JustUsModalProps> = ({
 
   // Messages list from Redux
   const messages = chatState.messagesByThread[activeThreadId] || [];
+
+  // The partner wrote from a key we don't have on file (they signed in on another phone):
+  // load their new key now, so what we send next opens on that phone.
+  const seenPartnerKeysRef = useRef(new Set<string>());
+  useEffect(() => {
+    if (!visible) return;
+    const latestFromPartner = messages.find((m) => !m.isMine && m.ciphertext);
+    const theirKey = senderKeyOf(latestFromPartner?.ciphertext);
+    if (!theirKey || theirKey === partnerKey || seenPartnerKeysRef.current.has(theirKey)) return;
+    seenPartnerKeysRef.current.add(theirKey);
+    keyCheckedAtRef.current = 0;
+    getFreshPartnerKey();
+  }, [visible, messages, partnerKey, getFreshPartnerKey]);
   const messagesLoading = chatState.messagesLoadingByThread[activeThreadId] || false;
   const pagination = chatState.paginationByThread[activeThreadId];
 
@@ -324,7 +366,8 @@ export const JustUsModal: React.FC<JustUsModalProps> = ({
     const text = (typeof override === 'string' ? override : inputText).trim();
     if (!text || !activeThreadId || activeThreadId === 'just_us') return;
 
-    if (!partnerKey) {
+    const keyForSend = await getFreshPartnerKey();
+    if (!keyForSend) {
       setInfoSheet({
         title: `Waiting for ${partnerName}`,
         description: `${partnerName} needs to open HosynQ once on their phone before encrypted messages can be sent. Try again after that.`,
@@ -334,7 +377,7 @@ export const JustUsModal: React.FC<JustUsModalProps> = ({
     let ciphertext: string;
     try {
       if (!getCachedChatKeyPair()) await loadChatKeyPair();
-      ciphertext = sealJustUsText(text, partnerKey);
+      ciphertext = sealJustUsText(text, keyForSend);
     } catch {
       setInfoSheet({
         title: 'Message not sent',
@@ -388,7 +431,7 @@ export const JustUsModal: React.FC<JustUsModalProps> = ({
         typeof err === 'string' ? err : err?.message || 'Failed to send message to server.'
       );
     }
-  }, [inputText, activeThreadId, currentUser, dispatch, partnerKey, partnerName]);
+  }, [inputText, activeThreadId, currentUser, dispatch, getFreshPartnerKey, partnerName]);
 
   // Start Just Us with an adult family member
   const handleStartJustUs = useCallback(

@@ -39,6 +39,7 @@ export const mockReminderMembersBasic = {
 export const mockUpcomingReminder: ReminderApi = {
   id: '6f9bd72b-40a7-4e10-9bfa-0ac5b2092e60',
   text: 'Call the plumber about the kitchen tap',
+  remindOns: ['2026-11-27'],
   remindOn: '2026-11-27',
   remindTime: '19:00',
   repeat: 'CUSTOM',

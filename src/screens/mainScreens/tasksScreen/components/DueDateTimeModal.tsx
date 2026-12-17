@@ -19,6 +19,8 @@ export interface DueDateTimeModalProps {
   asModal?: boolean;
   initialDate?: string;
   initialTime?: string;
+  /** Sheet heading; tasks use the default. */
+  title?: string;
   onClose: () => void;
   onSave: (
     dueDate: string,
@@ -147,6 +149,7 @@ const DueDateTimeModal: React.FC<DueDateTimeModalProps> = ({
   asModal = true,
   initialDate = 'Today',
   initialTime = '6:00 PM',
+  title = 'When is it due?',
   onClose,
   onSave,
 }) => {
@@ -425,7 +428,7 @@ const DueDateTimeModal: React.FC<DueDateTimeModalProps> = ({
           {/* Top Handle */}
           <View style={styles.handle} />
 
-          <Text style={styles.title}>When is it due?</Text>
+          <Text style={styles.title}>{title}</Text>
 
           <ScrollView
             showsVerticalScrollIndicator={false}

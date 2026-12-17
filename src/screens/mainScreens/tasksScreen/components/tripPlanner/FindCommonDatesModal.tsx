@@ -17,6 +17,7 @@ import { findCommonDatesThunk } from '../../../../../redux/features/trips/tripsS
 import { isUUID } from '../../../../../redux/features/lists/listsSlice';
 import { CommonDatesResponse, CommonDateOption } from '../../../../../services/tripServices';
 import { FindCommonDatesSkeleton } from '../../../../../components/SkeletonLoader';
+import AppCalendarDatePickerModal from '../../../../../components/AppCalendarDatePickerModal';
 import {
   addDaysIso,
   formatCompactBannerDates,
@@ -69,6 +70,10 @@ export const FindCommonDatesModal: React.FC<FindCommonDatesModalProps> = ({
   const [daysCount, setDaysCount] = useState<number>(initialDays || 4);
   const [selectedMonthIdx, setSelectedMonthIdx] = useState<number>(0);
   const [selectedIndex, setSelectedIndex] = useState<number>(0);
+  // "Custom dates": a start day picked on a plain calendar; the trip runs daysCount days from it.
+  const [customStart, setCustomStart] = useState<string | null>(null);
+  const [useCustom, setUseCustom] = useState(false);
+  const [showCustomPicker, setShowCustomPicker] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
   const dateWindows = useMemo(() => {
@@ -155,7 +160,19 @@ export const FindCommonDatesModal: React.FC<FindCommonDatesModalProps> = ({
   const data = availabilityData ?? tripsState.commonDates;
   const visibleDays = useMemo(() => (data?.days || []).slice(0, 14), [data]);
   const options: CommonDateOption[] = useMemo(() => data?.options || [], [data]);
-  const selectedOption = options[selectedIndex] || options[0] || null;
+  const customRange = customStart
+    ? { startsOn: customStart, endsOn: addDaysIso(customStart, daysCount - 1), days: daysCount }
+    : null;
+  const bestOption = options[selectedIndex] || options[0] || null;
+  // What "Use …" sends: the custom range when chosen, else the selected best option.
+  const selectedOption: { startsOn: string; endsOn: string; days: number } | null =
+    useCustom && customRange ? customRange : bestOption;
+
+  const todayIsoForPicker = toIsoDateString(new Date());
+  const customMin = new Date(`${todayIsoForPicker}T00:00:00`);
+  // The backend takes trip dates up to 5 years ahead.
+  const customMax = new Date(customMin);
+  customMax.setFullYear(customMax.getFullYear() + 5);
 
   useEffect(() => {
     if (!visible || isTestEnv) return;
@@ -436,7 +453,7 @@ export const FindCommonDatesModal: React.FC<FindCommonDatesModalProps> = ({
               </View>
             ) : (
               options.map((opt, idx) => {
-                const isSelected = selectedIndex === idx;
+                const isSelected = !useCustom && selectedIndex === idx;
                 return (
                   <TouchableOpacity
                     key={`${opt.startsOn}-${opt.endsOn}-${idx}`}
@@ -444,7 +461,10 @@ export const FindCommonDatesModal: React.FC<FindCommonDatesModalProps> = ({
                       styles.optionCard,
                       isSelected && styles.optionCardSelected,
                     ]}
-                    onPress={() => setSelectedIndex(idx)}
+                    onPress={() => {
+                      setSelectedIndex(idx);
+                      setUseCustom(false);
+                    }}
                     activeOpacity={0.8}
                     accessibilityRole="radio"
                     accessibilityState={{ checked: isSelected }}
@@ -490,7 +510,64 @@ export const FindCommonDatesModal: React.FC<FindCommonDatesModalProps> = ({
             )}
           </>
         )}
+
+        {!showSkeleton ? (
+          <TouchableOpacity
+            style={[styles.optionCard, useCustom && customRange && styles.optionCardSelected]}
+            onPress={() => setShowCustomPicker(true)}
+            activeOpacity={0.8}
+            accessibilityRole="radio"
+            accessibilityState={{ checked: Boolean(useCustom && customRange) }}
+            accessibilityLabel="Custom dates"
+          >
+            <View style={styles.optionIconContainer}>
+              <Feather name="calendar" size={22} color={Colors.primary} />
+            </View>
+            <View style={styles.optionInfo}>
+              <Text style={styles.optionTitle}>
+                {customRange
+                  ? formatTripDateRange(customRange.startsOn, customRange.endsOn)
+                  : 'Custom dates'}
+              </Text>
+              <Text style={styles.optionSubtitle}>
+                {customRange
+                  ? `Your dates · ${daysCount} day${daysCount === 1 ? '' : 's'} · tap to change`
+                  : `Pick any ${daysCount} days on the calendar`}
+              </Text>
+            </View>
+            <View
+              style={[
+                styles.radioOuter,
+                useCustom && customRange && styles.radioOuterSelected,
+              ]}
+            >
+              {useCustom && customRange && <View style={styles.radioInner} />}
+            </View>
+          </TouchableOpacity>
+        ) : null}
       </ScrollView>
+
+      <AppCalendarDatePickerModal
+        visible={showCustomPicker}
+        title={`Pick your ${daysCount}-day trip`}
+        confirmText={`Use these ${daysCount} days`}
+        initialDate={customStart || todayIsoForPicker}
+        rangeDays={daysCount}
+        minimumDate={customMin}
+        maximumDate={customMax}
+        onConfirm={(_date, _label, iso) => {
+          setCustomStart(iso);
+          setUseCustom(true);
+          // Straight back to Trip details with these dates, like "Use …" does.
+          const endsOn = addDaysIso(iso, daysCount - 1);
+          onSelectDates(formatTripDateRange(iso, endsOn), {
+            startsOn: iso,
+            endsOn,
+            days: daysCount,
+          });
+        }}
+        onClose={() => setShowCustomPicker(false)}
+      />
 
       {/* Bottom Button */}
       <View style={styles.bottomBar}>

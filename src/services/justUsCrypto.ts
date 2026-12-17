@@ -133,7 +133,43 @@ export const utf8Decode = (bytes: Uint8Array): string => {
 let cachedKeyPair: nacl.BoxKeyPair | null = null;
 let loadingKeyPair: Promise<nacl.BoxKeyPair> | null = null;
 let uploadedPublicKey: string | null = null;
-let uploading: Promise<void> | null = null;
+let uploading: Promise<boolean> | null = null;
+// Bumped on logout: a key load still running for the old user must not land afterwards.
+let keyGeneration = 0;
+// Last time a message showed the partner sealed for a key that is not mine.
+let lastResyncAt = 0;
+const RESYNC_GAP_MS = 30 * 1000;
+const UPLOAD_TRIES = 3;
+const KEYCHAIN_TRIES = 3;
+
+const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Reads the stored secret key. A failed read is tried again, and an empty answer is
+ * checked twice, so a slow or flaky Keystore never makes us think there is no key.
+ * Throws when the Keychain cannot be read at all: a new key is then NOT made, because
+ * that would silently replace this phone's key and the partner's messages would stop opening.
+ */
+const readStoredSecret = async (): Promise<Uint8Array | null> => {
+  let emptyAnswers = 0;
+  for (let attempt = 0; attempt < KEYCHAIN_TRIES; attempt++) {
+    try {
+      const stored = await Keychain.getGenericPassword({ service: KEY_SERVICE });
+      if (stored) {
+        const secret = base64ToBytes(stored.password);
+        // A damaged entry cannot be used; a fresh key replaces it.
+        return secret && secret.length === nacl.box.secretKeyLength ? secret : null;
+      }
+      emptyAnswers += 1;
+      if (emptyAnswers >= 2) return null;
+    } catch {
+      // Keystore busy or locked: try again below.
+    }
+    if (attempt < KEYCHAIN_TRIES - 1) await wait(150 * (attempt + 1));
+  }
+  if (emptyAnswers > 0) return null;
+  throw new Error('Your Just Us key could not be read on this phone.');
+};
 const openedCache = new Map<string, string | null>();
 const keyListeners = new Set<() => void>();
 
@@ -155,20 +191,23 @@ export const getMyChatPublicKey = (): string | null =>
 export const loadChatKeyPair = (): Promise<nacl.BoxKeyPair> => {
   if (cachedKeyPair) return Promise.resolve(cachedKeyPair);
   if (loadingKeyPair) return loadingKeyPair;
+  const generation = keyGeneration;
   loadingKeyPair = (async () => {
     try {
-      const stored = await Keychain.getGenericPassword({ service: KEY_SERVICE });
-      const secret = stored ? base64ToBytes(stored.password) : null;
+      const secret = await readStoredSecret();
       let pair: nacl.BoxKeyPair;
-      if (secret && secret.length === nacl.box.secretKeyLength) {
+      if (secret) {
         pair = nacl.box.keyPair.fromSecretKey(secret);
       } else {
         pair = nacl.box.keyPair();
+        if (generation !== keyGeneration) throw new Error('Signed out while loading the key.');
         await Keychain.setGenericPassword(KEY_USERNAME, bytesToBase64(pair.secretKey), {
           service: KEY_SERVICE,
           accessible: Keychain.ACCESSIBLE.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
         });
       }
+      // Logged out meanwhile: the old user's key must not become the new user's.
+      if (generation !== keyGeneration) throw new Error('Signed out while loading the key.');
       cachedKeyPair = pair;
       openedCache.clear();
       keyListeners.forEach((l) => l());
@@ -182,19 +221,31 @@ export const loadChatKeyPair = (): Promise<nacl.BoxKeyPair> => {
 
 /**
  * Makes sure the server has this phone's public key, so the partner can write to us.
- * Sends it once per app session; safe to call from several screens.
+ * Normally sent once per app session. `force` sends it again (a Just Us chat opening, or a
+ * message that shows the partner has an old key of mine). A failed send is retried.
+ * Resolves true when the server has the key. Safe to call from several screens.
  */
-export const ensureChatKeyUploaded = (): Promise<void> => {
+export const ensureChatKeyUploaded = (
+  options: { force?: boolean } = {},
+): Promise<boolean> => {
   if (uploading) return uploading;
   uploading = (async () => {
     try {
       const pair = await loadChatKeyPair();
       const publicKey = bytesToBase64(pair.publicKey);
-      if (uploadedPublicKey === publicKey) return;
-      await apiClient.put(API_ROUTES.CHAT_KEY, { publicKey });
-      uploadedPublicKey = publicKey;
+      if (!options.force && uploadedPublicKey === publicKey) return true;
+      for (let attempt = 0; attempt < UPLOAD_TRIES; attempt++) {
+        try {
+          await apiClient.put(API_ROUTES.CHAT_KEY, { publicKey });
+          uploadedPublicKey = publicKey;
+          return true;
+        } catch {
+          if (attempt < UPLOAD_TRIES - 1) await wait(800 * (attempt + 1));
+        }
+      }
+      return false;
     } catch {
-      // Retried the next time a chat screen opens.
+      return false;
     } finally {
       uploading = null;
     }
@@ -202,8 +253,21 @@ export const ensureChatKeyUploaded = (): Promise<void> => {
   return uploading;
 };
 
+/**
+ * A message reached this phone sealed for a key that is not this phone's: the server
+ * had an old key of mine. Send mine again (at most every 30 seconds) so the next ones open.
+ */
+const resyncMyKey = () => {
+  const now = Date.now();
+  if (now - lastResyncAt < RESYNC_GAP_MS) return;
+  lastResyncAt = now;
+  ensureChatKeyUploaded({ force: true });
+};
+
 /** Logout: the next person to sign in on this phone gets a key of their own. */
 export const clearChatKey = async (): Promise<void> => {
+  keyGeneration += 1;
+  lastResyncAt = 0;
   cachedKeyPair = null;
   loadingKeyPair = null;
   uploadedPublicKey = null;
@@ -252,6 +316,8 @@ export const openJustUsText = (ciphertext?: string | null): string | null => {
     const env = JSON.parse(ciphertext) as JustUsEnvelope;
     if (env?.v === ENVELOPE_VERSION) {
       const mine = bytesToBase64(pair.publicKey);
+      // Sealed by the partner for a key that is not this phone's: the server has an old key.
+      if (env.s !== mine && env.r && env.r !== mine) resyncMyKey();
       // The other side is whichever key is not mine.
       const other = env.s === mine ? env.r : env.s;
       const otherKey = other ? base64ToBytes(other) : null;
@@ -267,6 +333,17 @@ export const openJustUsText = (ciphertext?: string | null): string | null => {
   }
   openedCache.set(ciphertext, result);
   return result;
+};
+
+/** The key that sealed a message (the sender's), or null for anything that is not an envelope. */
+export const senderKeyOf = (ciphertext?: string | null): string | null => {
+  if (!ciphertext) return null;
+  try {
+    const env = JSON.parse(ciphertext) as JustUsEnvelope;
+    return env?.v === ENVELOPE_VERSION && typeof env.s === 'string' ? env.s : null;
+  } catch {
+    return null;
+  }
 };
 
 /** The partner's public key, whichever shape the thread/partner object carries it in. */

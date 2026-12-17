@@ -43,6 +43,8 @@ export interface PassportFormData {
   passportNumber: string;
   issueDate: string;
   expiryDate: string;
+  /** Edit only: the day the passport was renewed. Picking it moves the expiry to 10 years later. */
+  renewedDate?: string;
   placeOfIssue: string;
   reminders: string[];
   assignees: string;
@@ -71,6 +73,7 @@ export const DEFAULT_PASSPORT_DATA: PassportFormData = {
   passportNumber: '',
   issueDate: '',
   expiryDate: '',
+  renewedDate: '',
   placeOfIssue: '',
   reminders: ['6 months', '1 month'],
   assignees: '',
@@ -85,6 +88,20 @@ export const DEFAULT_PASSPORT_DATA: PassportFormData = {
 };
 
 const REMINDER_OPTIONS = ['6 months', '3 months', '1 month', '1 week'];
+
+/** An adult passport is valid for 10 years from the day it is issued or renewed. */
+export const PASSPORT_VALIDITY_YEARS = 10;
+
+/** The expiry for a passport renewed on `renewed`: the same day, 10 years later. */
+export const expiryAfterRenewal = (renewed: Date): Date => {
+  const next = new Date(renewed.getTime());
+  next.setFullYear(next.getFullYear() + PASSPORT_VALIDITY_YEARS);
+  // 29 Feb renewed, 28 Feb ten years later (setFullYear would roll into March).
+  if (next.getMonth() !== renewed.getMonth()) {
+    next.setDate(0);
+  }
+  return next;
+};
 
 const AddPassportScreen: React.FC<AddPassportScreenProps> = ({
   initialData,
@@ -198,7 +215,7 @@ const AddPassportScreen: React.FC<AddPassportScreenProps> = ({
 
   const [pickerConfig, setPickerConfig] = useState<{
     visible: boolean;
-    target: 'issueDate' | 'expiryDate' | null;
+    target: 'issueDate' | 'expiryDate' | 'renewedDate' | null;
     title: string;
   }>({
     visible: false,
@@ -444,6 +461,40 @@ const AddPassportScreen: React.FC<AddPassportScreenProps> = ({
             </View>
           </View>
 
+          {/* Date of renewal: only when editing a passport that is already saved */}
+          {documentId ? (
+            <View style={styles.fieldGroup}>
+              <Text style={styles.fieldLabel}>Date of renewal</Text>
+              <TouchableOpacity
+                activeOpacity={0.7}
+                style={styles.selectorBox}
+                accessibilityRole="button"
+                accessibilityLabel="Date of renewal"
+                testID="passport-renewed-date"
+                onPress={() => {
+                  setPickerConfig({
+                    visible: true,
+                    target: 'renewedDate',
+                    title: 'Date of Renewal',
+                  });
+                }}
+              >
+                <Text
+                  style={[
+                    styles.selectorText,
+                    !formData.renewedDate ? styles.renewalPlaceholder : null,
+                  ]}
+                >
+                  {formData.renewedDate || 'Renewed it? Pick the date'}
+                </Text>
+                <Feather name="refresh-cw" size={16} color="#94A3B8" />
+              </TouchableOpacity>
+              <Text style={styles.helperText}>
+                The expiry moves to {PASSPORT_VALIDITY_YEARS} years after this date.
+              </Text>
+            </View>
+          ) : null}
+
           {/* Place of issue */}
           <View style={styles.fieldGroup}>
             <Text style={styles.fieldLabel}>Place of issue</Text>
@@ -604,10 +655,20 @@ const AddPassportScreen: React.FC<AddPassportScreenProps> = ({
         date={parseDateTimeString(
           pickerConfig.target === 'issueDate'
             ? formData.issueDate
+            : pickerConfig.target === 'renewedDate'
+            ? formData.renewedDate || formatDate(new Date())
             : formData.expiryDate,
         )}
+        // A renewal has already happened: it can't be in the future.
+        maximumDate={pickerConfig.target === 'renewedDate' ? new Date() : undefined}
         onConfirm={(date) => {
-          if (pickerConfig.target === 'issueDate') {
+          if (pickerConfig.target === 'renewedDate') {
+            setFormData((prev) => ({
+              ...prev,
+              renewedDate: formatDate(date),
+              expiryDate: formatDate(expiryAfterRenewal(date)),
+            }));
+          } else if (pickerConfig.target === 'issueDate') {
             setFormData((prev) => ({ ...prev, issueDate: formatDate(date) }));
           } else if (pickerConfig.target === 'expiryDate') {
             setFormData((prev) => ({ ...prev, expiryDate: formatDate(date) }));
@@ -761,6 +822,9 @@ const styles = StyleSheet.create({
     height: '100%',
     justifyContent: 'center',
     alignItems: 'center',
+  },
+  renewalPlaceholder: {
+    color: '#64748B',
   },
   helperText: {
     color: '#64748B',

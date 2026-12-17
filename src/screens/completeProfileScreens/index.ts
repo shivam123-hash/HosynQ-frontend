@@ -88,6 +88,7 @@ export interface CompleteProfileStep4ScreenProps {
   onAddMilestone?: () => void;
   onAddVaccineRecord?: () => void;
   onVaccinePress?: (vaccine: any) => void;
+  onMilestonePress?: (milestone: any) => void;
 }
 
 export interface CompleteProfileStep5ScreenProps {
@@ -171,6 +172,7 @@ export const CompleteProfileStep4Screen: React.FC<CompleteProfileStep4ScreenProp
   onAddMilestone,
   onAddVaccineRecord,
   onVaccinePress,
+  onMilestonePress,
 }) => {
   const [currentMode, setCurrentMode] = React.useState<'form' | 'details'>(
     initialMode,
@@ -187,6 +189,7 @@ export const CompleteProfileStep4Screen: React.FC<CompleteProfileStep4ScreenProp
       onAddMeasurement,
       onAddMilestone,
       onVaccinePress,
+      onMilestonePress,
     });
   }
 

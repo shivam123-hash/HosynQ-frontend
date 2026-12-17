@@ -39,6 +39,7 @@ import ReminderDialog, {
 import {
   formatReminderRecipients,
   formatReminderScheduleLabel,
+  formatMoreReminderDays,
   formatRepeatSummary,
   isJestTestEnv,
   scheduleReminderAfterTransition,
@@ -441,10 +442,9 @@ export const RemindersScreen: React.FC<RemindersScreenProps> = ({
 
               <View style={styles.card}>
                 {reminders.map((item, idx) => {
-                  const schedule = formatReminderScheduleLabel(
-                    item.remindOn,
-                    item.remindTime
-                  );
+                  const schedule =
+                    formatReminderScheduleLabel(item.remindOn, item.remindTime) +
+                    formatMoreReminderDays(item.remindOns);
                   const who = formatReminderRecipients(item);
                   const rep = item.repeat
                     ? ` · ${formatRepeatSummary(

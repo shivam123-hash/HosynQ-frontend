@@ -33,10 +33,13 @@ export interface BookingItem {
   title: string;
   subtitle: string;
   reminder?: string;
-  remindOn?: string | null;
+  /** Reminder days, YYYY-MM-DD, earliest first. */
+  remindOns?: string[];
   status?: 'PENDING' | 'DONE' | 'NOT_NEEDED';
   isBooked: boolean;
   type: UiBookingType;
+  /** Attached photos / documents. */
+  files?: import('../../../../../services/tripServices').TripBookingFile[];
 }
 
 export interface DocumentItem {

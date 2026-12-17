@@ -63,12 +63,12 @@ export interface AddMilestoneModalProps {
   }) => void;
 }
 
+// 'Other' is the default, so it comes first and is in view when the sheet opens.
 const MILESTONE_TYPES: Array<{ id: PulseMilestoneType; label: string }> = [
-  { id: 'FIRST', label: 'First' },
+  { id: 'OTHER', label: 'Other' },
   { id: 'PHYSICAL', label: 'Physical' },
   { id: 'LEARNING', label: 'Learning' },
   { id: 'SOCIAL', label: 'Social' },
-  { id: 'OTHER', label: 'Other' },
 ];
 
 const formatTodayDefaults = () => {
@@ -125,7 +125,7 @@ export const AddMilestoneModal: React.FC<AddMilestoneModalProps> = ({
   const defaultToday = useMemo(() => formatTodayDefaults(), []);
 
   const [selectedPersonId, setSelectedPersonId] = useState<string>('family');
-  const [milestoneType, setMilestoneType] = useState<PulseMilestoneType>('FIRST');
+  const [milestoneType, setMilestoneType] = useState<PulseMilestoneType>('OTHER');
   const [title, setTitle] = useState('');
   const [isTitleFocused, setIsTitleFocused] = useState(false);
   const [achievedOn, setAchievedOn] = useState(defaultToday.iso);
@@ -150,7 +150,7 @@ export const AddMilestoneModal: React.FC<AddMilestoneModalProps> = ({
     const today = formatTodayDefaults();
     const initialMember = memberOptionsRef.current[0];
     setSelectedPersonId(initialMember?.id || 'family');
-    setMilestoneType('FIRST');
+    setMilestoneType('OTHER');
     setTitle('');
     setAchievedOn(today.iso);
     setDateText(today.label);
@@ -592,6 +592,7 @@ export const AddMilestoneModal: React.FC<AddMilestoneModalProps> = ({
         <DueDateTimeModal
           visible={showDatePicker}
           initialDate={achievedOn}
+          title="Milestone date"
           onClose={() => setShowDatePicker(false)}
           onSave={(_dateLabel, formatted, _time, isoDate) => {
             if (isoDate) {

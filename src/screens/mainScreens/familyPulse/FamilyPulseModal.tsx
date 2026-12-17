@@ -77,6 +77,7 @@ import { Fonts } from '../../../units';
 import { initPulseSocketBridge } from '../../../redux/features/pulse/pulseSocketBridge';
 import { isCacheFresh } from '../../../redux/cacheFreshness';
 import FadeInView from '../../../components/FadeInView';
+import type { PulseLaunchView } from '../../../navigation/pulseNotificationRoute';
 
 export interface FamilyPulseModalProps {
   visible: boolean;
@@ -84,6 +85,12 @@ export interface FamilyPulseModalProps {
   onClose: () => void;
   isEmpty?: boolean;
   initialHomeData?: PulseHomeResponse | null;
+  /** Opened from a notification: the Pulse screen to show over Pulse home. */
+  initialView?: PulseLaunchView;
+  initialPollId?: string;
+  initialMilestoneId?: string;
+  /** A new value opens initialView again (a second notification tap while Pulse is open). */
+  launchId?: number;
 }
 
 export const FamilyPulseModal: React.FC<FamilyPulseModalProps> = ({
@@ -92,6 +99,10 @@ export const FamilyPulseModal: React.FC<FamilyPulseModalProps> = ({
   onClose,
   isEmpty,
   initialHomeData,
+  initialView,
+  initialPollId,
+  initialMilestoneId,
+  launchId,
 }) => {
   const insets = useSafeAreaInsets();
   const dispatch = useAppDispatch();
@@ -137,6 +148,10 @@ export const FamilyPulseModal: React.FC<FamilyPulseModalProps> = ({
   const [showAddMilestone, setShowAddMilestone] = useState(false);
   const [selectedDetailMilestone, setSelectedDetailMilestone] =
     useState<MilestoneItem | null>(null);
+  // Poll opened from a notification (only its id is known until it loads).
+  const [launchPollId, setLaunchPollId] = useState<string | null>(null);
+  // Milestone a notification named: its detail opens once the list has it.
+  const [pendingMilestoneId, setPendingMilestoneId] = useState<string | null>(null);
 
   // Shared ReactionPackModal target (appreciation OR milestone)
   const [reactionTarget, setReactionTarget] = useState<{
@@ -158,6 +173,8 @@ export const FamilyPulseModal: React.FC<FamilyPulseModalProps> = ({
       setShowAddMilestone(false);
       setSelectedDetailMilestone(null);
       setReactionTarget(null);
+      setLaunchPollId(null);
+      setPendingMilestoneId(null);
       return;
     }
     if (initialHomeData !== undefined || isJestTestEnv()) return;
@@ -171,6 +188,23 @@ export const FamilyPulseModal: React.FC<FamilyPulseModalProps> = ({
       initPulseSocketBridge();
     });
   }, [visible, initialHomeData, dispatch]);
+
+  // Opened from a notification: go straight to the screen it is about.
+  useEffect(() => {
+    if (!visible || !initialView || initialView === 'home') return;
+    if (initialView === 'poll' && initialPollId) {
+      setSelectedPollForResults(null);
+      setLaunchPollId(initialPollId);
+      setShowPollResults(true);
+    } else if (initialView === 'poll' || initialView === 'polls') {
+      setShowPollsModal(true);
+    } else if (initialView === 'milestones') {
+      setShowMilestonesModal(true);
+      setPendingMilestoneId(initialMilestoneId || null);
+    } else if (initialView === 'appreciations') {
+      setShowAppreciationWall(true);
+    }
+  }, [visible, initialView, initialPollId, initialMilestoneId, launchId]);
 
   const handleRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -297,6 +331,15 @@ export const FamilyPulseModal: React.FC<FamilyPulseModalProps> = ({
       myMember?.id
     );
   }, [homeData?.latestMilestone, memberLookup, myMember?.id]);
+
+  // A milestone notification: once the milestones list has that one, open its detail.
+  useEffect(() => {
+    if (!pendingMilestoneId || !showMilestonesModal) return;
+    const found = (pulseState?.milestones || []).find((ms) => ms.id === pendingMilestoneId);
+    if (!found) return;
+    setPendingMilestoneId(null);
+    setSelectedDetailMilestone(mapApiMilestoneToUi(found, memberLookup, myMember?.id));
+  }, [pendingMilestoneId, showMilestonesModal, pulseState?.milestones, memberLookup, myMember?.id]);
 
   const checkedInCount =
     homeData?.moods?.checkedIn ??
@@ -449,6 +492,7 @@ export const FamilyPulseModal: React.FC<FamilyPulseModalProps> = ({
     if (isUUID(poll.id) && !isJestTestEnv()) {
       dispatch(fetchPollResultsThunk(poll.id));
     }
+    setLaunchPollId(null);
     setSelectedPollForResults(poll);
     setShowPollResults(true);
   };
@@ -997,7 +1041,8 @@ export const FamilyPulseModal: React.FC<FamilyPulseModalProps> = ({
                           option.isUserVoted
                             ? styles.pollFillActive
                             : styles.pollFillInactive,
-                          { width: `${Math.max(option.percentage, 3)}%` },
+                          // 0% shows no fill at all, only the empty track.
+                          { width: `${Math.min(100, Math.max(0, option.percentage || 0))}%` },
                         ]}
                       />
                     </View>
@@ -1125,7 +1170,7 @@ export const FamilyPulseModal: React.FC<FamilyPulseModalProps> = ({
         <PollResultsModal
           visible={showPollResults}
           asModal={false}
-          pollId={selectedPollForResults?.id}
+          pollId={selectedPollForResults?.id ?? launchPollId}
           poll={selectedPollForResults || undefined}
           onClose={() => setShowPollResults(false)}
         />

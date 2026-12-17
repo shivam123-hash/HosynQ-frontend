@@ -19,6 +19,9 @@ export interface NotificationItem {
   iconColor?: string;
   iconBorderColor?: string;
   iconBgColor?: string;
+  /** The backend's notification type and data, used to open the right screen on tap. */
+  type?: string;
+  data?: Record<string, string>;
 }
 
 export interface NotificationSectionGroup {

@@ -31,6 +31,12 @@ export interface ReminderCreatorApi {
 export interface ReminderApi {
   id: string;
   text: string;
+  /** Every day it goes off, YYYY-MM-DD, earliest first. */
+  remindOns: string[];
+  /**
+   * Filled in by the app from `remindOns`: the next of those days still to come, else the
+   * last one. The screens that show one date read this.
+   */
   remindOn: string;
   remindTime: string;
   repeat?: ReminderRepeatFreq | null;
@@ -46,9 +52,13 @@ export interface ReminderApi {
   createdAt?: string;
 }
 
+/** The backend keeps at most this many days on one reminder. */
+export const MAX_REMINDER_DATES = 10;
+
 export interface CreateReminderPayload {
   text: string;
-  remindOn: string;
+  /** One or more days (up to 10), YYYY-MM-DD, India. All share `remindTime`. */
+  remindOns: string[];
   remindTime: string;
   memberIds?: string[];
   repeat?: ReminderRepeatFreq;
@@ -80,7 +90,7 @@ export interface ListRemindersResponse {
 
 export interface UpdateReminderPayload {
   text?: string;
-  remindOn?: string;
+  remindOns?: string[];
   remindTime?: string;
   memberIds?: string[];
   repeat?: ReminderRepeatFreq | null;
@@ -109,6 +119,31 @@ const withRemindersApiLog = async <T>(
   }
 };
 
+const istTodayIso = (epochMs = Date.now()): string =>
+  new Date(epochMs + 5.5 * 60 * 60 * 1000).toISOString().slice(0, 10);
+
+/** Gives every reminder both `remindOns` and a `remindOn`, whichever shape the server sent. */
+export const normalizeReminder = <T extends Partial<ReminderApi> | null | undefined>(
+  reminder: T,
+  epochMs = Date.now()
+): T => {
+  if (!reminder || typeof reminder !== 'object') return reminder;
+  const raw = Array.isArray(reminder.remindOns) && reminder.remindOns.length
+    ? reminder.remindOns
+    : reminder.remindOn
+    ? [reminder.remindOn]
+    : [];
+  const remindOns = [...new Set(raw.filter(Boolean).map((d) => String(d).slice(0, 10)))].sort();
+  const today = istTodayIso(epochMs);
+  const remindOn = remindOns.find((d) => d >= today) || remindOns[remindOns.length - 1] || '';
+  return { ...reminder, remindOns, remindOn } as T;
+};
+
+const withReminder = (data: any): { success: boolean; reminder: ReminderApi } => {
+  const wrapped = data?.reminder ? data : { success: true, reminder: data };
+  return { ...wrapped, reminder: normalizeReminder(wrapped.reminder) };
+};
+
 const remindersServices = {
   /** 1. Set a reminder (POST /api/v1/reminders) */
   createReminder: (
@@ -116,7 +151,7 @@ const remindersServices = {
   ): Promise<{ success: boolean; reminder: ReminderApi }> =>
     withRemindersApiLog('POST /reminders', { payload }, async () => {
       const res = await apiClient.post(API_ROUTES.REMINDERS, payload);
-      return res.data?.reminder ? res.data : { success: true, reminder: res.data };
+      return withReminder(res.data);
     }),
 
   /** 2. List reminders (GET /api/v1/reminders?status=UPCOMING|PAST&limit=...&before=...) */
@@ -134,7 +169,10 @@ const remindersServices = {
       const res = await apiClient.get<ListRemindersResponse>(API_ROUTES.REMINDERS, {
         params: cleanParams,
       });
-      return res.data;
+      const data = res.data;
+      return Array.isArray(data?.reminders)
+        ? { ...data, reminders: data.reminders.map((r) => normalizeReminder(r)) }
+        : data;
     });
   },
 
@@ -144,7 +182,7 @@ const remindersServices = {
   ): Promise<{ success: boolean; reminder: ReminderApi }> =>
     withRemindersApiLog('GET /reminders/:id', { id }, async () => {
       const res = await apiClient.get(API_ROUTES.REMINDER_BY_ID(id));
-      return res.data?.reminder ? res.data : { success: true, reminder: res.data };
+      return withReminder(res.data);
     }),
 
   /** 4. Edit a reminder, or mark it done (PATCH /api/v1/reminders/:id) */
@@ -154,7 +192,7 @@ const remindersServices = {
   ): Promise<{ success: boolean; reminder: ReminderApi }> =>
     withRemindersApiLog('PATCH /reminders/:id', { id, payload }, async () => {
       const res = await apiClient.patch(API_ROUTES.REMINDER_BY_ID(id), payload);
-      return res.data?.reminder ? res.data : { success: true, reminder: res.data };
+      return withReminder(res.data);
     }),
 
   /** 5. Undo or remove (DELETE /api/v1/reminders/:id) */

@@ -47,30 +47,6 @@ export interface JoinRequestsModalProps {
   initialRequests?: JoinRequestItem[];
 }
 
-const INITIAL_REQUESTS: JoinRequestItem[] = [
-  {
-    id: 'req-meera',
-    name: 'Meera Sharma',
-    phone: '+91 98··· ··210',
-    time: '2 hours ago',
-    note: "Hi! I'm Rohan's sister.",
-    isUnknown: false,
-    role: 'Adult',
-    avatarBg: '#4B244A',
-    initial: 'M',
-  },
-  {
-    id: 'req-unknown',
-    name: 'Unknown number',
-    phone: '+91 70··· ··881',
-    time: 'Yesterday',
-    isUnknown: true,
-    role: 'Adult',
-    avatarBg: '#1E324D',
-    initial: '?',
-  },
-];
-
 export const JoinRequestsModal: React.FC<JoinRequestsModalProps> = ({
   visible,
   onClose,
@@ -118,6 +94,8 @@ export const JoinRequestsModal: React.FC<JoinRequestsModalProps> = ({
       await dispatch(
         approveJoinRequestThunk({ requestId: item.id, role: assignedRole })
       ).unwrap();
+      // Back to Members: it refetches on focus, so the new member shows there.
+      onClose();
       Alert.alert(
         'Request Approved',
         `${item.name} has been approved as an ${item.role}.`
@@ -138,6 +116,10 @@ export const JoinRequestsModal: React.FC<JoinRequestsModalProps> = ({
     setRejectingId(item.id);
     try {
       await dispatch(rejectJoinRequestThunk(item.id)).unwrap();
+      // Nothing left to review: go back to Members instead of an empty list.
+      if (requests.filter((r) => r.id !== item.id).length === 0) {
+        onClose();
+      }
       Alert.alert('Request Declined', `Declined join request from ${item.name}.`);
     } catch (err: any) {
       Alert.alert('Decline Failed', err || 'Could not decline join request.');
@@ -146,10 +128,11 @@ export const JoinRequestsModal: React.FC<JoinRequestsModalProps> = ({
     }
   };
 
-  const effectiveRequests =
+  // Only real requests: an empty list shows "All caught up", never sample people.
+  const effectiveRequests: any[] =
     pendingRequests && pendingRequests.length > 0
       ? pendingRequests
-      : (initialRequests || INITIAL_REQUESTS);
+      : (initialRequests || []);
 
   const requests: JoinRequestItem[] = effectiveRequests.map((req: any, index: number) => {
     const role = selectedRoles[req.id] || req.role || 'Adult';
@@ -158,7 +141,9 @@ export const JoinRequestsModal: React.FC<JoinRequestsModalProps> = ({
       : '?');
     const isUnknown = req.isUnknown !== undefined
       ? req.isUnknown
-      : (!req.fullName || req.fullName.toLowerCase().includes('unknown'));
+      : typeof req.isUnknownNumber === 'boolean'
+        ? req.isUnknownNumber
+        : (!req.fullName || req.fullName.toLowerCase().includes('unknown'));
 
     let formattedTime = req.time || 'Recently';
     if (req.createdAt) {
@@ -183,8 +168,8 @@ export const JoinRequestsModal: React.FC<JoinRequestsModalProps> = ({
 
     return {
       id: String(requestId),
-      name: req.fullName || req.name || 'Unknown Applicant',
-      phone: req.phoneNumber || req.phone || 'No phone provided',
+      name: req.fullName || req.name || 'Unknown number',
+      phone: req.phoneNumber || req.phone || '',
       time: formattedTime,
       note: req.message || req.note || undefined,
       isUnknown,
@@ -275,7 +260,7 @@ export const JoinRequestsModal: React.FC<JoinRequestsModalProps> = ({
                     <View style={styles.cardInfo}>
                       <Text style={styles.cardName}>{item.name}</Text>
                       <Text style={styles.cardSubtext}>
-                        {`${item.phone} · ${item.time}`}
+                        {item.phone ? `${item.phone} · ${item.time}` : item.time}
                       </Text>
                     </View>
                   </View>
@@ -596,7 +581,7 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.semiBold,
   },
   roleChipTextActive: {
-    color: '#0B1A2F',
+    color: '#F0913A',
     fontFamily: Fonts.bold,
   },
   roleChipTextInactive: {

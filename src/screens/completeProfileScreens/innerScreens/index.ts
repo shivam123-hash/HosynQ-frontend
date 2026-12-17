@@ -41,6 +41,7 @@ export * from './ChildMilestonesScreen';
 export { default as AddMilestoneScreen } from './AddMilestoneScreen';
 export * from './AddMilestoneScreen';
 export { default as VaccineDetailScreen } from './VaccineDetailScreen';
+export { default as LifeMilestoneDetailScreen } from './LifeMilestoneDetailScreen';
 export * from './VaccineDetailScreen';
 
 // Section 5: Interests & Activities

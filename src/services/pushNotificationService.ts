@@ -7,6 +7,7 @@ import {
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import notificationServices from './notificationServices';
+import { getStore } from '../redux/storeRegistry';
 
 const PUSH_DEVICE_ID_KEY = '@hosynq_push_device_id';
 const PUSH_TOKEN_KEY = '@hosynq_push_fcm_token';
@@ -337,6 +338,16 @@ export async function openPushSettings(): Promise<void> {
   await Linking.openSettings();
 }
 
+/** Unread count for a notification shown while the app is open: the push's own, else ours + 1. */
+function foregroundBadgeCount(remoteMessage: any): number | undefined {
+  const fromPush = Number(remoteMessage?.data?.unreadCount ?? remoteMessage?.data?.badge);
+  if (Number.isFinite(fromPush) && fromPush >= 0) {
+    return fromPush;
+  }
+  const current = getStore()?.getState?.()?.notifications?.unreadCount;
+  return typeof current === 'number' ? current + 1 : undefined;
+}
+
 export async function displayForegroundNotification(remoteMessage: any): Promise<void> {
   const nf = getNotifeeModule();
   if (!nf?.notifee) {
@@ -379,6 +390,10 @@ export async function displayForegroundNotification(remoteMessage: any): Promise
         timestamp: Date.now(),
         showTimestamp: true,
         ...(isChat ? { category: nf.AndroidCategory?.MESSAGE ?? 'msg' } : {}),
+        // Launchers that show a number (e.g. Samsung) show this one: the unread count.
+        ...(foregroundBadgeCount(remoteMessage) !== undefined
+          ? { badgeCount: foregroundBadgeCount(remoteMessage) }
+          : {}),
         smallIcon: 'ic_notification',
         color: '#F0913A',
         largeIcon: 'ic_launcher',
@@ -390,6 +405,27 @@ export async function displayForegroundNotification(remoteMessage: any): Promise
         sound: 'default',
       },
     });
+  } catch {
+  }
+}
+
+/**
+ * The number on the app icon. iOS keeps whatever the last push set (the unread count
+ * at that moment), so notifications that arrive without a push, or get read in the app,
+ * leave it stale. Called with the in-app unread count whenever that changes.
+ * Android launchers count the notifications in the tray themselves; there the count
+ * rides on each notification (`android.badgeCount`) instead.
+ */
+export async function setAppBadgeCount(count: number): Promise<void> {
+  if (Platform.OS !== 'ios') {
+    return;
+  }
+  const nf = getNotifeeModule();
+  if (!nf?.notifee?.setBadgeCount) {
+    return;
+  }
+  try {
+    await nf.notifee.setBadgeCount(Math.max(0, Math.floor(Number(count) || 0)));
   } catch {
   }
 }

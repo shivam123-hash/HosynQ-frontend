@@ -246,6 +246,96 @@ describe('TripPlanner Components', () => {
     });
   });
 
+  describe('TRP-02: Custom dates on Find common dates', () => {
+    const availability: CommonDatesResponse = {
+      success: true,
+      days: ['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04'],
+      members: [{ memberId: 'm1', fullName: 'Priya', isYou: true, busyOn: [] }],
+      options: [{ startsOn: '2026-12-01', endsOn: '2026-12-04', days: 4, everyoneFree: true, busy: [] }],
+    };
+    const byLabel = (renderer: any, label: string) =>
+      renderer.root
+        .findAll((n: any) => n.props.accessibilityLabel === label && typeof n.props.onPress === 'function')
+        .pop()!;
+
+    it('shows a Custom dates option under the best options', async () => {
+      const renderer = await renderWithProvider(
+        <FindCommonDatesModal visible availabilityData={availability} onClose={jest.fn()} onSelectDates={jest.fn()} />
+      );
+      const str = extractRenderedText(renderer);
+      expect(str).toContain('Custom dates');
+      expect(str).toContain('Pick any 4 days on the calendar');
+    });
+
+    it('a start day on the calendar sends that many days straight back (same startsOn / endsOn)', async () => {
+      const onSelectDates = jest.fn();
+      const renderer = await renderWithProvider(
+        <FindCommonDatesModal visible availabilityData={availability} onClose={jest.fn()} onSelectDates={onSelectDates} />
+      );
+      await ReactTestRenderer.act(async () => byLabel(renderer, 'Custom dates').props.onPress());
+      const { AppCalendarDatePickerModal } = require('../src/components/AppCalendarDatePickerModal');
+      const picker = renderer.root.findByType(AppCalendarDatePickerModal);
+      expect(picker.props.visible).toBe(true);
+      expect(picker.props.rangeDays).toBe(4);
+      await ReactTestRenderer.act(async () =>
+        picker.props.onConfirm(new Date(2027, 0, 10), '10 Jan 2027', '2027-01-10')
+      );
+      expect(onSelectDates).toHaveBeenCalledWith(expect.any(String), {
+        startsOn: '2027-01-10',
+        endsOn: '2027-01-13',
+        days: 4,
+      });
+    });
+  });
+
+  describe('Calendar: N days in a row from the tapped day', () => {
+    const { AppCalendarDatePickerModal } = require('../src/components/AppCalendarDatePickerModal');
+    const tap = (renderer: any, label: string) =>
+      ReactTestRenderer.act(async () => {
+        renderer.root
+          .findAll((n: any) => n.props.accessibilityLabel === label && typeof n.props.onPress === 'function')
+          .pop()!
+          .props.onPress();
+      });
+
+    it('highlights the run, and Done returns its first day', async () => {
+      const onConfirm = jest.fn();
+      const renderer = await renderWithProvider(
+        <AppCalendarDatePickerModal
+          visible
+          initialDate="2099-03-01"
+          rangeDays={4}
+          minimumDate={new Date(2099, 2, 1)}
+          maximumDate={new Date(2099, 11, 31)}
+          onConfirm={onConfirm}
+          onClose={jest.fn()}
+        />
+      );
+      await tap(renderer, '10 March 2099');
+      expect(extractRenderedText(renderer)).toContain('10 Mar 2099 – 13 Mar 2099');
+      await tap(renderer, 'Done');
+      expect(onConfirm).toHaveBeenCalledWith(expect.any(Date), '10 Mar 2099', '2099-03-10');
+    });
+
+    it('a start whose run would pass the last allowed day is ignored', async () => {
+      const onConfirm = jest.fn();
+      const renderer = await renderWithProvider(
+        <AppCalendarDatePickerModal
+          visible
+          initialDate="2099-03-01"
+          rangeDays={4}
+          minimumDate={new Date(2099, 2, 1)}
+          maximumDate={new Date(2099, 2, 30)}
+          onConfirm={onConfirm}
+          onClose={jest.fn()}
+        />
+      );
+      await tap(renderer, '29 March 2099');
+      await tap(renderer, 'Done');
+      expect(onConfirm).toHaveBeenCalledWith(expect.any(Date), '1 Mar 2099', '2099-03-01');
+    });
+  });
+
   describe('TRP-03: TripDetailsModal', () => {
     it('renders trip details inputs and calendar preview', async () => {
       const renderer = await renderWithProvider(
@@ -310,7 +400,7 @@ describe('TripPlanner Components', () => {
       expect(str).toContain('Hotel');
       expect(str).toContain('Document');
       expect(str).toContain('Not booked');
-      expect(str).toContain('REMINDER DATE (OPTIONAL)');
+      expect(str).toContain('REMINDER DATES (OPTIONAL · PICK ONE OR MORE)');
     });
 
     it('title and details hints follow the chosen category', async () => {
@@ -335,6 +425,69 @@ describe('TripPlanner Components', () => {
       await ReactTestRenderer.act(async () => hotelChip.props.onPress());
       expect(placeholders()).toContain('e.g., Hotel stay in Shimla');
       expect(placeholders()).toContain('e.g., Dec 10–14 · 4 nights · 2 rooms');
+    });
+  });
+
+  describe('TRP-04: booking reminders on several days (remindOns)', () => {
+    const pressByLabel = (renderer: any, label: string) =>
+      renderer.root
+        .findAll((n: any) => n.props.accessibilityLabel === label && typeof n.props.onPress === 'function')
+        .pop()!;
+    const chipByText = (renderer: any, text: string) =>
+      renderer.root
+        .findAll((n: any) => typeof n.props.onPress === 'function' && n.findAll((c: any) => c.type === Text && c.props.children === text).length > 0)
+        .pop()!;
+
+    it('saves several reminder days, sorted', async () => {
+      const { TextInput } = require('react-native');
+      const onSave = jest.fn();
+      const renderer = await renderWithProvider(
+        <AddTripBookingModal visible={true} onClose={jest.fn()} onSave={onSave} />
+      );
+      const titleInput = renderer.root.findAllByType(TextInput)[0];
+      await ReactTestRenderer.act(async () => titleInput.props.onChangeText('Goa flight'));
+
+      // Dates come from the calendar (several at once), not typed.
+      const { AppCalendarDatePickerModal } = require('../src/components/AppCalendarDatePickerModal');
+      await ReactTestRenderer.act(async () => pressByLabel(renderer, 'Choose reminder dates').props.onPress());
+      await ReactTestRenderer.act(async () =>
+        renderer.root.findByType(AppCalendarDatePickerModal).props.onConfirmMultiple(['2099-01-20'])
+      );
+      await ReactTestRenderer.act(async () => chipByText(renderer, 'Today').props.onPress());
+
+      expect(extractRenderedText(renderer)).toContain('2 reminders set');
+      await ReactTestRenderer.act(async () => pressByLabel(renderer, 'Save booking').props.onPress());
+
+      const today = new Date();
+      const todayIso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+      expect(onSave).toHaveBeenCalledWith(
+        expect.objectContaining({ title: 'Goa flight', remindOns: [todayIso, '2099-01-20'] })
+      );
+    });
+
+    it('edit shows the saved days, and "No reminder" clears them to []', async () => {
+      const onSave = jest.fn();
+      const renderer = await renderWithProvider(
+        <AddTripBookingModal
+          visible={true}
+          onClose={jest.fn()}
+          onSave={onSave}
+          initialValues={{ id: 'b1', kind: 'TRAIN', title: 'Train', remindOns: ['2099-02-01', '2099-01-05'] }}
+        />
+      );
+      expect(extractRenderedText(renderer)).toContain('2 reminders set');
+      await ReactTestRenderer.act(async () => chipByText(renderer, 'No reminder').props.onPress());
+      await ReactTestRenderer.act(async () => pressByLabel(renderer, 'Save booking').props.onPress());
+      expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ remindOns: [] }));
+    });
+
+    it('maps remindOns from the API, and still reads an old single remindOn', () => {
+      const { mapApiBookingToUi } = require('../src/screens/mainScreens/tasksScreen/components/tripPlanner/tripApiHelpers');
+      const many = mapApiBookingToUi({ id: 'b', kind: 'TRAIN', title: 't', status: 'PENDING', remindOns: ['2026-11-25', '2026-11-20', '2026-11-28'] });
+      expect(many.remindOns).toEqual(['2026-11-20', '2026-11-25', '2026-11-28']);
+      expect(many.reminder).toMatch(/^Reminders .+ \+1$/);
+      const old = mapApiBookingToUi({ id: 'b', kind: 'TRAIN', title: 't', status: 'PENDING', remindOn: '2026-11-25' });
+      expect(old.remindOns).toEqual(['2026-11-25']);
     });
   });
 

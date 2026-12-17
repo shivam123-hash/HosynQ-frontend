@@ -108,12 +108,18 @@ const MobileNumberScreen: React.FC<MobileNumberScreenProps> = ({
       if (onGetOtp) {
         onGetOtp(res);
       } else if (navigation?.navigate) {
-        navigation.navigate('BeforeAccountSetup', {
+        const params = {
           mobileNumber: res.phoneNumber || fullPhoneNumber,
           verificationId: res.verificationId,
           devOtp: res.otp,
           resendCooldownSeconds: res.resendCooldownSeconds || 60,
-        });
+        };
+        // Only a number with no account sees "Agree and continue" first.
+        if (res.isNewUser === false) {
+          navigation.navigate('Otp', { ...params, consentAccepted: false });
+        } else {
+          navigation.navigate('BeforeAccountSetup', params);
+        }
       }
     } catch {}
   };

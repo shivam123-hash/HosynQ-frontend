@@ -514,7 +514,7 @@ export const PollResultsModal: React.FC<PollResultsModalProps> = ({
               )}
 
               {/* Close Poll Option for Creators/Admins */}
-              {poll.status === 'active' && poll.canManage && isUUID(poll.id) && (
+              {poll.status === 'active' && poll.canClose && isUUID(poll.id) && (
                 <TouchableOpacity
                   style={styles.closePollBtn}
                   onPress={handleClosePoll}
@@ -761,18 +761,22 @@ const styles = StyleSheet.create({
     flex: 1,
     marginRight: 8,
   },
+  // A long option name wraps instead of running under the tick and the vote count.
   winnerOptionText: {
     color: Colors.white,
     fontSize: 15,
     fontFamily: Fonts.bold,
+    flexShrink: 1,
   },
   checkCircle: {
     marginLeft: 6,
+    flexShrink: 0,
   },
   winnerPercentageText: {
     color: Colors.primary,
     fontSize: 13,
     fontFamily: Fonts.semiBold,
+    flexShrink: 0,
   },
   progressBarTrack: {
     height: 5,
@@ -845,6 +849,7 @@ const styles = StyleSheet.create({
     color: '#8FA0B5',
     fontSize: 13,
     fontFamily: Fonts.medium,
+    flexShrink: 0,
   },
   aiPlanCard: {
     flexDirection: 'row',

@@ -31,6 +31,7 @@ import {
   AddMilestoneScreen,
   VaccineDetailScreen,
   InterestsDetailsScreen,
+  LifeMilestoneDetailScreen,
 } from '../screens/completeProfileScreens';
 import { useAppSelector } from '../redux';
 import { formatDisplayDateFromIso } from '../screens/completeProfileScreens/importantDocmentsScreens/documentPayloadUtils';
@@ -340,6 +341,24 @@ const VaccinationWrapper: React.FC<ProfileScreenProps<'Vaccination'>> = ({
         vaccineId: (vaccine as any)?.id || (vaccine as any)?._id || (vaccine as any)?.raw?.id,
       })
     }
+    onMilestonePress={(milestone) =>
+      navigation.navigate('LifeMilestoneDetail', {
+        memberId: route.params?.memberId,
+        milestone: milestone.raw,
+      })
+    }
+  />
+);
+
+const LifeMilestoneDetailWrapper: React.FC<ProfileScreenProps<'LifeMilestoneDetail'>> = ({
+  navigation,
+  route,
+}) => (
+  <LifeMilestoneDetailScreen
+    memberId={route.params?.memberId}
+    milestone={route.params?.milestone}
+    onBack={() => navigation.goBack()}
+    onDeleted={() => navigation.goBack()}
   />
 );
 
@@ -433,6 +452,12 @@ const ChildMilestonesWrapper: React.FC<
   <ChildMilestonesScreen
     memberId={route.params?.memberId}
     onBack={() => navigation.goBack()}
+    onMilestonePress={(milestone) =>
+      navigation.navigate('LifeMilestoneDetail', {
+        memberId: route.params?.memberId,
+        milestone: milestone.raw,
+      })
+    }
     onAddMilestone={() =>
       navigation.navigate('AddMilestone', {
         memberId: route.params?.memberId,
@@ -520,6 +545,12 @@ const Step4Wrapper: React.FC<ProfileScreenProps<'Step4'>> = ({
         memberId: route.params?.memberId,
         vaccine: (vaccine as any)?.raw || vaccine,
         vaccineId: (vaccine as any)?.id || (vaccine as any)?._id || (vaccine as any)?.raw?.id,
+      })
+    }
+    onMilestonePress={(milestone) =>
+      navigation.navigate('LifeMilestoneDetail', {
+        memberId: route.params?.memberId,
+        milestone: milestone?.raw,
       })
     }
     onContinue={() => {
@@ -627,6 +658,7 @@ const ProfileNavigator: React.FC<ProfileNavigatorProps> = ({
       <Stack.Screen name="Step4" component={Step4Wrapper} />
       <Stack.Screen name="Vaccination" component={VaccinationWrapper} />
       <Stack.Screen name="VaccineDetail" component={VaccineDetailWrapper} />
+      <Stack.Screen name="LifeMilestoneDetail" component={LifeMilestoneDetailWrapper} />
       <Stack.Screen name="AddVaccine" component={AddVaccineWrapper} />
       <Stack.Screen name="ChildGrowth" component={ChildGrowthWrapper} />
       <Stack.Screen name="AddMeasurement" component={AddMeasurementWrapper} />

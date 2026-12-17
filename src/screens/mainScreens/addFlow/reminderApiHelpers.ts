@@ -192,6 +192,24 @@ export const formatReminderScheduleLabel = (
   return time12 ? `${dayLabel} · ${time12}` : dayLabel;
 };
 
+/** A reminder on several days: " · +2 more days", else ''. */
+export const formatMoreReminderDays = (remindOns?: string[] | null): string => {
+  const extra = (remindOns?.length || 0) - 1;
+  return extra > 0 ? ` · +${extra} more ${extra === 1 ? 'day' : 'days'}` : '';
+};
+
+/** Every day of a reminder, e.g. "Today, Sun 20 Dec, Fri 25 Dec · 7:00 PM". */
+export const formatReminderAllDays = (
+  remindOns?: string[] | null,
+  remindTime?: string | null,
+  epochMs = Date.now()
+): string => {
+  const days = remindOns || [];
+  if (days.length <= 1) return formatReminderScheduleLabel(days[0], remindTime, epochMs);
+  const list = days.map((d) => formatReminderScheduleLabel(d, null, epochMs)).join(', ');
+  return remindTime ? `${list} · ${format24HourTo12Hour(remindTime)}` : list;
+};
+
 export interface ReminderRepeatOption {
   label: string;
   apiValue: ReminderRepeatFreq | null;

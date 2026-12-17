@@ -33,6 +33,7 @@ import ReminderDialog, {
 import {
   formatReminderRecipients,
   formatReminderScheduleLabel,
+  formatReminderAllDays,
   formatRepeatSummary,
   isJestTestEnv,
   scheduleReminderAfterTransition,
@@ -310,10 +311,12 @@ export const ReminderDetailModal: React.FC<ReminderDetailModalProps> = ({
                 <View style={styles.fieldContent}>
                   <Text style={styles.fieldLabel}>Scheduled for (IST)</Text>
                   <Text style={styles.fieldValue}>
-                    {formatReminderScheduleLabel(
-                      reminder.remindOn,
-                      reminder.remindTime
-                    )}
+                    {(reminder.remindOns?.length || 0) > 1
+                      ? formatReminderAllDays(reminder.remindOns, reminder.remindTime)
+                      : formatReminderScheduleLabel(
+                          reminder.remindOn,
+                          reminder.remindTime
+                        )}
                   </Text>
                 </View>
               </View>

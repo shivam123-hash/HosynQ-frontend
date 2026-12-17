@@ -227,6 +227,12 @@ export const buildPassportPayload = (
     payload.expiresOn = expiresOn;
   }
 
+  // Renewal is an edit of a passport that is already saved; the backend refuses it on a new one.
+  const renewedOn = existingId ? toIsoDateString(data.renewedDate) : undefined;
+  if (renewedOn) {
+    payload.renewedOn = renewedOn;
+  }
+
   if (data.placeOfIssue?.trim()) {
     payload.issuedAt = data.placeOfIssue.trim();
   }
@@ -732,6 +738,7 @@ export const mapDocToPassportFormData = (doc: any) => {
     passportNumber: doc.number || (doc.last4 ? `•••• •••• ${doc.last4}` : ''),
     issueDate: doc.issuedOn ? formatDisplayDateFromIso(doc.issuedOn) : '',
     expiryDate: doc.expiresOn ? formatDisplayDateFromIso(doc.expiresOn) : '',
+    renewedDate: doc.renewedOn ? formatDisplayDateFromIso(doc.renewedOn) : '',
     placeOfIssue: doc.issuedAt || '',
     reminders: mapLeadDaysToReminders(doc.reminderLeadDays),
     assignees: typeof doc.assignees === 'string' && !doc.assignees.match(/[0-9a-f]{8}-[0-9a-f]{4}/i)

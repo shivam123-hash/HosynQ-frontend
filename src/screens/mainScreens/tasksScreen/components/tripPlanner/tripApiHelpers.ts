@@ -145,15 +145,30 @@ export const mapUiBookingTypeToApi = (type?: UiBookingType | string | null): Boo
   }
 };
 
+/** The booking's reminder days, sorted; reads the old single `remindOn` too. */
+export const bookingRemindOns = (b: { remindOns?: string[] | null; remindOn?: string | null }): string[] => {
+  const raw = Array.isArray(b.remindOns) ? b.remindOns : b.remindOn ? [b.remindOn] : [];
+  return [...new Set(raw.filter(Boolean).map((d) => String(d).slice(0, 10)))].sort();
+};
+
+/** "Reminder 2 Nov" or "Reminders 2 Nov, 5 Nov +1". */
+export const formatBookingReminders = (days: string[]): string | undefined => {
+  if (!days.length) return undefined;
+  if (days.length === 1) return `Reminder ${formatShortDateLabel(days[0])}`;
+  const shown = days.slice(0, 2).map((d) => formatShortDateLabel(d)).join(', ');
+  return `Reminders ${shown}${days.length > 2 ? ` +${days.length - 2}` : ''}`;
+};
+
 export const mapApiBookingToUi = (b: TripBookingApiItem): BookingItem => ({
   id: b.id,
   title: b.title,
   subtitle: b.details || b.kind || '',
-  reminder: b.remindOn ? `Reminder ${formatShortDateLabel(b.remindOn)}` : undefined,
-  remindOn: b.remindOn || null,
+  reminder: formatBookingReminders(bookingRemindOns(b)),
+  remindOns: bookingRemindOns(b),
   status: b.status || 'PENDING',
   isBooked: b.status === 'DONE',
   type: mapBookingKindToUi(b.kind),
+  files: Array.isArray(b.files) ? b.files : [],
 });
 
 export const extractTripMembersFromFamilyState = (familyState: any): TripMember[] => {

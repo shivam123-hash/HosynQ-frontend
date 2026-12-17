@@ -15,6 +15,7 @@ import Colors from '../../../units/Colors';
 import CommonBtn from '../../../components/CommonBtn';
 import { useAppSelector } from '../../../redux';
 import { formatDisplayDate } from './vaccinationPayloadUtils';
+import type { LifeMilestoneEntry } from './LifeMilestoneDetailScreen';
 import {
   PersonalInfoHeader,
   VaccinationSegmentedTabs,
@@ -28,6 +29,8 @@ export interface MilestoneRecord {
   iconName: string;
   iconColor: string;
   iconBgColor: string;
+  /** The entry as the API returned it, for the detail screen. */
+  raw?: LifeMilestoneEntry;
 }
 
 export interface ChildMilestonesScreenProps {
@@ -119,6 +122,7 @@ const ChildMilestonesScreen: React.FC<ChildMilestonesScreenProps> = ({
           iconName,
           iconColor,
           iconBgColor,
+          raw: m,
         };
       })
     : [];

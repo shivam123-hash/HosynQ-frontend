@@ -161,6 +161,17 @@ const lifeProfileServices = {
       throw error;
     }
   },
+
+  /**
+   * Delete a growth measurement or a Life Profile milestone:
+   * DELETE /api/v1/family/growth-milestones/:entryId
+   */
+  deleteGrowthMilestone: async (entryId: string): Promise<any> => {
+    const response = await apiClient.delete(
+      API_ROUTES.FAMILY_GROWTH_MILESTONE_BY_ID(entryId),
+    );
+    return response.data;
+  },
 };
 
 export default lifeProfileServices;

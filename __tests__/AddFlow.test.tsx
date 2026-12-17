@@ -105,6 +105,7 @@ describe('Add Flow Components (ADD-01 to ADD-25)', () => {
         reminder: {
           id: '6f9bd72b-40a7-4e10-9bfa-0ac5b2092e60',
           text: 'Call the plumber about the kitchen tap',
+          remindOns: ['2026-11-27'],
           remindOn: '2026-11-27',
           remindTime: '19:00',
           repeat: null,
@@ -137,7 +138,8 @@ describe('Add Flow Components (ADD-01 to ADD-25)', () => {
     expect(texts).toContain('Remind me to...');
     expect(texts).toContain('At a time');
     expect(texts).toContain('At a place');
-    expect(texts).toContain('This evening, 7:00 PM');
+    expect(texts).toContain('Evening 7:00 PM');
+    expect(texts).toContain('ON THESE DAYS');
     expect(texts).toContain('Set reminder');
 
     const input = renderer.root.findByType(TextInput);
@@ -156,8 +158,11 @@ describe('Add Flow Components (ADD-01 to ADD-25)', () => {
     expect(createSpy).toHaveBeenCalledWith(
       expect.objectContaining({
         text: 'Call the plumber about the kitchen tap',
+        remindTime: '19:00',
+        remindOns: [expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/)],
       })
     );
+    expect(createSpy.mock.calls[0][0]).not.toHaveProperty('remindOn');
     expect(onSave).toHaveBeenCalledWith(
       expect.objectContaining({
         title: 'Call the plumber about the kitchen tap',

@@ -15,6 +15,8 @@ const API_ROUTES = {
   AUTH_APPLE: 'auth/apple',
   AUTH_REFRESH: 'auth/refresh',
   AUTH_EMAIL_SEND_LINK: 'auth/email/send-link',
+  /** Signup consent for a new address, against send-link's verificationId. */
+  AUTH_EMAIL_CONSENT: 'auth/email/consent',
   AUTH_EMAIL_VERIFY: 'auth/email/verify',
   AUTH_EMAIL_STATUS: (verificationId: string) => `auth/email/status/${verificationId}`,
   AUTH_EMAIL_ATTACH: 'auth/email/attach',
@@ -96,6 +98,9 @@ const API_ROUTES = {
     `family/medicines/${medicineId}`,
   FAMILY_VACCINE_BY_ID: (vaccineId: string) =>
     `family/vaccines/${vaccineId}`,
+  /** A growth measurement or a Life Profile milestone. */
+  FAMILY_GROWTH_MILESTONE_BY_ID: (entryId: string) =>
+    `family/growth-milestones/${entryId}`,
 
   // Tasks Management Endpoints
   TASKS: 'tasks',

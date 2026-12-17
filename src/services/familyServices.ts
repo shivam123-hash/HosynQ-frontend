@@ -152,7 +152,31 @@ export interface JoinRequestItemData {
   phoneNumber?: string | null;
   message?: string | null;
   createdAt: string;
+  /** Backend: true when the applicant has no name on their account. */
+  isUnknownNumber?: boolean;
 }
+
+/**
+ * GET family/requests answers { requestId, user: { id, fullName, phoneNumber, avatarUrl,
+ * avatarColor }, message, isUnknownNumber, requestedAt }. The screens and the slice read a
+ * flat item keyed by `id`, so it is flattened here (an already flat item passes through).
+ */
+export const normalizeJoinRequest = (raw: any): JoinRequestItemData => {
+  const user = raw?.user ?? {};
+  const fullName = String(user.fullName ?? raw?.fullName ?? '').trim();
+  return {
+    id: String(raw?.requestId ?? raw?.id ?? ''),
+    userId: user.id ?? raw?.userId,
+    fullName,
+    avatarUrl: user.avatarUrl ?? raw?.avatarUrl ?? null,
+    avatarColor: user.avatarColor ?? raw?.avatarColor ?? null,
+    phoneNumber: user.phoneNumber ?? raw?.phoneNumber ?? null,
+    message: raw?.message ?? null,
+    createdAt: raw?.requestedAt ?? raw?.createdAt ?? '',
+    isUnknownNumber:
+      typeof raw?.isUnknownNumber === 'boolean' ? raw.isUnknownNumber : !fullName,
+  };
+};
 
 export interface GetJoinRequestsResponse {
   success: boolean;
@@ -395,7 +419,9 @@ const familyServices = {
   // 3. List Join Requests (GET /api/v1/family/requests)
   getPendingRequests: async (): Promise<GetJoinRequestsResponse> => {
     const response = await apiClient.get<GetJoinRequestsResponse>(API_ROUTES.FAMILY_REQUESTS);
-    return response.data;
+    const data = response.data;
+    const list = Array.isArray(data?.requests) ? data.requests : [];
+    return { ...data, requests: list.map(normalizeJoinRequest) };
   },
 
   // 4. Approve Join Request (PATCH /api/v1/family/requests/:id/approve)

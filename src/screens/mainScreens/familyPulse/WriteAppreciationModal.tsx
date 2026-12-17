@@ -100,6 +100,16 @@ export const WriteAppreciationModal: React.FC<WriteAppreciationModalProps> = ({
     }
   }, [visible, recipientMembers]);
 
+  // A quick message fills the note box. A note the user typed themselves is kept;
+  // an empty box, or one still holding another quick message, takes the new one.
+  const handleChipPress = (chip: string) => {
+    setSelectedTag(chip);
+    setMessage((current) => {
+      const typed = current.trim();
+      return !typed || TAG_CHIPS.includes(typed) ? chip : current;
+    });
+  };
+
   const selectedMember =
     recipientMembers.find((m) => m.id === selectedMemberId) || recipientMembers[0];
 
@@ -270,7 +280,7 @@ export const WriteAppreciationModal: React.FC<WriteAppreciationModalProps> = ({
                   return (
                     <TouchableOpacity
                       key={chip}
-                      onPress={() => setSelectedTag(chip)}
+                      onPress={() => handleChipPress(chip)}
                       activeOpacity={0.7}
                       style={[styles.chip, isTagActive && styles.chipActive]}
                     >

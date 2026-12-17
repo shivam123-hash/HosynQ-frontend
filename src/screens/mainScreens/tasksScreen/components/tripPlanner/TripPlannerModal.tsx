@@ -288,6 +288,7 @@ export const TripPlannerModal: React.FC<TripPlannerModalProps> = ({
           visible={true}
           tripId={tripData.id}
           tripStartsOn={tripData.startsOn}
+          tripEndsOn={tripData.endsOn}
           bookings={tripData.bookings}
           documents={tripData.documents}
           onClose={() => setCurrentScreen('overview')}

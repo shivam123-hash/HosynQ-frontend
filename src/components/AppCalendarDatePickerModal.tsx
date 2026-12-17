@@ -19,7 +19,19 @@ export interface AppCalendarDatePickerModalProps {
   minimumDate?: Date;
   confirmText?: string;
   onClose: () => void;
-  onConfirm: (selectedDate: Date, formattedDate: string, isoDate: string) => void;
+  onConfirm?: (selectedDate: Date, formattedDate: string, isoDate: string) => void;
+  /** Pick several days: each tap toggles a day; Done returns them all (YYYY-MM-DD, sorted). */
+  multiple?: boolean;
+  /** Days already chosen, YYYY-MM-DD (multiple mode). */
+  initialDates?: string[];
+  /** Most days that can be chosen (multiple mode). */
+  maxSelections?: number;
+  onConfirmMultiple?: (isoDates: string[]) => void;
+  /**
+   * Single mode: the tapped day starts a run of this many days in a row, all highlighted
+   * (a trip of N days). The last day must still be on or before maximumDate.
+   */
+  rangeDays?: number;
 }
 
 const MONTH_NAMES = [
@@ -134,17 +146,26 @@ export const AppCalendarDatePickerModal: React.FC<
   confirmText = 'Done',
   onClose,
   onConfirm,
+  multiple = false,
+  initialDates,
+  maxSelections,
+  onConfirmMultiple,
+  rangeDays,
 }) => {
+  const span = !multiple && rangeDays && rangeDays > 1 ? Math.floor(rangeDays) : 1;
   const insets = useSafeAreaInsets();
+  // Multiple mode: the chosen days; the calendar opens on the first of them.
+  const [pickedDays, setPickedDays] = useState<string[]>(() => [...(initialDates || [])].sort());
+  const openOn = multiple && initialDates && initialDates.length ? [...initialDates].sort()[0] : initialDate;
 
   const [selectedDate, setSelectedDate] = useState<Date>(() =>
-    parseInputDate(initialDate)
+    parseInputDate(openOn)
   );
   const [displayedYear, setDisplayedYear] = useState<number>(() =>
-    parseInputDate(initialDate).getFullYear()
+    parseInputDate(openOn).getFullYear()
   );
   const [displayedMonth, setDisplayedMonth] = useState<number>(() =>
-    parseInputDate(initialDate).getMonth()
+    parseInputDate(openOn).getMonth()
   );
   const [viewMode, setViewMode] = useState<'calendar' | 'yearMonth'>('calendar');
 
@@ -155,13 +176,44 @@ export const AppCalendarDatePickerModal: React.FC<
 
   useEffect(() => {
     if (visible) {
-      const parsed = parseInputDate(initialDate);
+      const parsed = parseInputDate(openOn);
       setSelectedDate(parsed);
       setDisplayedYear(parsed.getFullYear());
       setDisplayedMonth(parsed.getMonth());
       setViewMode('calendar');
+      if (multiple) setPickedDays([...(initialDates || [])].sort());
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialDate, visible]);
+
+  const rangeEnd = useMemo(() => {
+    const end = new Date(selectedDate);
+    end.setDate(end.getDate() + span - 1);
+    return end;
+  }, [selectedDate, span]);
+
+  const isPicked = useCallback(
+    (d: Date) => {
+      if (multiple) return pickedDays.includes(formatToIsoDate(d));
+      if (span > 1) {
+        const iso = formatToIsoDate(d);
+        return iso >= formatToIsoDate(selectedDate) && iso <= formatToIsoDate(rangeEnd);
+      }
+      return isSameDay(d, selectedDate);
+    },
+    [multiple, pickedDays, selectedDate, span, rangeEnd]
+  );
+
+  /** A start day whose run would go past maximumDate cannot be the start. */
+  const runFits = useCallback(
+    (d: Date) => {
+      if (span <= 1 || !maximumDate) return true;
+      const end = new Date(d);
+      end.setDate(end.getDate() + span - 1);
+      return end <= maximumDate;
+    },
+    [span, maximumDate]
+  );
 
   // Year list for quick Year selector (from current year down to 1980)
   const availableYears = useMemo(() => {
@@ -233,7 +285,7 @@ export const AppCalendarDatePickerModal: React.FC<
         day,
         isCurrentMonth: false,
         isToday: isSameDay(cellDate, today),
-        isSelected: isSameDay(cellDate, selectedDate),
+        isSelected: isPicked(cellDate),
         isDisabled: isPastMax || isBeforeMin,
       });
     }
@@ -251,7 +303,7 @@ export const AppCalendarDatePickerModal: React.FC<
         day,
         isCurrentMonth: true,
         isToday: isSameDay(cellDate, today),
-        isSelected: isSameDay(cellDate, selectedDate),
+        isSelected: isPicked(cellDate),
         isDisabled: isPastMax || isBeforeMin,
       });
     }
@@ -274,20 +326,30 @@ export const AppCalendarDatePickerModal: React.FC<
         day,
         isCurrentMonth: false,
         isToday: isSameDay(cellDate, today),
-        isSelected: isSameDay(cellDate, selectedDate),
+        isSelected: isPicked(cellDate),
         isDisabled: isPastMax || isBeforeMin,
       });
     }
 
     return cells;
-  }, [displayedYear, displayedMonth, selectedDate, today, maximumDate, minimumDate]);
+  }, [displayedYear, displayedMonth, isPicked, today, maximumDate, minimumDate]);
 
   const handleDayPress = useCallback(
     (cell: CalendarCell) => {
       if (cell.isDisabled) return;
 
       const newDate = new Date(cell.year, cell.month, cell.day);
-      setSelectedDate(newDate);
+      if (!runFits(newDate)) return;
+      if (multiple) {
+        const iso = formatToIsoDate(newDate);
+        setPickedDays((prev) => {
+          if (prev.includes(iso)) return prev.filter((d) => d !== iso);
+          if (maxSelections && prev.length >= maxSelections) return prev;
+          return [...prev, iso].sort();
+        });
+      } else {
+        setSelectedDate(newDate);
+      }
 
       // Auto-navigate if day is from adjacent month
       if (cell.month !== displayedMonth || cell.year !== displayedYear) {
@@ -295,17 +357,30 @@ export const AppCalendarDatePickerModal: React.FC<
         setDisplayedYear(cell.year);
       }
     },
-    [displayedMonth, displayedYear]
+    [displayedMonth, displayedYear, multiple, maxSelections, runFits]
   );
 
   const handleDone = () => {
+    if (multiple) {
+      onConfirmMultiple?.([...pickedDays].sort());
+      onClose();
+      return;
+    }
     const formatted = formatToDisplayDate(selectedDate);
     const iso = formatToIsoDate(selectedDate);
-    onConfirm(selectedDate, formatted, iso);
+    onConfirm?.(selectedDate, formatted, iso);
     onClose();
   };
 
-  const formattedSelectedPill = formatToDisplayDate(selectedDate);
+  const formattedSelectedPill = multiple
+    ? pickedDays.length === 0
+      ? 'Tap days to choose'
+      : pickedDays.length === 1
+        ? formatToDisplayDate(parseInputDate(pickedDays[0]))
+        : `${pickedDays.length} days chosen`
+    : span > 1
+      ? `${formatToDisplayDate(selectedDate)} – ${formatToDisplayDate(rangeEnd)}`
+      : formatToDisplayDate(selectedDate);
 
   const isNextDisabled = useMemo(() => {
     if (!maximumDate) return false;
@@ -333,7 +408,7 @@ export const AppCalendarDatePickerModal: React.FC<
           activeOpacity={1}
           onPress={onClose}
           accessibilityRole="button"
-          accessibilityLabel="Close date of birth picker"
+          accessibilityLabel={multiple ? `Close ${title}` : 'Close date of birth picker'}
         />
 
         <View
@@ -355,7 +430,9 @@ export const AppCalendarDatePickerModal: React.FC<
               onPress={() => setViewMode('calendar')}
               activeOpacity={0.8}
               accessibilityRole="button"
-              accessibilityLabel={`Selected date: ${formattedSelectedPill}`}
+              accessibilityLabel={
+                multiple ? `Selected: ${formattedSelectedPill}` : `Selected date: ${formattedSelectedPill}`
+              }
             >
               <Text style={styles.selectedChipText}>{formattedSelectedPill}</Text>
             </TouchableOpacity>
@@ -431,6 +508,7 @@ export const AppCalendarDatePickerModal: React.FC<
                       activeOpacity={0.7}
                       accessibilityRole="button"
                       accessibilityLabel={`${cell.day} ${MONTH_NAMES[cell.month]} ${cell.year}`}
+                      accessibilityState={multiple ? { selected: cell.isSelected } : undefined}
                     >
                       <View
                         style={[

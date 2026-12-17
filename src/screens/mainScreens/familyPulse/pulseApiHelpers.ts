@@ -488,6 +488,8 @@ export const mapApiPollToUi = (
     lockedVoterIds: poll.lockedVoterIds || [],
     canVote: poll.canVote ?? !isClosed,
     canManage: Boolean(poll.canManage),
+    // Only the person who asked can close the poll (owners/admins can still delete it).
+    canClose: isMine,
     options,
     totalVotes: poll.voterCount || 0,
     closesText: formatPollClosesText(poll.status, poll.closesAt, poll.closedAt),

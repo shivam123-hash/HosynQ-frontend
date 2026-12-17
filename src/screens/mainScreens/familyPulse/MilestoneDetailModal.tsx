@@ -332,21 +332,30 @@ export const MilestoneDetailModal: React.FC<MilestoneDetailModalProps> = ({
       return;
     }
 
+    // Already in the Life Profile: only the visibility changes. Sending the milestone
+    // again would add a second copy (an entry without an id is always new).
+    const alreadySaved =
+      savedLifeProfileLocally ?? Boolean(activeMilestone.inLifeProfile);
     const res = await dispatch(
       saveMilestoneInLifeProfileThunk({
         memberId: activeMilestone.memberId,
-        payload: {
-          vaccination: { visibility },
-          milestones: [
-            {
-              title: activeMilestone.title,
-              achievedOn:
-                activeMilestone.achievedOn || new Date().toISOString().slice(0, 10),
-              type: (activeMilestone.milestoneType as PulseMilestoneType) || 'OTHER',
-              sharedToPulse: activeMilestone.sharedToPulse ?? true,
+        payload: alreadySaved
+          ? { vaccination: { visibility } }
+          : {
+              vaccination: {
+                visibility,
+                milestones: [
+                  {
+                    title: activeMilestone.title,
+                    achievedOn:
+                      activeMilestone.achievedOn || new Date().toISOString().slice(0, 10),
+                    type: (activeMilestone.milestoneType as PulseMilestoneType) || 'OTHER',
+                    // This one is already on Pulse; the Life Profile copy must not post again.
+                    sharedToPulse: false,
+                  },
+                ],
+              },
             },
-          ],
-        },
       })
     );
 

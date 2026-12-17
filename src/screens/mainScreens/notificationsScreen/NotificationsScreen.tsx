@@ -107,6 +107,8 @@ export const mapNotificationDataToItem = (item: NotificationItemData): Notificat
     timestamp: timeAgo,
     isUnread,
     actionType: isJoinRequest ? 'join_request' : 'default',
+    type: item.type,
+    data: item.data,
   };
 };
 

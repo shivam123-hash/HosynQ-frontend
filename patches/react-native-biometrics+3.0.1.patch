@@ -1,0 +1,29 @@
+diff --git a/node_modules/react-native-biometrics/android/src/main/java/com/rnbiometrics/ReactNativeBiometrics.java b/node_modules/react-native-biometrics/android/src/main/java/com/rnbiometrics/ReactNativeBiometrics.java
+index 624ecd9..8ded7ec 100644
+--- a/node_modules/react-native-biometrics/android/src/main/java/com/rnbiometrics/ReactNativeBiometrics.java
++++ b/node_modules/react-native-biometrics/android/src/main/java/com/rnbiometrics/ReactNativeBiometrics.java
+@@ -187,7 +187,8 @@ public class ReactNativeBiometrics extends ReactContextBaseJavaModule {
+ 
+         builder.setAllowedAuthenticators(getAllowedAuthenticators(allowDeviceCredentials));
+ 
+-        if (allowDeviceCredentials == false || isCurrentSDK29OrEarlier()) {
++        // A prompt that allows the phone's PIN / pattern / password must not have a negative button.
++        if (!allowDeviceCredentials) {
+             builder.setNegativeButtonText(cancelButtonText);
+         }
+ 
+@@ -195,7 +196,13 @@ public class ReactNativeBiometrics extends ReactContextBaseJavaModule {
+     }
+ 
+     private int getAllowedAuthenticators(boolean allowDeviceCredentials) {
+-        if (allowDeviceCredentials && !isCurrentSDK29OrEarlier()) {
++        if (allowDeviceCredentials) {
++            // STRONG | DEVICE_CREDENTIAL is unsupported on Android 9-10, so the phone lock was
++            // dropped there. WEAK | DEVICE_CREDENTIAL works on every version: fingerprint, or
++            // the phone's PIN / pattern / password when there is no fingerprint.
++            if (isCurrentSDK29OrEarlier()) {
++                return BiometricManager.Authenticators.BIOMETRIC_WEAK | BiometricManager.Authenticators.DEVICE_CREDENTIAL;
++            }
+             return BiometricManager.Authenticators.BIOMETRIC_STRONG | BiometricManager.Authenticators.DEVICE_CREDENTIAL;
+         }
+         return BiometricManager.Authenticators.BIOMETRIC_STRONG;

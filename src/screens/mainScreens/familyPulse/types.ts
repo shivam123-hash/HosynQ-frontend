@@ -78,6 +78,8 @@ export interface PollItem {
   lockedVoterIds?: string[];
   canVote?: boolean;
   canManage?: boolean;
+  /** True only for the person who asked the poll. */
+  canClose?: boolean;
   options: PollOption[];
   totalVotes: number;
   closesText: string;

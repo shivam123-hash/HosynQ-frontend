@@ -14,6 +14,8 @@ import ImportantDocumentsScreen from '../screens/completeProfileScreens/importan
 import MainTabScreen from '../screens/mainScreens/mainTabScreen/MainTabScreen';
 import MembersScreen from '../screens/mainScreens/familyPulse/MembersScreen';
 import FamilyHubScreen from '../screens/mainScreens/familyPulse/FamilyHubScreen';
+import FamilyPulseScreen from '../screens/mainScreens/familyPulse/FamilyPulseScreen';
+import { pulseParamsFromNotification } from './pulseNotificationRoute';
 import JoinRequestsScreen from '../screens/mainScreens/familyPulse/JoinRequestsScreen';
 import InviteAdultScreen from '../screens/mainScreens/familyPulse/InviteAdultScreen';
 import InvitationSentScreen from '../screens/mainScreens/familyPulse/InvitationSentScreen';
@@ -246,7 +248,10 @@ const RootNavigator: React.FC<RootNavigatorProps> = ({
             onBack={() => props.navigation.goBack()}
             onOpenPreferences={() => props.navigation.navigate('NotificationPreferences')}
             onItemPress={(item) => {
-              if (item.category === 'tasks') {
+              const pulse = pulseParamsFromNotification(item.type, item.data);
+              if (pulse) {
+                props.navigation.navigate('FamilyPulse', { ...pulse, launchId: Date.now() });
+              } else if (item.category === 'tasks') {
                 props.navigation.navigate('Tasks');
               } else if (item.category === 'renewals') {
                 props.navigation.navigate('VaultDocuments');
@@ -298,6 +303,7 @@ const RootNavigator: React.FC<RootNavigatorProps> = ({
         component={FamilyHubScreen}
         options={{ animation: 'slide_from_bottom' }}
       />
+      <Stack.Screen name="FamilyPulse" component={FamilyPulseScreen} />
       <Stack.Screen name="Members">
         {(props) => (
           <MembersScreen

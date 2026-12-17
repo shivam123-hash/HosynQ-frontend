@@ -519,3 +519,87 @@ describe('Reminders Integration & Components', () => {
     postSpy.mockRestore();
   });
 });
+
+describe('Reminder on several days (remindOns)', () => {
+  const istParts = (ms = Date.now()) => new Date(ms + 5.5 * 60 * 60 * 1000).toISOString();
+  const nextMonthDay = (day: number) => {
+    const now = new Date();
+    const d = new Date(now.getFullYear(), now.getMonth() + 1, day);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  };
+  const press = async (renderer: ReactTestRenderer.ReactTestRenderer, label: string) => {
+    const btn = renderer.root
+      .findAllByType(TouchableOpacity)
+      .find((t) => t.props.accessibilityLabel === label);
+    expect(btn).toBeTruthy();
+    await ReactTestRenderer.act(async () => {
+      await btn!.props.onPress();
+    });
+  };
+  const mount = async (reminderToEdit: any = null) => {
+    let renderer: ReactTestRenderer.ReactTestRenderer;
+    await ReactTestRenderer.act(async () => {
+      renderer = ReactTestRenderer.create(
+        <Provider store={createReminderTestStore()}>
+          <SafeAreaProvider initialMetrics={initialMetrics}>
+            <CreateReminderModal visible={true} reminderToEdit={reminderToEdit} onClose={jest.fn()} />
+          </SafeAreaProvider>
+        </Provider>
+      );
+    });
+    return renderer!;
+  };
+
+  afterEach(() => jest.restoreAllMocks());
+
+  it('sends every picked day with the one time', async () => {
+    const postSpy = jest
+      .spyOn(apiClient, 'post')
+      .mockResolvedValue({ data: { success: true, reminder: { ...mockUpcomingReminder, repeat: null } } });
+    const renderer = await mount();
+
+    const { TextInput } = require('react-native');
+    await ReactTestRenderer.act(async () => {
+      renderer.root.findByType(TextInput).props.onChangeText('Water the plants');
+    });
+    await press(renderer, 'Morning 9:00 AM');
+    await press(renderer, 'Next month');
+    await press(renderer, `Remind on ${nextMonthDay(10)}`);
+    await press(renderer, `Remind on ${nextMonthDay(20)}`);
+    await press(renderer, 'Set reminder');
+
+    expect(postSpy).toHaveBeenCalledTimes(1);
+    const sent = postSpy.mock.calls[0][1] as Record<string, any>;
+    expect(sent.remindTime).toBe('09:00');
+    expect(sent).not.toHaveProperty('remindOn');
+    expect(sent.remindOns).toEqual(expect.arrayContaining([nextMonthDay(10), nextMonthDay(20)]));
+    expect(sent.remindOns).toEqual([...sent.remindOns].sort());
+    expect(istParts()).toBeTruthy();
+  });
+
+  it('editing only the time keeps the days as they are (no remindOns sent)', async () => {
+    const days = [nextMonthDay(5), nextMonthDay(12)];
+    const patchSpy = jest
+      .spyOn(apiClient, 'patch')
+      .mockResolvedValue({ data: { success: true, reminder: { ...mockUpcomingReminder, remindOns: days } } });
+    const renderer = await mount({ ...mockUpcomingReminder, repeat: null, repeatDays: [], repeatEndsOn: null, remindOns: days, remindTime: '19:00' });
+
+    expect(getAllTexts(renderer)).toContain('2 days · 7:00 PM');
+    await press(renderer, 'Afternoon 2:00 PM');
+    await press(renderer, 'Save changes');
+
+    const sent = patchSpy.mock.calls[0][1] as Record<string, any>;
+    expect(sent.remindTime).toBe('14:00');
+    expect(sent).not.toHaveProperty('remindOns');
+  });
+
+  it('normalizes server reminders to have both remindOns and the next remindOn', () => {
+    const { normalizeReminder } = require('../src/services/remindersServices');
+    const now = Date.parse('2026-12-16T06:00:00Z');
+    const r = normalizeReminder({ id: 'r', remindOns: ['2026-12-20', '2026-12-10', '2026-12-25'] }, now);
+    expect(r.remindOns).toEqual(['2026-12-10', '2026-12-20', '2026-12-25']);
+    expect(r.remindOn).toBe('2026-12-20');
+    const old = normalizeReminder({ id: 'r', remindOn: '2026-12-18' }, now);
+    expect(old.remindOns).toEqual(['2026-12-18']);
+  });
+});
